@@ -1,0 +1,73 @@
+# 用 XcodeGen 產生 Xcode 專案：
+#   brew install xcodegen
+#   ./scripts/setup-signing.sh   # 選用：固定簽章 Team，只需要做一次
+#   xcodegen
+#   open Voicecribe.xcodeproj
+name: Voicecribe
+options:
+  bundleIdPrefix: com.voicecribe
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+packages:
+  VoicecribeCore:
+    path: Packages/VoicecribeCore
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+targets:
+  Voicecribe:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - Voicecribe.entitlements
+    dependencies:
+      - package: VoicecribeCore
+    # 簽章變數的預設值在 Config/Signing.xcconfig；個人的 Team 放在 Config/Local.xcconfig（不進 git）。
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleName: Voicecribe
+        CFBundleDisplayName: Voicecribe
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "14.0"
+        # 只在選單列顯示，不出現在 Dock（開啟主視窗時會暫時顯示）
+        LSUIElement: true
+        NSMicrophoneUsageDescription: "Voicecribe 需要使用麥克風，才能把你說的話轉成文字。"
+        NSHumanReadableCopyright: ""
+    entitlements:
+      path: App/Voicecribe.entitlements
+      properties:
+        # 監聽全域快捷鍵（CGEventTap）與模擬貼上需要關閉 App Sandbox
+        com.apple.security.app-sandbox: false
+        com.apple.security.device.audio-input: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.voicecribe.app
+        PRODUCT_NAME: Voicecribe
+        ENABLE_HARDENED_RUNTIME: true
+        # 沒有 Config/Local.xcconfig 時為「Sign to Run Locally」；有的話用 Apple Development 和你的 Team。
+        # 不要在 Xcode 的 Signing & Capabilities 手動改，重跑 xcodegen 會被蓋掉。
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "$(VC_CODE_SIGN_IDENTITY)"
+        DEVELOPMENT_TEAM: "$(VC_DEVELOPMENT_TEAM)"
+        COMBINE_HIDPI_IMAGES: true
+
+schemes:
+  Voicecribe:
+    build:
+      targets:
+        Voicecribe: all
+    run:
+      config: Debug
