@@ -1,86 +1,170 @@
 import SwiftUI
 import VoicecribeCore
 
+/// 字典：三欄詞彙卡片，右上角「新增單字」與搜尋；滑鼠移到卡片上可編輯或刪除。
 struct DictionaryView: View {
     @EnvironmentObject var state: AppState
-    @State private var newTerm = ""
-    @State private var newNote = ""
-    @State private var duplicateWarning = false
+    @State private var showAdd = false
+    @State private var editing: DictionaryTerm?
+    @State private var showSearch = false
+    @State private var query = ""
+
+    private var filtered: [DictionaryTerm] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return state.dictionary }
+        return state.dictionary.filter { $0.term.localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("字典")
-                    .font(.title2.weight(.bold))
-                Text("加入人名、公司名稱、產品名稱或專業術語，轉寫與潤飾時會照這裡的寫法輸出。")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text("字典")
+                        .font(.system(size: 34, weight: .bold))
+                    Spacer()
+                    Button {
+                        showSearch.toggle()
+                        if !showSearch { query = "" }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("搜尋")
+                    Button("新增單字") { showAdd = true }
+                        .buttonStyle(.borderedProminent)
+                }
+
+                Text("加入人名、公司或產品名稱、專業術語。轉寫與潤飾時會照這裡的寫法輸出。")
                     .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
 
-            HStack {
-                TextField("詞彙，例如：Voicecribe", text: $newTerm)
-                    .onSubmit(add)
-                TextField("備註（選填）", text: $newNote)
-                    .onSubmit(add)
-                Button("新增", action: add)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(newTerm.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .textFieldStyle(.roundedBorder)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
+                if showSearch {
+                    TextField("搜尋字典", text: $query)
+                        .textFieldStyle(.roundedBorder)
+                }
 
-            if duplicateWarning {
-                Text("這個詞彙已經在字典裡了。")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 8)
-            }
-
-            Divider()
-
-            if state.dictionary.isEmpty {
-                ContentUnavailableView("字典是空的", systemImage: "character.book.closed", description: Text("在上方輸入框新增第一個詞彙。"))
-            } else {
-                List {
-                    ForEach(state.dictionary) { term in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(term.term)
-                                    .font(.body.weight(.medium))
-                                    .textSelection(.enabled)
-                                if let note = term.note {
-                                    Text(note)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            Button {
-                                state.deleteTerm(term.id)
-                            } label: {
-                                Image(systemName: "trash")
-                            }
-                            .buttonStyle(.borderless)
-                            .help("刪除")
+                if state.dictionary.isEmpty {
+                    ContentUnavailableView {
+                        Label("字典是空的", systemImage: "book.closed")
+                    } description: {
+                        Text("新增常用的專有名詞，讓轉寫結果更準確。")
+                    } actions: {
+                        Button("新增單字") { showAdd = true }
+                    }
+                    .padding(.top, 40)
+                } else if filtered.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                        .padding(.top, 40)
+                } else {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                        ForEach(filtered) { term in
+                            TermCard(term: term, onEdit: { editing = term })
                         }
-                        .padding(.vertical, 2)
                     }
                 }
-                .listStyle(.inset)
+            }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 1000, alignment: .leading)
+        }
+        .sheet(isPresented: $showAdd) {
+            TermEditor(title: "新增單字", initial: "") { text in
+                state.addTerm(text, note: nil)
+            }
+        }
+        .sheet(item: $editing) { term in
+            TermEditor(title: "編輯單字", initial: term.term) { text in
+                state.updateTerm(term.id, term: text)
             }
         }
     }
+}
 
-    private func add() {
-        if state.addTerm(newTerm, note: newNote) {
-            newTerm = ""
-            newNote = ""
-            duplicateWarning = false
-        } else if !newTerm.trimmingCharacters(in: .whitespaces).isEmpty {
-            duplicateWarning = true
+private struct TermCard: View {
+    @EnvironmentObject var state: AppState
+    let term: DictionaryTerm
+    let onEdit: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "pencil.line")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(term.term)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .textSelection(.enabled)
+            Spacer(minLength: 4)
+            if hovering {
+                Button(action: onEdit) {
+                    Image(systemName: "square.and.pencil")
+                }
+                .buttonStyle(.borderless)
+                .help("編輯")
+                Button {
+                    state.deleteTerm(term.id)
+                } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("刪除")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 38)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.primary.opacity(hovering ? 0.07 : 0.04))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08)))
+        )
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("編輯", action: onEdit)
+            Button("刪除", role: .destructive) { state.deleteTerm(term.id) }
+        }
+    }
+}
+
+/// 新增或編輯詞彙的小視窗。onSave 回傳 false 代表空白或重複。
+private struct TermEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let initial: String
+    let onSave: (String) -> Bool
+    @State private var text = ""
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+            TextField("例如：Voicecribe、王小明、Kubernetes", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(save)
+            if let error {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("儲存", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+        .onAppear { text = initial }
+    }
+
+    private func save() {
+        if onSave(text) {
+            dismiss()
+        } else {
+            error = "這個詞彙是空白的，或已經在字典裡了。"
         }
     }
 }

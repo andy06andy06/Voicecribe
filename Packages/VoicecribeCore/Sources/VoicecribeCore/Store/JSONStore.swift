@@ -57,12 +57,19 @@ public enum AppPaths {
 
 /// 歷史紀錄的純邏輯操作（新的在前、有上限）。
 public enum HistoryLog {
-    public static let defaultLimit = 5000
+    public static let defaultLimit = 10_000
 
     public static func adding(_ entry: HistoryEntry, to entries: [HistoryEntry], limit: Int = defaultLimit) -> [HistoryEntry] {
         var result = [entry] + entries
         if result.count > limit { result.removeLast(result.count - limit) }
         return result
+    }
+
+    /// 刪掉超過保留期限的紀錄。
+    public static func pruned(_ entries: [HistoryEntry], retention: HistoryRetention, now: Date = Date()) -> [HistoryEntry] {
+        guard let maxAge = retention.maxAge else { return entries }
+        let cutoff = now.addingTimeInterval(-maxAge)
+        return entries.filter { $0.date >= cutoff }
     }
 
     public static func search(_ entries: [HistoryEntry], query: String) -> [HistoryEntry] {

@@ -2,22 +2,25 @@
 
 macOS 上的系統級語音輸入工具，操作方式參考 Typeless：在任何 App 裡**按一下 Fn 開始說話，再按一下 Fn 結束**，Voicecribe 會把語音轉成文字，用本地 LLM 潤飾後，直接輸入到游標位置。
 
-- 語音轉文字：本地 Transcribe 2 模型（API 尚未串接，目前用 Mock）
+- 語音轉文字：本地 Cohere Transcribe（用 vLLM 架設的 OpenAI 相容 API）。伺服器還沒架好前可以用 Mock。
 - AI 潤飾：本地 LLM，使用 OpenAI 相容 API（Ollama、vLLM、LM Studio、llama.cpp server 皆可）
 - 需求：macOS 14 Sonoma 以上、Xcode 15 以上
 
-## 功能（MVP）
+## 功能
 
 | 功能 | 說明 |
 | --- | --- |
-| 一鍵聽寫 | 按一下觸發鍵（預設 Fn）開始錄音，再按一下結束並轉寫；錄音或轉寫中按 Esc 取消 |
-| 浮動膠囊 | 畫面底部中央顯示波形、錄音秒數與處理狀態，不會搶走目前 App 的焦點 |
-| 插入文字 | 透過剪貼簿 + ⌘V 插入到游標位置，之後會還原原本的剪貼簿內容 |
-| AI 潤飾 | 去除贅字、處理改口、口述列點時自動排成條列、依前景 App 調整語氣（Email 正式、聊天口語、程式編輯器精簡）；失敗或逾時會改插入原始轉寫 |
-| 首頁 | 聽寫字數、節省時間、平均速度、連續使用天數、最近的聽寫 |
-| 歷史紀錄 | 依日期分組、搜尋、複製（潤飾後或原始轉寫）、刪除 |
-| 字典 | 自訂專有名詞，同時提供給 STT（hints）與 LLM（拼寫規則） |
-| 設定 | 觸發鍵、麥克風、錄音上限、STT 與 LLM 位址、語言、開機啟動等 |
+| 一鍵聽寫 | 按一下快捷鍵（預設 Fn）開始錄音，再按一下結束並轉寫；錄音或轉寫中按 Esc 取消 |
+| 自訂快捷鍵 | 可以設定多組快捷鍵：只用修飾鍵（Fn、Right Option、Fn + Left Shift）或修飾鍵加一般鍵（⌃⌥D）；F1–F20 可單獨使用 |
+| 浮動膠囊 | 畫面底部中央的黑色膠囊：✕（取消）、波形（沒聲音時是點點）、✓（完成）。處理中顯示「Thinking」。不會搶走目前 App 的焦點 |
+| 取消後撤銷 | 取消後出現「轉錄已取消 ［撤銷］」約 4 秒，按撤銷會轉寫剛才的錄音 |
+| 插入文字 | 透過剪貼簿 + ⌘V 插入到游標位置，之後還原原本的剪貼簿內容 |
+| 沒有輸入欄位 | 焦點不在可輸入的欄位時（例如備忘錄的筆記清單）不貼上，改顯示「複製最後的轉錄」卡片 |
+| AI 潤飾 | 去除贅字、處理改口、口述列點時自動排成條列、依前景 App 的類別調整語氣；失敗或逾時會插入原始轉寫 |
+| 首頁 | 口述字數、節省時間、平均口述速度、總口述時間；活躍天數與連續天數熱力圖；依 App 類別的使用情境圓餅圖 |
+| 歷史紀錄 | 保存所有轉錄文字（不存錄音），依日期分組、搜尋、隨時複製（潤飾後或原始轉寫）、刪除；可設定保留期限（永遠／1 年／30 天／7 天） |
+| 字典 | 自訂專有名詞，提供給 LLM 潤飾（拼寫規則），也可以選擇送給 STT 當 prompt |
+| 設定 | 一般（快捷鍵、語言、音訊、外觀、登入時啟動、在 Dock 中顯示、權限）、服務（STT 與 LLM）、關於 |
 
 ## 建置與執行
 
@@ -44,11 +47,11 @@ open Voicecribe.xcodeproj
 App 會開啟引導畫面：
 
 1. **麥克風**：允許錄音。
-2. **輔助使用**：系統設定 › 隱私權與安全性 › 輔助使用，打開 Voicecribe。全域快捷鍵、Esc 取消與模擬貼上都需要這個權限。
-3. **🌐 鍵**：系統設定 › 鍵盤 › 「按下 🌐 鍵時」設為「不執行任何動作」。不想用 Fn 的話，可以在設定裡改成右 Option 或右 Command。
+2. **輔助使用**：系統設定 › 隱私權與安全性 › 輔助使用，打開 Voicecribe。全域快捷鍵、Esc 取消、模擬貼上和偵測輸入欄位都需要這個權限。
+3. **🌐 鍵**：系統設定 › 鍵盤 › 「按下 🌐 鍵時」設為「不執行任何動作」。不想用 Fn 的話，可以在 設定 › 一般 › 快捷鍵 改成其他組合。
 4. 在引導頁的輸入框試一次聽寫。
 
-之後 App 只會常駐在選單列。點選單列圖示 › 開啟 Voicecribe… 可以回到主視窗。
+之後 App 只會常駐在選單列（除非開啟「在 Dock 中顯示」）。點選單列圖示 › 開啟 Voicecribe… 可以回到主視窗；設定在主視窗左下角的齒輪。
 
 ### 單元測試
 
@@ -58,55 +61,68 @@ App 會開啟引導畫面：
 cd Packages/VoicecribeCore && swift test
 ```
 
+## 設定語音轉文字（Cohere Transcribe）
+
+Cohere Transcribe 可以用 vLLM 架成 OpenAI 相容的 `POST /v1/audio/transcriptions`。以 03-2026 版為例：
+
+```bash
+vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
+```
+
+到 設定 › 服務 › 語音轉文字：
+
+1. 關閉「使用 Mock 轉寫」。
+2. 伺服器位址填 `http://<伺服器>:8000`（填到 `/v1` 也可以）。
+3. 模型名稱填 vLLM 載入的模型名稱。Transcribe 2 的正式名稱請以你實際部署的為準。
+4. 伺服器啟動時有加 `--api-key` 的話，填入 API Key。
+5. 按「測試連線」：會送出一秒靜音，確認伺服器有回應。
+
+Voicecribe 送出的 multipart 欄位：`file`（16 kHz、16-bit、單聲道 WAV）、`model`、`response_format=json`、`language`（自動偵測時不送；繁體中文送 `zh`）。開啟「送出字典詞彙」時會多送 `prompt`；模型不支援時請關閉。回應讀取 `{"text": "..."}`。
+
+App 的其他部分只依賴 `STTProvider` protocol；要換成其他後端，實作這個 protocol 即可。
+
 ## 設定本地 LLM
 
-到 設定 › AI 潤飾 填入：
+到 設定 › 服務 › AI 潤飾 填入：
 
 | 欄位 | Ollama 範例 | vLLM 範例 |
 | --- | --- | --- |
 | API 位址 | `http://localhost:11434/v1` | `http://<伺服器>:8000/v1` |
 | 模型名稱 | `qwen2.5:7b-instruct` | 啟動 vLLM 時的 `--served-model-name` |
 
-按「測試連線」會用一句範例文字測試潤飾結果。中文潤飾建議使用 Qwen2.5 7B Instruct 以上的模型；推理模型輸出的 `<think>` 區塊會被自動移除。
-
-## 串接 Transcribe 2 API
-
-目前 `TranscribeHTTPProvider.transcribe` 會丟出 `notImplemented`，設定裡預設開啟「使用 Mock 轉寫」。拿到 API 規格後：
-
-1. 在 `Packages/VoicecribeCore/Sources/VoicecribeCore/STT/STTProvider.swift` 實作 `TranscribeHTTPProvider.transcribe(_:)`。
-   - `request.audio.wavData`：16 kHz、16-bit、單聲道 WAV
-   - `request.language`：`auto`、`zh-TW`、`en`
-   - `request.hints`：字典詞彙（如果模型支援 prompt 或 hotwords）
-2. 在設定裡關閉「使用 Mock 轉寫」，並填入伺服器位址。
-
-App 的其他部分只依賴 `STTProvider` protocol，不需要修改。
+按「測試潤飾」會用一句範例文字測試潤飾結果。中文潤飾建議使用 Qwen2.5 7B Instruct 以上的模型；推理模型輸出的 `<think>` 區塊會被自動移除。
 
 ## 專案結構
 
 ```
 project.yml                     XcodeGen 專案設定（Info.plist、entitlements 由它產生）
 App/                            macOS App（AppKit + SwiftUI）
-  AppDelegate.swift             進入點、選單列、主視窗、主選單
-  AppCoordinator.swift          聽寫狀態機：idle → recording → processing → 插入
-  Hotkey/HotkeyMonitor.swift    CGEventTap：單獨按一下觸發鍵、Esc 取消
+  AppDelegate.swift             進入點、選單列、主視窗、外觀與 Dock 顯示
+  AppCoordinator.swift          聽寫狀態機：idle → recording → processing → 插入／複製卡片；取消與撤銷
+  Hotkey/HotkeyMonitor.swift    CGEventTap + HotkeyMatcher：自訂快捷鍵、Esc 取消
   Audio/AudioRecorder.swift     AVAudioEngine 錄音，轉成 16 kHz 單聲道；列出麥克風
+  Audio/SystemAudioMuter.swift  語音輸入時把系統輸出靜音
   Insert/TextInserter.swift     剪貼簿 + ⌘V 插入，並還原剪貼簿
-  Overlay/                      底部浮動膠囊（NSPanel + SwiftUI 波形）
+  Insert/FocusInspector.swift   用輔助使用 API 判斷焦點是不是可輸入的欄位
+  Overlay/                      底部浮動膠囊與提示卡片（NSPanel + SwiftUI）
   Permissions/                  麥克風與輔助使用權限
   State/AppState.swift          設定、歷史紀錄、字典（JSON 檔）
-  UI/                           首頁、歷史紀錄、字典、設定、引導
+  UI/                           首頁（熱力圖、圓餅圖）、歷史紀錄、字典、設定、快捷鍵錄製、引導
 Packages/VoicecribeCore/        純 Swift 核心邏輯與單元測試
-  STT/                          STTProvider、Mock、Transcribe 2 空殼
-  Polish/                       Prompt 組裝、OpenAI 相容 client
+  Hotkey/                       HotkeyCombo、HotkeyMatcher
+  STT/                          STTProvider、Mock、Cohere Transcribe（vLLM）client
+  Polish/                       App 類別、Prompt 組裝、OpenAI 相容 client
   Pipeline/                     轉寫 → 潤飾（含逾時與失敗時的備援）
-  Stats/                        字數、WPM、節省時間、連續天數
-  Store/                        JSON 儲存、歷史紀錄操作
+  Stats/                        字數、WPM、節省時間、連續天數、熱力圖、類別占比
+  Store/                        JSON 儲存、歷史紀錄操作與保留期限
 ```
 
-資料存放在 `~/Library/Application Support/Voicecribe/`（`settings.json`、`history.json`、`dictionary.json`）。
+資料存放在 `~/Library/Application Support/Voicecribe/`（`settings.json`、`history.json`、`dictionary.json`）。錄音不會存檔。
 
 ## 已知限制
 
 - 插入文字使用 ANSI 鍵盤上 V 的鍵位送出 ⌘V；使用 Dvorak 等非 QWERTY 配置時可能需要調整。
-- 找不到可輸入的欄位時，目前仍會送出 ⌘V；文字會留在歷史紀錄，也可以從選單列複製。
-- 尚未實作：選取文字後用語音下指令改寫或翻譯、App 簽章與公證。
+- 偵測輸入欄位採保守判斷：拿不到焦點資訊時（部分 Electron 或自繪介面的 App）仍會貼上。
+- 只有修飾鍵的快捷鍵要在 1 秒內放開才算「按一下」。
+- 「撤銷」只保留最近一次取消的錄音，而且只存在記憶體中。
+- 尚未實作：翻譯模式、隨便問（對選取文字下指令）、字典自動學習、App 簽章與公證。

@@ -47,7 +47,7 @@ struct OnboardingView: View {
                 StepCard(
                     number: 4,
                     title: "試試看",
-                    detail: "點一下下面的輸入框，按一下 \(state.settings.hotkey.displayName) 開始說話，再按一下結束。",
+                    detail: "點一下下面的輸入框，按一下 \(state.settings.primaryHotkeyName) 開始說話，再按一下結束。",
                     done: !tryText.isEmpty ? true : nil
                 ) {
                     EmptyView()

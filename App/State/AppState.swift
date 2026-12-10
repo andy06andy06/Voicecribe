@@ -19,6 +19,9 @@ final class AppState: ObservableObject {
             if settings.launchAtLogin != oldValue.launchAtLogin {
                 applyLaunchAtLogin(settings.launchAtLogin)
             }
+            if settings.historyRetention != oldValue.historyRetention {
+                pruneHistory()
+            }
         }
     }
     @Published private(set) var history: [HistoryEntry]
@@ -37,6 +40,7 @@ final class AppState: ObservableObject {
         settings = settingsStore.load(default: AppSettings())
         history = historyStore.load(default: [])
         dictionary = dictionaryStore.load(default: [])
+        pruneHistory()
     }
 
     var stats: DictationStats {
@@ -50,7 +54,15 @@ final class AppState: ObservableObject {
     // MARK: History
 
     func addHistory(_ entry: HistoryEntry) {
-        history = HistoryLog.adding(entry, to: history)
+        history = HistoryLog.pruned(HistoryLog.adding(entry, to: history), retention: settings.historyRetention)
+        save(history, to: historyStore)
+    }
+
+    /// 刪掉超過保留期限的紀錄。
+    func pruneHistory() {
+        let pruned = HistoryLog.pruned(history, retention: settings.historyRetention)
+        guard pruned.count != history.count else { return }
+        history = pruned
         save(history, to: historyStore)
     }
 
@@ -76,6 +88,20 @@ final class AppState: ObservableObject {
         }
         let cleanNote = note?.trimmingCharacters(in: .whitespacesAndNewlines)
         dictionary.insert(DictionaryTerm(term: trimmed, note: cleanNote?.isEmpty == true ? nil : cleanNote), at: 0)
+        save(dictionary, to: dictionaryStore)
+        return true
+    }
+
+    /// 修改詞彙；空白或和其他詞彙重複時回傳 false。
+    @discardableResult
+    func updateTerm(_ id: DictionaryTerm.ID, term: String) -> Bool {
+        let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = dictionary.firstIndex(where: { $0.id == id }),
+              !dictionary.contains(where: { $0.id != id && $0.term.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            return false
+        }
+        dictionary[index].term = trimmed
         save(dictionary, to: dictionaryStore)
         return true
     }

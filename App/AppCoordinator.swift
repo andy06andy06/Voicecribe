@@ -3,8 +3,8 @@ import AVFoundation
 import Combine
 import VoicecribeCore
 
-/// 聽寫流程的狀態機：idle →（按一下觸發鍵）recording →（再按一下）processing → 插入文字 → idle。
-/// 錄音或處理中按 Esc 會取消。
+/// 聽寫流程的狀態機：idle →（按一下快捷鍵）recording →（再按一下或點 ✓）processing → 插入文字 → idle。
+/// 錄音或處理中按 Esc 或點 ✕ 會取消，並提供「撤銷」把剛才的錄音拿回來轉寫。
 @MainActor
 final class AppCoordinator {
     let state: AppState
@@ -14,8 +14,17 @@ final class AppCoordinator {
     private let recorder = AudioRecorder()
     private let overlay = OverlayController()
     private let inserter = TextInserter()
+    private let muter = SystemAudioMuter()
 
-    private var targetApp = FrontmostApp(name: nil, bundleID: nil)
+    /// 被取消的那段錄音，按「撤銷」時拿來重新處理。
+    private struct PendingUndo {
+        var audio: AudioPayload
+        var target: FrontmostApp
+    }
+
+    private var targetApp = FrontmostApp.none
+    private var currentAudio: AudioPayload?
+    private var pendingUndo: PendingUndo?
     private var maxDurationTask: Task<Void, Never>?
     private var processingTask: Task<Void, Never>?
     private var hotkeyRetryTimer: Timer?
@@ -28,16 +37,25 @@ final class AppCoordinator {
         self.state = state
         self.permissions = permissions
 
-        hotkey.hotkey = state.settings.hotkey
+        hotkey.combos = state.settings.dictationHotkeys
         hotkey.onTrigger = { [weak self] in self?.toggle() }
         hotkey.onEscape = { [weak self] in self?.cancel() }
 
         recorder.onLevel = { [weak self] level in self?.overlay.push(level: level) }
 
+        overlay.model.onCancel = { [weak self] in self?.cancel() }
+        overlay.model.onConfirm = { [weak self] in self?.stopAndProcess() }
+        overlay.model.onUndo = { [weak self] in self?.undoCancel() }
+        overlay.model.onCopy = { [weak self] text in
+            self?.inserter.copy(text)
+            self?.overlay.showToast(.info("已複製到剪貼簿"), duration: 1.5)
+        }
+        overlay.model.onClose = { [weak self] in self?.overlay.hide() }
+
         state.$settings
-            .map(\.hotkey)
+            .map(\.dictationHotkeys)
             .removeDuplicates()
-            .sink { [weak self] key in self?.hotkey.hotkey = key }
+            .sink { [weak self] combos in self?.hotkey.combos = combos }
             .store(in: &cancellables)
     }
 
@@ -58,6 +76,11 @@ final class AppCoordinator {
 
     var isHotkeyActive: Bool { hotkey.isRunning }
 
+    /// 在設定裡錄製新的快捷鍵時暫停全域監聽，避免觸發聽寫。
+    func setHotkeysPaused(_ paused: Bool) {
+        hotkey.isPaused = paused
+    }
+
     // MARK: - 流程
 
     func toggle() {
@@ -68,44 +91,67 @@ final class AppCoordinator {
         }
     }
 
+    /// 取消錄音或處理，並顯示「轉錄已取消 ［撤銷］」。
     func cancel() {
+        let audio: AudioPayload?
         switch state.phase {
         case .idle:
             return
         case .recording:
-            _ = recorder.stop()
+            audio = recorder.stop()
         case .processing:
             processingTask?.cancel()
             processingTask = nil
+            audio = currentAudio
         }
         maxDurationTask?.cancel()
-        hotkey.escapeEnabled = false
-        state.phase = .idle
-        overlay.flash("已取消", isError: false, duration: 1.0)
+        finishSession()
+        playSound("Pop")
+
+        if let audio, audio.duration >= minimumDuration {
+            pendingUndo = PendingUndo(audio: audio, target: targetApp)
+            overlay.showToast(.cancelled, duration: 4)
+        } else {
+            pendingUndo = nil
+            overlay.hide()
+        }
+    }
+
+    private func undoCancel() {
+        guard let undo = pendingUndo, state.phase == .idle else { return }
+        pendingUndo = nil
+        targetApp = undo.target
+        process(undo.audio)
     }
 
     private func startRecording() {
-        guard permissions.microphone == .authorized || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             permissions.refresh()
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
                 permissions.requestMicrophone()
             }
-            overlay.flash("需要麥克風權限", isError: true)
+            overlay.showToast(.error("需要麥克風權限"), duration: 3)
             return
         }
 
         targetApp = FrontmostApp.current()
+        if let pid = targetApp.pid {
+            FocusInspector.enableAccessibility(forPID: pid)
+        }
+        pendingUndo = nil
+
         do {
             try recorder.start(deviceUID: state.settings.microphoneDeviceUID)
         } catch {
-            overlay.flash(error.localizedDescription, isError: true)
+            overlay.showToast(.error(error.localizedDescription), duration: 4)
             return
         }
 
         state.phase = .recording
         hotkey.escapeEnabled = true
+        playSound("Tink")
+        if state.settings.muteWhileDictating { muter.mute() }
         overlay.show(.listening)
-        NSSound(named: "Tink")?.play()
 
         let limit = state.settings.maxRecordingSeconds
         maxDurationTask?.cancel()
@@ -116,21 +162,31 @@ final class AppCoordinator {
         }
     }
 
-    private func stopAndProcess() {
+    func stopAndProcess() {
+        guard state.phase == .recording else { return }
         maxDurationTask?.cancel()
         maxDurationTask = nil
-        guard let audio = recorder.stop(), audio.duration >= minimumDuration else {
-            state.phase = .idle
-            hotkey.escapeEnabled = false
+        let audio = recorder.stop()
+        playSound("Pop")
+        muter.restore()
+
+        guard let audio, audio.duration >= minimumDuration else {
+            finishSession()
             overlay.hide()
             return
         }
+        process(audio)
+    }
 
-        state.phase = .processing
-        overlay.show(.processing)
-
+    /// 轉寫 → 潤飾 → 插入。
+    private func process(_ audio: AudioPayload) {
         let settings = state.settings
         let target = targetApp
+        currentAudio = audio
+        state.phase = .processing
+        hotkey.escapeEnabled = true
+        overlay.show(.thinking)
+
         let request = TranscriptionRequest(audio: audio, language: settings.language, hints: state.dictionaryTerms)
         let pipeline = DictationPipeline(stt: Self.makeSTT(settings))
         let polishOptions: PolishOptions? = settings.polishEnabled
@@ -162,16 +218,13 @@ final class AppCoordinator {
     }
 
     private func finish(result: PipelineResult, audio: AudioPayload, target: FrontmostApp, settings: AppSettings) {
-        processingTask = nil
-        hotkey.escapeEnabled = false
-        state.phase = .idle
+        finishSession()
 
         guard !result.finalText.isEmpty else {
-            overlay.flash("沒有偵測到語音", isError: true)
+            overlay.showToast(.error("沒有偵測到語音"), duration: 3)
             return
         }
 
-        inserter.insert(result.finalText, restoreClipboard: settings.restoreClipboard)
         state.addHistory(HistoryEntry(
             rawText: result.rawText,
             finalText: result.finalText,
@@ -181,19 +234,38 @@ final class AppCoordinator {
             polished: result.polished
         ))
 
+        // 焦點不在可輸入的欄位時不貼上，改成讓使用者複製。
+        if FocusInspector.inspectFocusedElement() == .notEditable {
+            overlay.showToast(.copyFallback(result.finalText), duration: 10)
+            return
+        }
+
+        inserter.insert(result.finalText, restoreClipboard: settings.restoreClipboard)
         if result.polishError != nil {
-            overlay.flash("潤飾失敗，已插入原始轉寫", isError: true)
+            overlay.showToast(.info("潤飾失敗，已插入原始轉寫"), duration: 3)
         } else {
-            overlay.hide()
+            overlay.hide(animated: true)
         }
     }
 
     private func fail(_ error: Error) {
-        processingTask = nil
-        hotkey.escapeEnabled = false
-        state.phase = .idle
+        finishSession()
         state.lastError = error.localizedDescription
-        overlay.flash(error.localizedDescription, isError: true, duration: 4)
+        overlay.showToast(.error(error.localizedDescription), duration: 4)
+    }
+
+    /// 回到 idle，清掉這次聽寫的暫存狀態。
+    private func finishSession() {
+        processingTask = nil
+        currentAudio = nil
+        hotkey.escapeEnabled = false
+        muter.restore()
+        state.phase = .idle
+    }
+
+    private func playSound(_ name: String) {
+        guard state.settings.interactionSounds else { return }
+        NSSound(named: NSSound.Name(name))?.play()
     }
 
     /// 把最近一次的結果再插入一次（選單列使用）。
@@ -209,9 +281,15 @@ final class AppCoordinator {
     // MARK: - Providers
 
     static func makeSTT(_ settings: AppSettings) -> STTProvider {
-        settings.sttUseMock
-            ? MockSTTProvider()
-            : TranscribeHTTPProvider(endpoint: settings.sttEndpoint)
+        if settings.sttUseMock {
+            return MockSTTProvider()
+        }
+        return TranscribeHTTPProvider(
+            endpoint: settings.sttEndpoint,
+            model: settings.sttModel,
+            apiKey: settings.sttAPIKey,
+            sendPrompt: settings.sttSendDictionaryPrompt
+        )
     }
 
     static func makePolisher(_ settings: AppSettings) -> PolishProvider {

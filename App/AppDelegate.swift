@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import VoicecribeCore
 
 @main
 @MainActor
@@ -39,6 +40,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             .sink { [weak self] phase in self?.updateStatusIcon(phase) }
             .store(in: &cancellables)
 
+        state.$settings
+            .map { ($0.appearance, $0.showInDock) }
+            .removeDuplicates { $0 == $1 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] appearance, _ in
+                self?.applyAppearance(appearance)
+                self?.updateActivationPolicy()
+            }
+            .store(in: &cancellables)
+
         if !state.settings.onboardingCompleted || !permissions.allGranted {
             showMainWindow()
         }
@@ -73,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             window.delegate = self
             mainWindow = window
         }
-        // 開啟主視窗時暫時顯示在 Dock，關閉後再隱藏。
+        // 開啟主視窗時暫時顯示在 Dock，關閉後再依設定隱藏。
         NSApp.setActivationPolicy(.regular)
         mainWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -81,7 +92,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === mainWindow else { return }
-        NSApp.setActivationPolicy(.accessory)
+        DispatchQueue.main.async { [weak self] in self?.updateActivationPolicy() }
+    }
+
+    /// 「在 Dock 中顯示」開啟時一律顯示；關閉時只有主視窗開著才顯示。
+    private func updateActivationPolicy() {
+        let windowVisible = mainWindow?.isVisible ?? false
+        let policy: NSApplication.ActivationPolicy = (state.settings.showInDock || windowVisible) ? .regular : .accessory
+        if NSApp.activationPolicy() != policy {
+            NSApp.setActivationPolicy(policy)
+        }
+    }
+
+    private func applyAppearance(_ mode: AppearanceMode) {
+        switch mode {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
     }
 
     // MARK: - 選單列
@@ -110,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let hotkeyName = state.settings.hotkey.displayName
+        let hotkeyName = state.settings.primaryHotkeyName
         let toggleTitle: String
         switch state.phase {
         case .idle: toggleTitle = "開始聽寫（按一下 \(hotkeyName)）"

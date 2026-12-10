@@ -3,30 +3,31 @@ import CoreGraphics
 import Foundation
 import VoicecribeCore
 
-/// 用 CGEventTap 監聽全域按鍵。
+/// 用 CGEventTap 監聽全域按鍵，交給 `HotkeyMatcher` 判斷是否觸發聽寫。
 ///
-/// - 「單獨按一下」觸發鍵（按下再放開，中間沒有按其他鍵）會呼叫 `onTrigger`。
-///   Fn+F1、Fn+方向鍵這類組合鍵不會觸發。
-/// - `escapeEnabled` 為 true 時，按 Esc 會呼叫 `onEscape`，並把這個 Esc 吃掉，不傳給前景 App。
+/// - 觸發時呼叫 `onTrigger`；組合含一般鍵時（例如 ⌃⌥D），那個按鍵會被吃掉，不會傳給前景 App。
+/// - `escapeEnabled` 為 true 時，按 Esc 會呼叫 `onEscape`，並把這個 Esc 吃掉。
+/// - `isPaused` 為 true 時（例如正在設定裡錄製新的快捷鍵），不做任何判斷。
 ///
 /// 需要「輔助使用」權限。tap 掛在主執行緒的 run loop 上，所以回呼都在主執行緒執行。
 final class HotkeyMonitor {
-    var hotkey: HotkeyChoice = .fn {
-        didSet { resetPressState() }
+    var combos: [HotkeyCombo] {
+        get { matcher.combos }
+        set {
+            matcher.combos = newValue
+            matcher.reset()
+        }
     }
     var escapeEnabled = false
+    var isPaused = false {
+        didSet { matcher.reset() }
+    }
     var onTrigger: () -> Void = {}
     var onEscape: () -> Void = {}
 
-    /// 按住超過這個秒數就不算「按一下」（避免長按 Fn 叫出其他系統功能時誤觸）。
-    var maxTapDuration: TimeInterval = 1.0
-
+    private var matcher = HotkeyMatcher(combos: [.fn])
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-
-    private var isKeyDown = false
-    private var otherKeyUsed = false
-    private var keyDownTime = Date.distantPast
 
     var isRunning: Bool { eventTap != nil }
 
@@ -41,7 +42,8 @@ final class HotkeyMonitor {
 
         let mask: CGEventMask =
             (1 << CGEventType.flagsChanged.rawValue) |
-            (1 << CGEventType.keyDown.rawValue)
+            (1 << CGEventType.keyDown.rawValue) |
+            (1 << CGEventType.keyUp.rawValue)
 
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
@@ -81,12 +83,7 @@ final class HotkeyMonitor {
         }
         eventTap = nil
         runLoopSource = nil
-        resetPressState()
-    }
-
-    private func resetPressState() {
-        isKeyDown = false
-        otherKeyUsed = false
+        matcher.reset()
     }
 
     /// 回傳 true 代表要吃掉這個事件。
@@ -95,50 +92,49 @@ final class HotkeyMonitor {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // 系統覺得我們太慢或使用者輸入時停用了 tap，重新啟用。
             if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
-            resetPressState()
+            matcher.reset()
             return false
+        default:
+            break
+        }
+
+        guard !isPaused else { return false }
+
+        switch type {
+        case .flagsChanged:
+            let held = ModifierKey.held(fromFlags: event.flags.rawValue)
+            return apply(matcher.handleFlagsChanged(held: held, time: ProcessInfo.processInfo.systemUptime))
 
         case .keyDown:
-            if isKeyDown { otherKeyUsed = true }
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
             if escapeEnabled && keyCode == kVK_Escape {
                 onEscape()
                 return true
             }
-            return false
+            let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            return apply(matcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat))
 
-        case .flagsChanged:
+        case .keyUp:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            let target = Self.keyInfo(for: hotkey)
-            guard keyCode == target.keyCode else {
-                // 觸發鍵按住時又按了其他修飾鍵（例如 Fn+Shift），就不算單獨按一下。
-                if isKeyDown { otherKeyUsed = true }
-                return false
-            }
-            let pressed = event.flags.contains(target.flag)
-            if pressed && !isKeyDown {
-                isKeyDown = true
-                otherKeyUsed = false
-                keyDownTime = Date()
-            } else if !pressed && isKeyDown {
-                isKeyDown = false
-                let held = Date().timeIntervalSince(keyDownTime)
-                if !otherKeyUsed && held <= maxTapDuration {
-                    onTrigger()
-                }
-            }
-            return false
+            return apply(matcher.handleKeyUp(keyCode: keyCode))
 
         default:
             return false
         }
     }
 
-    static func keyInfo(for hotkey: HotkeyChoice) -> (keyCode: Int, flag: CGEventFlags) {
-        switch hotkey {
-        case .fn: return (kVK_Function, .maskSecondaryFn)
-        case .rightOption: return (kVK_RightOption, .maskAlternate)
-        case .rightCommand: return (kVK_RightCommand, .maskCommand)
+    private func apply(_ action: HotkeyMatcher.Action) -> Bool {
+        switch action {
+        case .none:
+            return false
+        case .trigger:
+            onTrigger()
+            return false
+        case .triggerAndConsume:
+            onTrigger()
+            return true
+        case .consume:
+            return true
         }
     }
 }
