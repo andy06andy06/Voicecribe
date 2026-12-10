@@ -4,35 +4,56 @@ import Foundation
 public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var date: Date
-    /// STT 回傳的原始轉寫。
-    public var rawText: String
-    /// 實際插入的文字（潤飾後；潤飾關閉或失敗時等於 rawText）。
-    public var finalText: String
+    /// 語音轉文字伺服器回傳、實際插入的文字。
+    public var text: String
     /// 錄音長度（秒）。
     public var duration: TimeInterval
     public var appName: String?
     public var appBundleID: String?
-    /// finalText 是否經過 LLM 潤飾。
-    public var polished: Bool
 
     public init(
         id: UUID = UUID(),
         date: Date = Date(),
-        rawText: String,
-        finalText: String,
+        text: String,
         duration: TimeInterval,
         appName: String? = nil,
-        appBundleID: String? = nil,
-        polished: Bool
+        appBundleID: String? = nil
     ) {
         self.id = id
         self.date = date
-        self.rawText = rawText
-        self.finalText = finalText
+        self.text = text
         self.duration = duration
         self.appName = appName
         self.appBundleID = appBundleID
-        self.polished = polished
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, date, text, duration, appName, appBundleID
+        // 舊版（App 內建潤飾時）的欄位，只用來讀取舊的 history.json。
+        case finalText, rawText
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+            ?? c.decodeIfPresent(String.self, forKey: .finalText)
+            ?? c.decodeIfPresent(String.self, forKey: .rawText)
+            ?? ""
+        duration = try c.decode(TimeInterval.self, forKey: .duration)
+        appName = try c.decodeIfPresent(String.self, forKey: .appName)
+        appBundleID = try c.decodeIfPresent(String.self, forKey: .appBundleID)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(date, forKey: .date)
+        try c.encode(text, forKey: .text)
+        try c.encode(duration, forKey: .duration)
+        try c.encodeIfPresent(appName, forKey: .appName)
+        try c.encodeIfPresent(appBundleID, forKey: .appBundleID)
     }
 }
 
@@ -126,14 +147,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var sttSendDictionaryPrompt: Bool = false
     public var language: TranscriptionLanguage = .auto
 
-    // AI 潤飾（OpenAI 相容 API）
-    public var polishEnabled: Bool = true
-    public var llmBaseURL: String = "http://localhost:11434/v1"
-    public var llmModel: String = "qwen2.5:7b-instruct"
-    public var llmAPIKey: String = ""
-    public var llmTimeoutSeconds: Double = 8
-    public var preferTraditionalChinese: Bool = true
-
     // 快捷鍵與音訊
     public var dictationHotkeys: [HotkeyCombo] = [.fn]
     public var microphoneDeviceUID: String? = nil
@@ -160,7 +173,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sttUseMock, sttEndpoint, sttModel, sttAPIKey, sttSendDictionaryPrompt, language
-        case polishEnabled, llmBaseURL, llmModel, llmAPIKey, llmTimeoutSeconds, preferTraditionalChinese
         case dictationHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
     }
@@ -177,12 +189,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         sttAPIKey = value(.sttAPIKey, d.sttAPIKey)
         sttSendDictionaryPrompt = value(.sttSendDictionaryPrompt, d.sttSendDictionaryPrompt)
         language = value(.language, d.language)
-        polishEnabled = value(.polishEnabled, d.polishEnabled)
-        llmBaseURL = value(.llmBaseURL, d.llmBaseURL)
-        llmModel = value(.llmModel, d.llmModel)
-        llmAPIKey = value(.llmAPIKey, d.llmAPIKey)
-        llmTimeoutSeconds = value(.llmTimeoutSeconds, d.llmTimeoutSeconds)
-        preferTraditionalChinese = value(.preferTraditionalChinese, d.preferTraditionalChinese)
 
         let hotkeys = value(.dictationHotkeys, [HotkeyCombo]()).filter(\.isAcceptable)
         if !hotkeys.isEmpty {
@@ -214,12 +220,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(sttAPIKey, forKey: .sttAPIKey)
         try c.encode(sttSendDictionaryPrompt, forKey: .sttSendDictionaryPrompt)
         try c.encode(language, forKey: .language)
-        try c.encode(polishEnabled, forKey: .polishEnabled)
-        try c.encode(llmBaseURL, forKey: .llmBaseURL)
-        try c.encode(llmModel, forKey: .llmModel)
-        try c.encode(llmAPIKey, forKey: .llmAPIKey)
-        try c.encode(llmTimeoutSeconds, forKey: .llmTimeoutSeconds)
-        try c.encode(preferTraditionalChinese, forKey: .preferTraditionalChinese)
         try c.encode(dictationHotkeys, forKey: .dictationHotkeys)
         try c.encodeIfPresent(microphoneDeviceUID, forKey: .microphoneDeviceUID)
         try c.encode(maxRecordingSeconds, forKey: .maxRecordingSeconds)

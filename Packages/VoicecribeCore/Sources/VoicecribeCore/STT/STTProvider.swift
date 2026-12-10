@@ -38,7 +38,7 @@ public protocol STTProvider: Sendable {
     func transcribe(_ request: TranscriptionRequest) async throws -> String
 }
 
-/// 開發用的假轉寫：等一下後回傳一段含贅字的範例文字，方便測試潤飾與插入流程。
+/// 開發用的假轉寫：等一下後回傳一段範例文字，方便在伺服器架好前測試整個聽寫與插入流程。
 public struct MockSTTProvider: STTProvider {
     public static let samples: [String] = [
         "嗯，那個，我想跟大家說一下，明天的會議改到三點，不對，改到四點，地點在三樓會議室。",

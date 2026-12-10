@@ -29,17 +29,10 @@ struct HomeView: View {
 
                     CategoryCard()
 
-                    if state.settings.sttUseMock || !state.settings.polishEnabled {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if state.settings.sttUseMock {
-                                Label("目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 串接 Cohere Transcribe 2。", systemImage: "info.circle")
-                            }
-                            if !state.settings.polishEnabled {
-                                Label("AI 潤飾已關閉，會直接插入原始轉寫。", systemImage: "info.circle")
-                            }
-                        }
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    if state.settings.sttUseMock {
+                        Label("目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 串接 Cohere Transcribe 2。", systemImage: "info.circle")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: 820, alignment: .leading)

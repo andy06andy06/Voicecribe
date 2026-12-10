@@ -8,7 +8,7 @@ enum OverlayToast: Equatable {
     case cancelled
     /// 焦點不在輸入欄位時：「複製最後的轉錄」＋文字＋［複製］
     case copyFallback(String)
-    /// 一般訊息（例如潤飾失敗已插入原始轉寫）
+    /// 一般訊息
     case info(String)
     /// 錯誤訊息
     case error(String)

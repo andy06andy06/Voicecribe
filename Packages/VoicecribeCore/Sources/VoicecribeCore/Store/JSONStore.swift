@@ -76,8 +76,7 @@ public enum HistoryLog {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return entries }
         return entries.filter {
-            $0.finalText.localizedCaseInsensitiveContains(q)
-                || $0.rawText.localizedCaseInsensitiveContains(q)
+            $0.text.localizedCaseInsensitiveContains(q)
                 || ($0.appName?.localizedCaseInsensitiveContains(q) ?? false)
         }
     }

@@ -159,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(.separator())
 
         if let last = state.history.first {
-            let preview = last.finalText.replacingOccurrences(of: "\n", with: " ")
+            let preview = last.text.replacingOccurrences(of: "\n", with: " ")
             let header = NSMenuItem(title: "最近一次：\(preview.prefix(28))\(preview.count > 28 ? "…" : "")", action: nil, keyEquivalent: "")
             header.isEnabled = false
             menu.addItem(header)
@@ -188,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func copyLast() {
         guard let last = state.history.first else { return }
-        coordinator.copy(last.finalText)
+        coordinator.copy(last.text)
     }
 
     // MARK: - 主選單（讓主視窗裡的文字欄位可以用 ⌘C、⌘V 等快捷鍵）

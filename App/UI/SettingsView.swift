@@ -203,7 +203,7 @@ private struct GeneralSettingsPane: View {
             }
 
             SettingsSection(title: "語言") {
-                SettingsRow(title: "語音語言", detail: "選「自動偵測」時由語音轉文字模型判斷。") {
+                SettingsRow(title: "語音語言", detail: "選「自動偵測」時由語音轉文字模型判斷。", showDivider: false) {
                     Picker("", selection: $state.settings.language) {
                         ForEach(TranscriptionLanguage.allCases, id: \.self) { lang in
                             Text(lang.displayName).tag(lang)
@@ -211,11 +211,6 @@ private struct GeneralSettingsPane: View {
                     }
                     .labelsHidden()
                     .frame(width: 180)
-                }
-                SettingsRow(title: "中文輸出繁體", detail: "潤飾時中文一律使用繁體中文與台灣用語。", showDivider: false) {
-                    Toggle("", isOn: $state.settings.preferTraditionalChinese)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
                 }
             }
 
@@ -365,12 +360,10 @@ private struct ServicesSettingsPane: View {
     @EnvironmentObject var state: AppState
     @State private var sttTesting = false
     @State private var sttResult: String?
-    @State private var llmTesting = false
-    @State private var llmResult: String?
 
     var body: some View {
         SettingsPane(title: "服務") {
-            Text("Voicecribe 在本機或區域網路的伺服器上執行語音轉文字與潤飾，資料不會送到雲端。")
+            Text("Voicecribe 把錄音送到你本機或區域網路的語音轉文字伺服器，資料不會送到雲端。")
                 .foregroundStyle(.secondary)
 
             SettingsSection(title: "語音轉文字（Cohere Transcribe）") {
@@ -410,46 +403,6 @@ private struct ServicesSettingsPane: View {
                     action: testSTT
                 )
             }
-
-            SettingsSection(title: "AI 潤飾（本地 LLM，OpenAI 相容 API）") {
-                SettingsRow(title: "啟用 AI 潤飾", detail: "去除贅字、處理改口、自動條列、依 App 調整語氣。") {
-                    Toggle("", isOn: $state.settings.polishEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                Group {
-                    SettingsRow(title: "API 位址") {
-                        TextField("", text: $state.settings.llmBaseURL, prompt: Text("http://localhost:11434/v1"))
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 260)
-                    }
-                    SettingsRow(title: "模型名稱") {
-                        TextField("", text: $state.settings.llmModel, prompt: Text("qwen2.5:7b-instruct"))
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 260)
-                    }
-                    SettingsRow(title: "API Key", detail: "選填。") {
-                        SecureField("", text: $state.settings.llmAPIKey)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 260)
-                    }
-                    SettingsRow(title: "逾時", detail: "超過時間就插入原始轉寫。") {
-                        Stepper(value: $state.settings.llmTimeoutSeconds, in: 2...60, step: 1) {
-                            Text("\(Int(state.settings.llmTimeoutSeconds)) 秒")
-                                .monospacedDigit()
-                        }
-                    }
-                }
-                .disabled(!state.settings.polishEnabled)
-                TestRow(
-                    label: "測試潤飾",
-                    detail: "用一段含贅字和改口的範例句子測試。",
-                    testing: llmTesting,
-                    result: llmResult,
-                    action: testPolish
-                )
-                .disabled(!state.settings.polishEnabled)
-            }
         }
     }
 
@@ -469,27 +422,6 @@ private struct ServicesSettingsPane: View {
                 sttResult = "❌ \(error.localizedDescription)"
             }
             sttTesting = false
-        }
-    }
-
-    private func testPolish() {
-        llmTesting = true
-        llmResult = nil
-        let polisher = AppCoordinator.makePolisher(state.settings)
-        let context = PolishContext(
-            dictionary: state.dictionaryTerms,
-            language: state.settings.language,
-            preferTraditionalChinese: state.settings.preferTraditionalChinese
-        )
-        let sample = "嗯，那個，明天的會議改到三點，不對，改到四點。"
-        Task {
-            do {
-                let output = try await polisher.polish(sample, context: context)
-                llmResult = "✅ \(output)"
-            } catch {
-                llmResult = "❌ \(error.localizedDescription)"
-            }
-            llmTesting = false
         }
     }
 }

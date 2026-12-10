@@ -178,7 +178,7 @@ final class AppCoordinator {
         process(audio)
     }
 
-    /// 轉寫 → 潤飾 → 插入。
+    /// 轉寫 → 插入。
     private func process(_ audio: AudioPayload) {
         let settings = state.settings
         let target = targetApp
@@ -188,26 +188,13 @@ final class AppCoordinator {
         overlay.show(.thinking)
 
         let request = TranscriptionRequest(audio: audio, language: settings.language, hints: state.dictionaryTerms)
-        let pipeline = DictationPipeline(stt: Self.makeSTT(settings))
-        let polishOptions: PolishOptions? = settings.polishEnabled
-            ? PolishOptions(
-                provider: Self.makePolisher(settings),
-                context: PolishContext(
-                    appName: target.name,
-                    bundleID: target.bundleID,
-                    dictionary: state.dictionaryTerms,
-                    language: settings.language,
-                    preferTraditionalChinese: settings.preferTraditionalChinese
-                ),
-                timeout: settings.llmTimeoutSeconds
-            )
-            : nil
+        let stt = Self.makeSTT(settings)
 
         processingTask = Task { [weak self] in
             do {
-                let result = try await pipeline.run(request: request, polish: polishOptions)
+                let text = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !Task.isCancelled else { return }
-                self?.finish(result: result, audio: audio, target: target, settings: settings)
+                self?.finish(text: text, audio: audio, target: target, settings: settings)
             } catch is CancellationError {
                 return
             } catch {
@@ -217,35 +204,29 @@ final class AppCoordinator {
         }
     }
 
-    private func finish(result: PipelineResult, audio: AudioPayload, target: FrontmostApp, settings: AppSettings) {
+    private func finish(text: String, audio: AudioPayload, target: FrontmostApp, settings: AppSettings) {
         finishSession()
 
-        guard !result.finalText.isEmpty else {
+        guard !text.isEmpty else {
             overlay.showToast(.error("沒有偵測到語音"), duration: 3)
             return
         }
 
         state.addHistory(HistoryEntry(
-            rawText: result.rawText,
-            finalText: result.finalText,
+            text: text,
             duration: audio.duration,
             appName: target.name,
-            appBundleID: target.bundleID,
-            polished: result.polished
+            appBundleID: target.bundleID
         ))
 
         // 焦點不在可輸入的欄位時不貼上，改成讓使用者複製。
         if FocusInspector.inspectFocusedElement() == .notEditable {
-            overlay.showToast(.copyFallback(result.finalText), duration: 10)
+            overlay.showToast(.copyFallback(text), duration: 10)
             return
         }
 
-        inserter.insert(result.finalText, restoreClipboard: settings.restoreClipboard)
-        if result.polishError != nil {
-            overlay.showToast(.info("潤飾失敗，已插入原始轉寫"), duration: 3)
-        } else {
-            overlay.hide(animated: true)
-        }
+        inserter.insert(text, restoreClipboard: settings.restoreClipboard)
+        overlay.hide(animated: true)
     }
 
     private func fail(_ error: Error) {
@@ -271,7 +252,7 @@ final class AppCoordinator {
     /// 把最近一次的結果再插入一次（選單列使用）。
     func reinsertLast() {
         guard let last = state.history.first else { return }
-        inserter.insert(last.finalText, restoreClipboard: state.settings.restoreClipboard)
+        inserter.insert(last.text, restoreClipboard: state.settings.restoreClipboard)
     }
 
     func copy(_ text: String) {
@@ -289,15 +270,6 @@ final class AppCoordinator {
             model: settings.sttModel,
             apiKey: settings.sttAPIKey,
             sendPrompt: settings.sttSendDictionaryPrompt
-        )
-    }
-
-    static func makePolisher(_ settings: AppSettings) -> PolishProvider {
-        OpenAICompatiblePolisher(
-            baseURL: settings.llmBaseURL,
-            model: settings.llmModel,
-            apiKey: settings.llmAPIKey,
-            timeout: settings.llmTimeoutSeconds
         )
     }
 }

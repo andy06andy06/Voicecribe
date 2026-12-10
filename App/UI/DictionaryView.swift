@@ -34,7 +34,7 @@ struct DictionaryView: View {
                         .buttonStyle(.borderedProminent)
                 }
 
-                Text("加入人名、公司或產品名稱、專業術語。轉寫與潤飾時會照這裡的寫法輸出。")
+                Text("加入人名、公司或產品名稱、專業術語。在 設定 › 服務 開啟「送出字典詞彙」後，會提供給語音轉文字伺服器參考。")
                     .foregroundStyle(.secondary)
 
                 if showSearch {

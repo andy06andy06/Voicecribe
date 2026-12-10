@@ -1,9 +1,9 @@
 # Voicecribe
 
-macOS 上的系統級語音輸入工具，操作方式參考 Typeless：在任何 App 裡**按一下 Fn 開始說話，再按一下 Fn 結束**，Voicecribe 會把語音轉成文字，用本地 LLM 潤飾後，直接輸入到游標位置。
+macOS 上的系統級語音輸入工具，操作方式參考 Typeless：在任何 App 裡**按一下 Fn 開始說話，再按一下 Fn 結束**，Voicecribe 會把錄音送到你本地的語音轉文字伺服器，把回傳的文字直接輸入到游標位置。
 
 - 語音轉文字：本地 Cohere Transcribe（用 vLLM 架設的 OpenAI 相容 API）。伺服器還沒架好前可以用 Mock。
-- AI 潤飾：本地 LLM，使用 OpenAI 相容 API（Ollama、vLLM、LM Studio、llama.cpp server 皆可）
+- AI 潤飾：由你自己的模型服務負責。Voicecribe 不另外呼叫 LLM，直接插入伺服器回傳的文字。
 - 需求：macOS 14 Sonoma 以上、Xcode 15 以上
 
 ## 功能
@@ -16,11 +16,10 @@ macOS 上的系統級語音輸入工具，操作方式參考 Typeless：在任�
 | 取消後撤銷 | 取消後出現「轉錄已取消 ［撤銷］」約 4 秒，按撤銷會轉寫剛才的錄音 |
 | 插入文字 | 透過剪貼簿 + ⌘V 插入到游標位置，之後還原原本的剪貼簿內容 |
 | 沒有輸入欄位 | 焦點不在可輸入的欄位時（例如備忘錄的筆記清單）不貼上，改顯示「複製最後的轉錄」卡片 |
-| AI 潤飾 | 去除贅字、處理改口、口述列點時自動排成條列、依前景 App 的類別調整語氣；失敗或逾時會插入原始轉寫 |
 | 首頁 | 口述字數、節省時間、平均口述速度、總口述時間；活躍天數與連續天數熱力圖；依 App 類別的使用情境圓餅圖 |
-| 歷史紀錄 | 保存所有轉錄文字（不存錄音），依日期分組、搜尋、隨時複製（潤飾後或原始轉寫）、刪除；可設定保留期限（永遠／1 年／30 天／7 天） |
-| 字典 | 自訂專有名詞，提供給 LLM 潤飾（拼寫規則），也可以選擇送給 STT 當 prompt |
-| 設定 | 一般（快捷鍵、語言、音訊、外觀、登入時啟動、在 Dock 中顯示、權限）、服務（STT 與 LLM）、關於 |
+| 歷史紀錄 | 保存所有轉錄文字（不存錄音），依日期分組、搜尋、隨時複製、刪除；可設定保留期限（永遠／1 年／30 天／7 天） |
+| 字典 | 自訂專有名詞；開啟「送出字典詞彙」後當作 prompt 送給語音轉文字伺服器 |
+| 設定 | 一般（快捷鍵、語言、音訊、外觀、登入時啟動、在 Dock 中顯示、權限）、服務（語音轉文字伺服器）、關於 |
 
 ## 建置與執行
 
@@ -107,17 +106,6 @@ Voicecribe 送出的 multipart 欄位：`file`（16 kHz、16-bit、單聲道 WAV
 
 App 的其他部分只依賴 `STTProvider` protocol；要換成其他後端，實作這個 protocol 即可。
 
-## 設定本地 LLM
-
-到 設定 › 服務 › AI 潤飾 填入：
-
-| 欄位 | Ollama 範例 | vLLM 範例 |
-| --- | --- | --- |
-| API 位址 | `http://localhost:11434/v1` | `http://<伺服器>:8000/v1` |
-| 模型名稱 | `qwen2.5:7b-instruct` | 啟動 vLLM 時的 `--served-model-name` |
-
-按「測試潤飾」會用一句範例文字測試潤飾結果。中文潤飾建議使用 Qwen2.5 7B Instruct 以上的模型；推理模型輸出的 `<think>` 區塊會被自動移除。
-
 ## 專案結構
 
 ```
@@ -139,8 +127,7 @@ App/                            macOS App（AppKit + SwiftUI）
 Packages/VoicecribeCore/        純 Swift 核心邏輯與單元測試
   Hotkey/                       HotkeyCombo、HotkeyMatcher
   STT/                          STTProvider、Mock、Cohere Transcribe（vLLM）client
-  Polish/                       App 類別、Prompt 組裝、OpenAI 相容 client
-  Pipeline/                     轉寫 → 潤飾（含逾時與失敗時的備援）
+  Context/                      App 類別（使用情境統計）
   Stats/                        字數、WPM、節省時間、連續天數、熱力圖、類別占比
   Store/                        JSON 儲存、歷史紀錄操作與保留期限
 ```

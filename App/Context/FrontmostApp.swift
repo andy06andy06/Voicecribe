@@ -1,6 +1,6 @@
 import AppKit
 
-/// 開始聽寫時的前景 App，用來決定潤飾語氣並記錄在歷史紀錄裡。
+/// 開始聽寫時的前景 App，記錄在歷史紀錄裡，也用來統計使用情境。
 struct FrontmostApp: Equatable {
     var name: String?
     var bundleID: String?

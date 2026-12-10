@@ -95,7 +95,7 @@ public enum StatsCalculator {
     ) -> DictationStats {
         guard !entries.isEmpty else { return .empty }
 
-        let words = entries.reduce(0) { $0 + WordCounter.count($1.finalText) }
+        let words = entries.reduce(0) { $0 + WordCounter.count($1.text) }
         let duration = entries.reduce(0) { $0 + max(0, $1.duration) }
         let typingSeconds = typingWPM > 0 ? Double(words) / typingWPM * 60 : 0
         let saved = max(0, typingSeconds - duration)
@@ -161,7 +161,7 @@ public enum StatsCalculator {
 
         var wordsByDay: [Date: Int] = [:]
         for entry in entries {
-            wordsByDay[cal.startOfDay(for: entry.date), default: 0] += WordCounter.count(entry.finalText)
+            wordsByDay[cal.startOfDay(for: entry.date), default: 0] += WordCounter.count(entry.text)
         }
 
         let today = cal.startOfDay(for: now)
@@ -213,7 +213,7 @@ public enum StatsCalculator {
     public static func categoryBreakdown(entries: [HistoryEntry]) -> [CategoryShare] {
         var words: [AppCategory: Int] = [:]
         for entry in entries {
-            words[AppCategory.category(forBundleID: entry.appBundleID), default: 0] += WordCounter.count(entry.finalText)
+            words[AppCategory.category(forBundleID: entry.appBundleID), default: 0] += WordCounter.count(entry.text)
         }
         let total = words.values.reduce(0, +)
         guard total > 0 else { return [] }

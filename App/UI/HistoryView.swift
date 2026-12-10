@@ -135,7 +135,6 @@ struct HistoryRow: View {
     let entry: HistoryEntry
     @State private var hovering = false
     @State private var copied = false
-    @State private var showRaw = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -146,12 +145,11 @@ struct HistoryRow: View {
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(showRaw ? entry.rawText : entry.finalText)
+                Text(entry.text)
                     .textSelection(.enabled)
-                    .foregroundStyle(showRaw ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
                     .fixedSize(horizontal: false, vertical: true)
-                if hovering || showRaw, let app = entry.appName {
-                    Text(showRaw ? "\(app) · 原始轉寫" : app)
+                if hovering, let app = entry.appName {
+                    Text(app)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -160,7 +158,7 @@ struct HistoryRow: View {
 
             HStack(spacing: 6) {
                 Button {
-                    coordinator?.copy(showRaw ? entry.rawText : entry.finalText)
+                    coordinator?.copy(entry.text)
                     copied = true
                     Task {
                         try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -174,10 +172,7 @@ struct HistoryRow: View {
                 .controlSize(.small)
 
                 Menu {
-                    Button("複製原始轉寫") { coordinator?.copy(entry.rawText) }
-                    if entry.polished {
-                        Button(showRaw ? "顯示潤飾後文字" : "顯示原始轉寫") { showRaw.toggle() }
-                    }
+                    Button("複製") { coordinator?.copy(entry.text) }
                     Divider()
                     Button("刪除", role: .destructive) { state.deleteHistory(entry.id) }
                 } label: {
@@ -195,8 +190,7 @@ struct HistoryRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("複製") { coordinator?.copy(entry.finalText) }
-            Button("複製原始轉寫") { coordinator?.copy(entry.rawText) }
+            Button("複製") { coordinator?.copy(entry.text) }
             Divider()
             Button("刪除", role: .destructive) { state.deleteHistory(entry.id) }
         }
