@@ -38,16 +38,42 @@ open Voicecribe.xcodeproj
 
 在 Xcode 選 `Voicecribe` scheme，按 ⌘R 執行。
 
-> **建議設定簽章 Team**：Xcode → Voicecribe target → Signing & Capabilities → Team 選你的 Apple ID（免費帳號也可以）。
-> 用預設的「Sign to Run Locally」時，每次重新編譯後簽章都會改變，macOS 會要求你重新授權「輔助使用」
-> （到系統設定把 Voicecribe 從清單移除後再加回來）。
+### 固定簽章（建議，只需要做一次）
+
+預設用「Sign to Run Locally」，沒有 Apple 帳號也能編譯，但每次重新編譯簽章都會改變，macOS 會要求重新授權「輔助使用」。改用你的 Apple Development 憑證簽章，授權在重新編譯後仍然有效。
+
+1. 準備憑證：Xcode › Settings… › Accounts 登入 Apple ID（免費帳號也可以），選取帳號 › Manage Certificates… › ＋ › Apple Development。
+2. 在專案根目錄執行，腳本會從鑰匙圈找出 Team ID，寫入 `Config/Local.xcconfig`：
+
+   ```bash
+   ./scripts/setup-signing.sh
+   ```
+
+   找到多個 Team 時，腳本會列出來，再用參數指定，例如 `./scripts/setup-signing.sh ABCDE12345`。
+3. 重新產生專案：
+
+   ```bash
+   xcodegen
+   ```
+
+4. 到 系統設定 › 隱私權與安全性 › 輔助使用 移除舊的 Voicecribe，然後重設授權紀錄：
+
+   ```bash
+   tccutil reset Accessibility com.voicecribe.app
+   ```
+
+5. 按 ⌘R 執行，最後再授權一次。
+
+手動做法：把 `Config/Local.xcconfig.example` 複製成 `Config/Local.xcconfig`，填入 Team ID。
+
+`Config/Local.xcconfig` 不會進 git。不要在 Xcode 的 Signing & Capabilities 手動改 Team，重跑 `xcodegen` 會被蓋掉。
 
 ### 第一次啟動
 
 App 會開啟引導畫面：
 
 1. **麥克風**：允許錄音。
-2. **輔助使用**：系統設定 › 隱私權與安全性 › 輔助使用，打開 Voicecribe。全域快捷鍵、Esc 取消、模擬貼上和偵測輸入欄位都需要這個權限。
+2. **輔助使用**：系統設定 › 隱私權與安全性 › 輔助使用，打開 Voicecribe。建議先完成上面的「固定簽章」，否則重新編譯後要再授權。全域快捷鍵、Esc 取消、模擬貼上和偵測輸入欄位都需要這個權限。
 3. **🌐 鍵**：系統設定 › 鍵盤 › 「按下 🌐 鍵時」設為「不執行任何動作」。不想用 Fn 的話，可以在 設定 › 一般 › 快捷鍵 改成其他組合。
 4. 在引導頁的輸入框試一次聽寫。
 
@@ -96,6 +122,8 @@ App 的其他部分只依賴 `STTProvider` protocol；要換成其他後端，�
 
 ```
 project.yml                     XcodeGen 專案設定（Info.plist、entitlements 由它產生）
+Config/Signing.xcconfig         簽章預設值；個人的 Team 放在 Config/Local.xcconfig（不進 git）
+scripts/setup-signing.sh        從鑰匙圈找出 Team ID，產生 Config/Local.xcconfig
 App/                            macOS App（AppKit + SwiftUI）
   AppDelegate.swift             進入點、選單列、主視窗、外觀與 Dock 顯示
   AppCoordinator.swift          聽寫狀態機：idle → recording → processing → 插入／複製卡片；取消與撤銷

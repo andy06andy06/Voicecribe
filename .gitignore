@@ -7,6 +7,9 @@ build/
 App/Info.plist
 App/Voicecribe.entitlements
 
+# 個人的簽章設定（Team ID）
+Config/Local.xcconfig
+
 # SwiftPM
 .build/
 .swiftpm/

@@ -1,5 +1,6 @@
 # 用 XcodeGen 產生 Xcode 專案：
 #   brew install xcodegen
+#   ./scripts/setup-signing.sh   # 選用：固定簽章 Team，只需要做一次
 #   xcodegen
 #   open Voicecribe.xcodeproj
 name: Voicecribe
@@ -29,6 +30,10 @@ targets:
           - Voicecribe.entitlements
     dependencies:
       - package: VoicecribeCore
+    # 簽章變數的預設值在 Config/Signing.xcconfig；個人的 Team 放在 Config/Local.xcconfig（不進 git）。
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     info:
       path: App/Info.plist
       properties:
@@ -52,10 +57,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.voicecribe.app
         PRODUCT_NAME: Voicecribe
         ENABLE_HARDENED_RUNTIME: true
-        # 預設為「Sign to Run Locally」。建議在 Xcode 的 Signing & Capabilities 選自己的 Team，
-        # 否則每次重新編譯後簽章會變，macOS 會要求重新授權「輔助使用」。
+        # 沒有 Config/Local.xcconfig 時為「Sign to Run Locally」；有的話用 Apple Development 和你的 Team。
+        # 不要在 Xcode 的 Signing & Capabilities 手動改，重跑 xcodegen 會被蓋掉。
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_IDENTITY: "$(VC_CODE_SIGN_IDENTITY)"
+        DEVELOPMENT_TEAM: "$(VC_DEVELOPMENT_TEAM)"
         COMBINE_HIDPI_IMAGES: true
 
 schemes:
