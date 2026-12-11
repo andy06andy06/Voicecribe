@@ -326,8 +326,9 @@ private struct ToastCard: View {
                     Text(message)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.white)
-                        .lineLimit(2)
-                        .frame(maxWidth: 320, alignment: .leading)
+                        // 錯誤訊息常常超過一行：放寬寬度並允許三行，避免重要的提示被截掉
+                        .lineLimit(3)
+                        .frame(maxWidth: 380, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 14)

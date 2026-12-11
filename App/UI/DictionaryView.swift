@@ -1,7 +1,7 @@
 import SwiftUI
 import VoicecribeCore
 
-/// 字典：詞彙卡片（欄數依視窗寬度自動調整），右上角「新增單字」與搜尋；滑鼠移到卡片上可編輯或刪除。
+/// 字典：詞彙卡片（欄數依視窗寬度自動調整），右上角「新增詞彙」與搜尋；滑鼠移到卡片上可編輯或刪除。
 struct DictionaryView: View {
     @EnvironmentObject var state: AppState
     @State private var showAdd = false
@@ -31,7 +31,7 @@ struct DictionaryView: View {
                     }
                     .buttonStyle(HoverIconButtonStyle())
                     .help("搜尋")
-                    Button("新增單字") { showAdd = true }
+                    Button("新增詞彙") { showAdd = true }
                         .buttonStyle(.borderedProminent)
                 }
 
@@ -53,7 +53,7 @@ struct DictionaryView: View {
                     } description: {
                         Text("新增常用的專有名詞，讓轉寫結果更準確。")
                     } actions: {
-                        Button("新增單字") { showAdd = true }
+                        Button("新增詞彙") { showAdd = true }
                     }
                     .padding(.top, 40)
                     .transition(.opacity)
@@ -75,12 +75,12 @@ struct DictionaryView: View {
             .animation(Motion.standard, value: state.dictionary.isEmpty)
         }
         .sheet(isPresented: $showAdd) {
-            TermEditor(title: "新增單字", initial: "") { text in
+            TermEditor(title: "新增詞彙", initial: "") { text in
                 state.addTerm(text, note: nil)
             }
         }
         .sheet(item: $editing) { term in
-            TermEditor(title: "編輯單字", initial: term.term) { text in
+            TermEditor(title: "編輯詞彙", initial: term.term) { text in
                 state.updateTerm(term.id, term: text)
             }
         }
