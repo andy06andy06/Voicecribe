@@ -45,6 +45,8 @@ public partial class OverlayWindow : Window
     /// <summary>正在播放消失動畫（播完才真的隱藏視窗）。</summary>
     private bool _hiding;
     private int _transition; // 每次切換加一，讓舊動畫的收尾不會蓋掉新的狀態
+    /// <summary>目前要顯示的元件（膠囊或卡片）；交叉淡入淡出時舊的那個還看得到，但不算。</summary>
+    private FrameworkElement? _current;
 
     public OverlayWindow()
     {
@@ -79,7 +81,7 @@ public partial class OverlayWindow : Window
     /// <summary>按下 ✓。</summary>
     public event Action? DoneRequested;
 
-    public bool IsShowingToast => IsVisible && !_hiding && Toast.Visibility == Visibility.Visible && Pill.Visibility != Visibility.Visible;
+    public bool IsShowingToast => IsVisible && !_hiding && _current == Toast;
 
     // ---- 狀態 ----
 
@@ -208,6 +210,7 @@ public partial class OverlayWindow : Window
     private void FinishHide()
     {
         _hiding = false;
+        _current = null;
         _waveTimer.Stop();
         StopThinking();
         StopCountdown();
@@ -226,6 +229,7 @@ public partial class OverlayWindow : Window
     private void Present(FrameworkElement incoming, FrameworkElement outgoing)
     {
         int token = ++_transition;
+        _current = incoming;
         bool appearing = !IsVisible || _hiding;
         _hiding = false;
 
