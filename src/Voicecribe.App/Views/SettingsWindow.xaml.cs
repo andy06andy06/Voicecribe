@@ -30,6 +30,7 @@ public partial class SettingsWindow : Window
         _services = services;
         InitializeComponent();
         ThemeManager.Attach(this);
+        _ = new SelectionIndicator(TabGroup, TabHighlight, [TabGeneral, TabService, TabAbout]);
 
         _recorder = new HotkeyRecorder(services.Hook, services.State);
         HotkeyHost.Content = _recorder;
@@ -191,8 +192,13 @@ public partial class SettingsWindow : Window
         _services.State.UpdateSettings(s => s with { MicrophoneDeviceId = id });
     }
 
-    private void UpdateMicrophoneWarning() =>
-        MicrophoneWarning.Visibility = MicrophonePermission.IsBlocked() ? Visibility.Visible : Visibility.Collapsed;
+    private void UpdateMicrophoneWarning()
+    {
+        bool blocked = MicrophonePermission.IsBlocked();
+        bool wasVisible = MicrophoneWarning.Visibility == Visibility.Visible;
+        MicrophoneWarning.Visibility = blocked ? Visibility.Visible : Visibility.Collapsed;
+        if (blocked && !wasVisible && IsLoaded) Motion.Reveal(MicrophoneWarning);
+    }
 
     private void OnOpenMicrophonePrivacy(object sender, RoutedEventArgs e) => MicrophonePermission.OpenSettings();
 
@@ -267,11 +273,13 @@ public partial class SettingsWindow : Window
             TestResult.Text = settings.SttUseMock
                 ? "Mock 正常。關閉 Mock 後才會連到伺服器。"
                 : $"連線成功。{(string.IsNullOrWhiteSpace(text) ? "（靜音沒有回傳文字，這是正常的）" : $"回傳：{text}")}";
+            Motion.Reveal(TestResult, offsetY: 4);
         }
         catch (Exception ex)
         {
             TestResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
             TestResult.Text = ex is SttException ? ex.Message : "連線失敗：" + ex.Message;
+            Motion.Reveal(TestResult, offsetY: 4);
         }
         finally
         {

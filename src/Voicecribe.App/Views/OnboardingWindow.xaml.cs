@@ -28,6 +28,14 @@ public partial class OnboardingWindow : Window
 
     private void CheckMicrophone()
     {
+        string before = MicIcon.Text;
+        UpdateMicrophoneStatus();
+        // 狀態變了（例如剛到隱私設定開啟權限）：圖示彈出一下
+        if (IsLoaded && before.Length > 0 && before != MicIcon.Text) Motion.Pop(MicIcon, 0.7);
+    }
+
+    private void UpdateMicrophoneStatus()
+    {
         bool blocked = MicrophonePermission.IsBlocked();
         int count = AudioDevices.Microphones().Count;
         if (blocked)

@@ -8,6 +8,7 @@
                        Margin="4,18,0,6" />
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:HistoryRow}">
+            <!-- 這一列本身不能按，所以滑鼠移上去時不改底色，只淡入右邊的按鈕 -->
             <Border x:Name="Row" Background="Transparent" CornerRadius="8" Padding="12,10" Margin="0,1">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -22,7 +23,7 @@
                         <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
                     </StackPanel>
                     <StackPanel x:Name="Actions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top"
-                                Margin="12,0,0,0" Visibility="Hidden">
+                                Margin="12,0,0,0" Opacity="0" IsHitTestVisible="False">
                         <Button Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="複製"
                                 Click="OnCopyClick" Tag="{Binding}" />
                         <Button Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="更多"
@@ -32,8 +33,21 @@
             </Border>
             <DataTemplate.Triggers>
                 <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBg}" />
-                    <Setter TargetName="Actions" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Actions" Property="IsHitTestVisible" Value="True" />
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Actions" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Actions" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
                 </Trigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -52,7 +66,7 @@
             </DockPanel>
             <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,16"
                        Text="只會保存轉錄後的文字，不會保存錄音。" />
-            <TextBox x:Name="SearchBox" Tag="搜尋紀錄" TextChanged="OnSearchChanged" />
+            <TextBox x:Name="SearchBox" Tag="搜尋紀錄（Esc 清除）" TextChanged="OnSearchChanged" KeyDown="OnSearchKeyDown" />
         </StackPanel>
 
         <Grid Margin="0,8,0,0">

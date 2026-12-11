@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Voicecribe.App.Insert;
+using Voicecribe.App.Theme;
 using Voicecribe.Core.Models;
 using Voicecribe.Core.Stats;
 using Voicecribe.Core.Store;
@@ -20,7 +22,6 @@ public sealed record HistoryRow(HistoryEntry Entry)
         {
             var parts = new List<string> { $"{WordCounter.Count(Entry.Text)} 字" };
             if (Entry.Duration > 0) parts.Add($"{Entry.Duration:0.#} 秒");
-            if (!string.IsNullOrWhiteSpace(Entry.AppName)) parts.Add(Entry.AppName!);
             return string.Join(" · ", parts);
         }
     }
@@ -96,6 +97,15 @@ public partial class HistoryView : UserControl
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e) => Refresh();
 
+    private void OnSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && SearchBox.Text.Length > 0)
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
+    }
+
     private void OnRetentionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_updatingRetention || RetentionBox.SelectedIndex < 0) return;
@@ -129,8 +139,10 @@ public partial class HistoryView : UserControl
             if (await TextInserter.CopyAsync(row.Text))
             {
                 button.Content = ""; // 打勾
+                Motion.Pop(button, 0.85);
                 await Task.Delay(1200);
                 button.Content = "";
+                Motion.Pop(button, 0.85);
             }
         }
     }
@@ -140,9 +152,28 @@ public partial class HistoryView : UserControl
         if (sender is not Button { Tag: HistoryRow row } button) return;
         var delete = new MenuItem { Header = "刪除" };
         delete.SetResourceReference(MenuItem.ForegroundProperty, "Danger");
-        delete.Click += (_, _) => _services.State.DeleteHistory(row.Entry.Id);
+        delete.Click += (_, _) => DeleteWithAnimation(row);
         var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         menu.Items.Add(delete);
         menu.IsOpen = true;
+    }
+
+    /// <summary>這一列先淡出並收起高度，再真正刪除。</summary>
+    private void DeleteWithAnimation(HistoryRow row)
+    {
+        if (List.ItemContainerGenerator.ContainerFromItem(row) is not FrameworkElement container)
+        {
+            _services.State.DeleteHistory(row.Entry.Id);
+            return;
+        }
+        container.IsHitTestVisible = false;
+        Motion.CollapseAway(container, () =>
+        {
+            _services.State.DeleteHistory(row.Entry.Id);
+            // 清單會重複使用這個容器，要恢復原狀
+            container.LayoutTransform = null;
+            Motion.Set(container, OpacityProperty, 1);
+            container.IsHitTestVisible = true;
+        });
     }
 }

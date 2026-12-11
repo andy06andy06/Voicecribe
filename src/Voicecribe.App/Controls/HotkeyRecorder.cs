@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using Voicecribe.App.Hotkeys;
+using Voicecribe.App.Theme;
 using Voicecribe.Core.Hotkeys;
 
 namespace Voicecribe.App.Controls;
@@ -17,6 +18,8 @@ public sealed class HotkeyRecorder : StackPanel
     private readonly TextBlock _message;
     private readonly HashSet<ModifierKey> _held = [];
     private readonly HashSet<ModifierKey> _peak = [];
+    /// <summary>上次畫出來的快捷鍵，用來找出新加入的那一組做出現動畫。</summary>
+    private List<HotkeyCombo>? _shown;
     private bool _recording;
 
     public HotkeyRecorder(KeyboardHook hook, AppState state)
@@ -124,12 +127,15 @@ public sealed class HotkeyRecorder : StackPanel
         _message.Text = text ?? "";
         _message.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         _message.SetResourceReference(TextBlock.ForegroundProperty, isError ? "Danger" : "TextSecondary");
+        if (text is not null && IsLoaded) Motion.Reveal(_message, offsetY: 4);
     }
 
     private void Rebuild()
     {
         _rows.Children.Clear();
         var hotkeys = _state.Settings.DictationHotkeys;
+        var previous = _shown;
+        _shown = [.. hotkeys];
         foreach (var hotkey in hotkeys)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
@@ -145,9 +151,15 @@ public sealed class HotkeyRecorder : StackPanel
             var remove = new Button { Content = "", ToolTip = "移除", FontSize = 10, IsEnabled = hotkeys.Count > 1 };
             remove.SetResourceReference(StyleProperty, "IconButton");
             var target = hotkey;
-            remove.Click += (_, _) => _state.UpdateSettings(s => s with { DictationHotkeys = s.DictationHotkeys.Where(h => !h.Equals(target)).ToList() });
+            remove.Click += (_, _) =>
+            {
+                remove.IsEnabled = false;
+                Motion.CollapseAway(row, () =>
+                    _state.UpdateSettings(s => s with { DictationHotkeys = s.DictationHotkeys.Where(h => !h.Equals(target)).ToList() }));
+            };
             row.Children.Add(remove);
             _rows.Children.Add(row);
+            if (previous is not null && !previous.Contains(hotkey)) Motion.Pop(row);
         }
     }
 }

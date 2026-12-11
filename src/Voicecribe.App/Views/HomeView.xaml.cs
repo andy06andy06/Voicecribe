@@ -20,6 +20,8 @@ public partial class HomeView : UserControl
     private static readonly CultureInfo Zh = CultureInfo.GetCultureInfo("zh-TW");
     private readonly AppServices _services;
     private int _pageOffset; // 0 = 最近幾週，1 = 再往前一頁…
+    /// <summary>上次顯示的統計數字；數字變了才做動畫。</summary>
+    private readonly Dictionary<string, string> _shownValues = [];
 
     public HomeView(AppServices services)
     {
@@ -88,6 +90,11 @@ public partial class HomeView : UserControl
         };
         card.SetResourceReference(StyleProperty, "Card");
         StatCards.Children.Add(card);
+
+        // 數字變了：新的數字從下方滑入
+        if (_shownValues.TryGetValue(title, out var old) && old != value)
+            Motion.Reveal(valueLine, offsetY: 8);
+        _shownValues[title] = value;
     }
 
     internal static (string Value, string Unit) FormatDuration(double seconds)
@@ -182,6 +189,7 @@ public partial class HomeView : UserControl
     {
         _pageOffset++;
         BuildHeatmap();
+        Motion.Animate(Heatmap, OpacityProperty, 1, Motion.Standard, from: 0);
     }
 
     private void OnNextWeeks(object sender, RoutedEventArgs e)
@@ -189,6 +197,7 @@ public partial class HomeView : UserControl
         if (_pageOffset == 0) return;
         _pageOffset--;
         BuildHeatmap();
+        Motion.Animate(Heatmap, OpacityProperty, 1, Motion.Standard, from: 0);
     }
 
     // ---- 使用情境甜甜圈圖 ----

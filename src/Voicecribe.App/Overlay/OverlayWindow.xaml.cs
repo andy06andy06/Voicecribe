@@ -4,6 +4,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Voicecribe.App.Theme;
 using static Voicecribe.App.Native.NativeMethods;
 
 namespace Voicecribe.App.Overlay;
@@ -16,7 +17,11 @@ public enum ToastKind
     Error,
 }
 
-/// <summary>螢幕底部、不搶焦點的浮動膠囊與提示卡片。</summary>
+/// <summary>
+/// 螢幕底部、不搶焦點的浮動膠囊與提示卡片。
+/// 動畫：出現時從略小、略低的位置淡入放大，消失時反過來；
+/// 膠囊與卡片之間交叉淡入淡出；口述中變成 Thinking 時膠囊寬度平順地縮短。
+/// </summary>
 public partial class OverlayWindow : Window
 {
     private const int BarCount = 13;
@@ -29,6 +34,7 @@ public partial class OverlayWindow : Window
 
     private readonly Border[] _bars = new Border[BarCount];
     private readonly double[] _history = new double[BarCount];
+    private readonly double[] _shown = new double[BarCount];
     private readonly DispatcherTimer _waveTimer;
     private readonly DispatcherTimer _toastTimer;
     private Storyboard? _thinking;
@@ -36,6 +42,9 @@ public partial class OverlayWindow : Window
     private double _smoothedLevel;
     private Action? _toastAction;
     private Rect? _targetWorkArea;
+    /// <summary>正在播放消失動畫（播完才真的隱藏視窗）。</summary>
+    private bool _hiding;
+    private int _transition; // 每次切換加一，讓舊動畫的收尾不會蓋掉新的狀態
 
     public OverlayWindow()
     {
@@ -70,7 +79,7 @@ public partial class OverlayWindow : Window
     /// <summary>按下 ✓。</summary>
     public event Action? DoneRequested;
 
-    public bool IsShowingToast => IsVisible && Toast.Visibility == Visibility.Visible;
+    public bool IsShowingToast => IsVisible && !_hiding && Toast.Visibility == Visibility.Visible && Pill.Visibility != Visibility.Visible;
 
     // ---- 狀態 ----
 
@@ -79,16 +88,18 @@ public partial class OverlayWindow : Window
         StopToast();
         StopThinking();
         Array.Clear(_history);
+        Array.Clear(_shown);
         _latestLevel = 0;
         _smoothedLevel = 0;
         UpdateBars();
+        Motion.Set(Bars, OpacityProperty, 1);
         Bars.Visibility = Visibility.Visible;
         ThinkingText.Visibility = Visibility.Collapsed;
+        Motion.Set(DoneButton, OpacityProperty, 1);
         DoneButton.Visibility = Visibility.Visible;
-        Pill.Visibility = Visibility.Visible;
-        Toast.Visibility = Visibility.Collapsed;
+        ClearPillWidth();
         _waveTimer.Start();
-        ShowOnCursorScreen();
+        Present(Pill, Toast);
     }
 
     /// <summary>從任何執行緒呼叫都可以。</summary>
@@ -98,11 +109,28 @@ public partial class OverlayWindow : Window
     {
         StopToast();
         _waveTimer.Stop();
-        Bars.Visibility = Visibility.Collapsed;
-        ThinkingText.Visibility = Visibility.Visible;
-        DoneButton.Visibility = Visibility.Collapsed;
-        Pill.Visibility = Visibility.Visible;
-        Toast.Visibility = Visibility.Collapsed;
+        bool morph = IsVisible && !_hiding && Pill.Visibility == Visibility.Visible && Bars.Visibility == Visibility.Visible;
+        if (morph)
+        {
+            // 口述中 → Thinking：波形淡出、文字淡入，✓ 淡出，膠囊寬度縮短
+            double from = Pill.ActualWidth;
+            Bars.Visibility = Visibility.Collapsed;
+            ThinkingText.Visibility = Visibility.Visible;
+            DoneButton.Visibility = Visibility.Collapsed;
+            Pill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double to = Pill.DesiredSize.Width;
+            Motion.Animate(ThinkingText, OpacityProperty, 1, Motion.Standard, from: 0);
+            AnimatePillWidth(from, to);
+        }
+        else
+        {
+            Bars.Visibility = Visibility.Collapsed;
+            ThinkingText.Visibility = Visibility.Visible;
+            Motion.Set(ThinkingText, OpacityProperty, 1);
+            DoneButton.Visibility = Visibility.Collapsed;
+            ClearPillWidth();
+            Present(Pill, Toast);
+        }
 
         var animation = new DoubleAnimation(-1, 1, TimeSpan.FromSeconds(1.4)) { RepeatBehavior = RepeatBehavior.Forever };
         Storyboard.SetTarget(animation, ThinkingText);
@@ -110,14 +138,13 @@ public partial class OverlayWindow : Window
         _thinking = new Storyboard();
         _thinking.Children.Add(animation);
         _thinking.Begin();
-        if (!IsVisible) ShowOnCursorScreen();
     }
 
     public void ShowToast(ToastKind kind, string message, string? actionText = null, Action? action = null, TimeSpan? duration = null)
     {
         _waveTimer.Stop();
         StopThinking();
-        Pill.Visibility = Visibility.Collapsed;
+        bool replacing = IsVisible && !_hiding && Toast.Visibility == Visibility.Visible && Pill.Visibility != Visibility.Visible;
 
         ToastIcon.Text = kind switch
         {
@@ -131,7 +158,6 @@ public partial class OverlayWindow : Window
         _toastAction = action;
         ToastAction.Content = actionText;
         ToastAction.Visibility = actionText is null ? Visibility.Collapsed : Visibility.Visible;
-        Toast.Visibility = Visibility.Visible;
 
         _toastTimer.Stop();
         _toastTimer.Interval = duration ?? kind switch
@@ -142,18 +168,138 @@ public partial class OverlayWindow : Window
             _ => TimeSpan.FromSeconds(3),
         };
         _toastTimer.Start();
-        if (!IsVisible) ShowOnCursorScreen();
-        else Reposition();
+        StartCountdown(kind == ToastKind.Cancelled ? _toastTimer.Interval : null);
+
+        if (replacing)
+        {
+            // 換成另一張卡片：內容重新淡入
+            Motion.Animate(ToastContent, OpacityProperty, 1, Motion.Quick, from: 0);
+            Reposition();
+        }
+        else
+        {
+            Present(Toast, Pill);
+        }
     }
 
+    /// <summary>縮小淡出，播完才隱藏視窗。</summary>
     public void HideOverlay()
     {
+        StopToast();
+        if (!IsVisible || _hiding)
+        {
+            if (!IsVisible) FinishHide();
+            return;
+        }
+        _hiding = true;
+        int token = ++_transition;
+        Motion.Animate(Root, OpacityProperty, 0, Motion.Exit, Motion.EaseIn, completed: () =>
+        {
+            if (token == _transition) FinishHide();
+        });
+        if (Motion.Enabled)
+        {
+            Motion.Animate(RootScale, ScaleTransform.ScaleXProperty, 0.94, Motion.Exit, Motion.EaseIn);
+            Motion.Animate(RootScale, ScaleTransform.ScaleYProperty, 0.94, Motion.Exit, Motion.EaseIn);
+            Motion.Animate(RootShift, TranslateTransform.YProperty, 4, Motion.Exit, Motion.EaseIn);
+        }
+    }
+
+    private void FinishHide()
+    {
+        _hiding = false;
         _waveTimer.Stop();
         StopThinking();
-        StopToast();
+        StopCountdown();
         Pill.Visibility = Visibility.Collapsed;
         Toast.Visibility = Visibility.Collapsed;
+        ClearPillWidth();
         Hide();
+    }
+
+    // ---- 動畫 ----
+
+    /// <summary>
+    /// 顯示 incoming。視窗沒顯示（或正在消失）時整個淡入放大；
+    /// 已經顯示另一個元件時，兩個疊在一起交叉淡入淡出，舊的淡出後才收起來（視窗大小跟著縮回）。
+    /// </summary>
+    private void Present(FrameworkElement incoming, FrameworkElement outgoing)
+    {
+        int token = ++_transition;
+        bool appearing = !IsVisible || _hiding;
+        _hiding = false;
+
+        if (appearing)
+        {
+            outgoing.Visibility = Visibility.Collapsed;
+            Motion.Set(outgoing, OpacityProperty, 1);
+            incoming.Visibility = Visibility.Visible;
+            Motion.Set(incoming, OpacityProperty, 1);
+            if (!IsVisible) ShowOnCursorScreen();
+            else Reposition();
+
+            double startScale = Motion.Enabled ? 0.94 : 1;
+            Motion.Animate(Root, OpacityProperty, 1, Motion.Standard, from: IsVisible && Root.Opacity < 1 ? Root.Opacity : 0);
+            Motion.Animate(RootScale, ScaleTransform.ScaleXProperty, 1, Motion.Standard, Motion.Settle, from: Math.Min(RootScale.ScaleX, startScale));
+            Motion.Animate(RootScale, ScaleTransform.ScaleYProperty, 1, Motion.Standard, Motion.Settle, from: Math.Min(RootScale.ScaleY, startScale));
+            Motion.Animate(RootShift, TranslateTransform.YProperty, 0, Motion.Standard, from: Motion.Enabled ? 4 : 0);
+            return;
+        }
+
+        incoming.Visibility = Visibility.Visible;
+        if (incoming == outgoing) return;
+        Motion.Animate(incoming, OpacityProperty, 1, Motion.Standard, from: 0);
+        if (outgoing.Visibility == Visibility.Visible)
+        {
+            Motion.Animate(outgoing, OpacityProperty, 0, Motion.Quick, completed: () =>
+            {
+                if (token != _transition) return;
+                outgoing.Visibility = Visibility.Collapsed;
+                Motion.Set(outgoing, OpacityProperty, 1);
+            });
+        }
+    }
+
+    /// <summary>膠囊寬度從 from 平順地變成 to，結束後恢復自動寬度。</summary>
+    private void AnimatePillWidth(double from, double to)
+    {
+        if (!Motion.Enabled || from <= 0 || Math.Abs(from - to) < 0.5)
+        {
+            ClearPillWidth();
+            return;
+        }
+        int token = _transition;
+        var animation = new DoubleAnimation(from, to, Motion.Standard) { EasingFunction = Motion.EaseOut };
+        animation.Completed += (_, _) =>
+        {
+            if (token == _transition) ClearPillWidth();
+        };
+        Pill.BeginAnimation(WidthProperty, animation);
+    }
+
+    private void ClearPillWidth()
+    {
+        Pill.BeginAnimation(WidthProperty, null);
+        Pill.Width = double.NaN;
+    }
+
+    private void StartCountdown(TimeSpan? duration)
+    {
+        if (duration is not { } length)
+        {
+            StopCountdown();
+            return;
+        }
+        Countdown.Visibility = Visibility.Visible;
+        CountdownScale.BeginAnimation(ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(1, 0, new Duration(length)));
+    }
+
+    private void StopCountdown()
+    {
+        CountdownScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        CountdownScale.ScaleX = 1;
+        Countdown.Visibility = Visibility.Collapsed;
     }
 
     private void StopToast()
@@ -181,9 +327,12 @@ public partial class OverlayWindow : Window
         for (int i = 0; i < BarCount; i++)
         {
             double value = _history[i];
-            _bars[i].Height = value < SilenceLevel
+            double target = value < SilenceLevel
                 ? MinBarHeight
                 : MinBarHeight + (MaxBarHeight - MinBarHeight) * Math.Min(1, value * 1.3) * BarShape[i];
+            // 每一格往目標高度靠近一段，高度變化比較平順，不會一格一格跳
+            _shown[i] = _shown[i] <= 0 ? target : _shown[i] + (target - _shown[i]) * 0.6;
+            _bars[i].Height = _shown[i];
         }
     }
 

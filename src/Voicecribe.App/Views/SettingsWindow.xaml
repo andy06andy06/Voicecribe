@@ -35,24 +35,29 @@
         <Border Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,1,0">
             <StackPanel Margin="14,20,14,14">
                 <TextBlock Text="設定" FontSize="17" FontWeight="SemiBold" Margin="8,0,0,16" />
-                <RadioButton x:Name="TabGeneral" GroupName="SettingsTab" Style="{StaticResource NavButton}" IsChecked="True" Checked="OnTabChecked">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" Width="26" />
-                        <TextBlock Text="一般" VerticalAlignment="Center" />
+                <Grid x:Name="TabGroup">
+                    <Border x:Name="TabHighlight" Style="{StaticResource NavIndicator}" />
+                    <StackPanel>
+                        <RadioButton x:Name="TabGeneral" GroupName="SettingsTab" Style="{StaticResource NavButton}" IsChecked="True" Checked="OnTabChecked">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" Width="26" />
+                                <TextBlock Text="一般" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="TabService" GroupName="SettingsTab" Style="{StaticResource NavButton}" Checked="OnTabChecked">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE753;" Width="26" />
+                                <TextBlock Text="服務" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="TabAbout" GroupName="SettingsTab" Style="{StaticResource NavButton}" Checked="OnTabChecked">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE946;" Width="26" />
+                                <TextBlock Text="關於" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
-                </RadioButton>
-                <RadioButton x:Name="TabService" GroupName="SettingsTab" Style="{StaticResource NavButton}" Checked="OnTabChecked">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE753;" Width="26" />
-                        <TextBlock Text="服務" VerticalAlignment="Center" />
-                    </StackPanel>
-                </RadioButton>
-                <RadioButton x:Name="TabAbout" GroupName="SettingsTab" Style="{StaticResource NavButton}" Checked="OnTabChecked">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE946;" Width="26" />
-                        <TextBlock Text="關於" VerticalAlignment="Center" />
-                    </StackPanel>
-                </RadioButton>
+                </Grid>
             </StackPanel>
         </Border>
 

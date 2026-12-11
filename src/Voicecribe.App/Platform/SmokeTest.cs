@@ -26,6 +26,8 @@ public static class SmokeTest
     {
         var report = new List<string>();
         int failures = 0;
+        // 截圖要的是最後的畫面：動畫直接跳到結果
+        Motion.Instant = true;
         Directory.CreateDirectory(outputDirectory);
         string reportPath = Path.Combine(outputDirectory, "report.txt");
         _reportPath = reportPath;

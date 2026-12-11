@@ -19,27 +19,33 @@
                     <TextBlock Text="Voicecribe" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
 
-                <RadioButton x:Name="NavHome" DockPanel.Dock="Top" GroupName="Nav" Style="{StaticResource NavButton}"
-                             IsChecked="True" Checked="OnNavChecked" Tag="home">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE80F;" Width="26" />
-                        <TextBlock Text="首頁" VerticalAlignment="Center" />
+                <!-- 選取色塊在選項後面，換頁時滑到新的選項 -->
+                <Grid x:Name="NavGroup" DockPanel.Dock="Top">
+                    <Border x:Name="NavHighlight" Style="{StaticResource NavIndicator}" />
+                    <StackPanel>
+                        <RadioButton x:Name="NavHome" GroupName="Nav" Style="{StaticResource NavButton}"
+                                     IsChecked="True" Checked="OnNavChecked" Tag="home">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE80F;" Width="26" />
+                                <TextBlock Text="首頁" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="NavHistory" GroupName="Nav" Style="{StaticResource NavButton}"
+                                     Checked="OnNavChecked" Tag="history">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE81C;" Width="26" />
+                                <TextBlock Text="歷史紀錄" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="NavDictionary" GroupName="Nav" Style="{StaticResource NavButton}"
+                                     Checked="OnNavChecked" Tag="dictionary">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE82D;" Width="26" />
+                                <TextBlock Text="字典" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
-                </RadioButton>
-                <RadioButton x:Name="NavHistory" DockPanel.Dock="Top" GroupName="Nav" Style="{StaticResource NavButton}"
-                             Checked="OnNavChecked" Tag="history">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE81C;" Width="26" />
-                        <TextBlock Text="歷史紀錄" VerticalAlignment="Center" />
-                    </StackPanel>
-                </RadioButton>
-                <RadioButton x:Name="NavDictionary" DockPanel.Dock="Top" GroupName="Nav" Style="{StaticResource NavButton}"
-                             Checked="OnNavChecked" Tag="dictionary">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE82D;" Width="26" />
-                        <TextBlock Text="字典" VerticalAlignment="Center" />
-                    </StackPanel>
-                </RadioButton>
+                </Grid>
 
                 <Button DockPanel.Dock="Bottom" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left" Padding="10,8" Click="OnSettingsClick">

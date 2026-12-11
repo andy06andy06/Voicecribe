@@ -14,7 +14,7 @@
                 <TextBlock Text="字典" Style="{StaticResource PageTitle}" />
             </DockPanel>
             <TextBlock x:Name="Description" Style="{StaticResource Secondary}" Margin="0,6,0,16" />
-            <TextBox x:Name="SearchBox" Tag="搜尋詞彙" TextChanged="OnSearchChanged" />
+            <TextBox x:Name="SearchBox" Tag="搜尋詞彙（Esc 清除）" TextChanged="OnSearchChanged" KeyDown="OnSearchKeyDown" />
         </StackPanel>
 
         <Grid Margin="0,16,0,0">

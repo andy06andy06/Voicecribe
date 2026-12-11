@@ -15,6 +15,7 @@ public partial class MainWindow : Window
         _services = services;
         InitializeComponent();
         ThemeManager.Attach(this);
+        _ = new SelectionIndicator(NavGroup, NavHighlight, [NavHome, NavHistory, NavDictionary]);
 
         _services.State.SettingsChanged += (_, _) => UpdateHints();
         _services.Coordinator.StateChanged += _ => UpdateHints();

@@ -29,14 +29,58 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
+                        <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                            </Grid.RenderTransform>
                             <Ellipse x:Name="Circle" Fill="{TemplateBinding Background}" />
-                            <Ellipse x:Name="Hover" Fill="Transparent" />
+                            <Ellipse x:Name="Hover" Fill="#26FFFFFF" Opacity="0" />
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <!-- 滑鼠移入：淡淡變亮 -->
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Hover" Property="Fill" Value="#26FFFFFF" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <!-- 按下：稍微縮小 -->
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="0.88" Duration="0:0:0.1" />
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="0.88" Duration="0:0:0.1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.3" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.3" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -52,12 +96,30 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" Background="{StaticResource HudButton}" CornerRadius="8" Padding="12,5">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        <Grid>
+                            <Border Background="{StaticResource HudButton}" CornerRadius="8" />
+                            <Border x:Name="Hover" Background="#1AFFFFFF" CornerRadius="8" Opacity="0" />
+                            <ContentPresenter Margin="12,5" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource HudButtonHover}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Hover" Property="Background" Value="#33FFFFFF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -66,14 +128,23 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="16">
-        <!-- 口述中／處理中的膠囊 -->
+    <!-- 出現與消失時，整個內容以底部中央為基準縮放、淡入淡出 -->
+    <Grid x:Name="Root" Margin="16" RenderTransformOrigin="0.5,1">
+        <Grid.RenderTransform>
+            <TransformGroup>
+                <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1" />
+                <TranslateTransform x:Name="RootShift" />
+            </TransformGroup>
+        </Grid.RenderTransform>
+
+        <!-- 口述中／處理中的膠囊。和提示卡片疊在同一格、對齊底部中央，切換時交叉淡入淡出 -->
         <Border x:Name="Pill" Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}"
-                BorderThickness="1" CornerRadius="22" Height="44" Padding="6,0" Visibility="Collapsed">
+                BorderThickness="1" CornerRadius="22" Height="44" Padding="6,0" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.35" />
             </Border.Effect>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Button x:Name="CancelButton" Style="{StaticResource HudCircleButton}" Content="&#xE711;"
                         ToolTip="取消（Esc）" Click="OnCancelClick" />
                 <Grid Width="112" Height="30" Margin="8,0">
@@ -102,11 +173,13 @@
 
         <!-- 提示卡片 -->
         <Border x:Name="Toast" Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}"
-                BorderThickness="1" CornerRadius="14" Padding="14,10" MaxWidth="460" Visibility="Collapsed">
+                BorderThickness="1" CornerRadius="14" Padding="14,10" MaxWidth="460" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.35" />
             </Border.Effect>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid>
+            <StackPanel x:Name="ToastContent" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="ToastIcon" FontFamily="{StaticResource IconFont}" FontSize="15"
                            Foreground="{StaticResource HudSecondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
                 <TextBlock x:Name="ToastText" Foreground="{StaticResource HudText}" VerticalAlignment="Center"
@@ -117,6 +190,14 @@
                         Background="Transparent" Content="&#xE711;" Margin="8,0,0,0" ToolTip="關閉"
                         VerticalAlignment="Center" Click="OnToastCloseClick" />
             </StackPanel>
+            <!-- 「已取消」卡片的倒數線：撤銷還能按多久 -->
+            <Border x:Name="Countdown" Height="2" CornerRadius="1" Background="#4DFFFFFF"
+                    VerticalAlignment="Bottom" Margin="0,0,0,-7" RenderTransformOrigin="0,0.5" Visibility="Collapsed">
+                <Border.RenderTransform>
+                    <ScaleTransform x:Name="CountdownScale" ScaleX="1" />
+                </Border.RenderTransform>
+            </Border>
+            </Grid>
         </Border>
     </Grid>
 </Window>

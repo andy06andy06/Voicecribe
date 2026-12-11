@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Voicecribe.App.Theme;
 using Voicecribe.Core.Models;
 
 namespace Voicecribe.App.Views;
@@ -8,6 +9,8 @@ namespace Voicecribe.App.Views;
 public partial class DictionaryView : UserControl
 {
     private readonly AppServices _services;
+    /// <summary>剛新增的詞彙：重畫時讓它的卡片淡入。</summary>
+    private string? _justAdded;
 
     public DictionaryView(AppServices services)
     {
@@ -31,7 +34,14 @@ public partial class DictionaryView : UserControl
             .OrderBy(t => t.Term, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         Terms.Items.Clear();
-        foreach (var term in terms) Terms.Items.Add(Card(term));
+        foreach (var term in terms)
+        {
+            var card = Card(term);
+            Terms.Items.Add(card);
+            if (_justAdded is not null && string.Equals(term.Term, _justAdded, StringComparison.CurrentCultureIgnoreCase))
+                Motion.Pop(card);
+        }
+        _justAdded = null;
 
         if (_services.State.Dictionary.Count == 0)
         {
@@ -60,9 +70,10 @@ public partial class DictionaryView : UserControl
         delete.Click += (_, _) =>
         {
             if (Dialogs.Confirm(Window.GetWindow(this), "刪除詞彙", $"要刪除「{term.Term}」嗎？", "刪除"))
-                _services.State.DeleteTerm(term.Id);
+                DeleteWithAnimation(term);
         };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Hidden };
+        // 一直保留按鈕的位置，只切換透明度，滑鼠移上去時文字才不會被擠開
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Opacity = 0, IsHitTestVisible = false };
         actions.Children.Add(edit);
         actions.Children.Add(delete);
 
@@ -76,20 +87,42 @@ public partial class DictionaryView : UserControl
             Margin = new Thickness(6),
             Padding = new Thickness(14, 8, 8, 8),
             MinHeight = 48,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
             Child = row,
             Cursor = Cursors.Hand,
+            Tag = term,
         };
         card.SetResourceReference(Border.BackgroundProperty, "CardBg");
         card.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
-        card.MouseEnter += (_, _) => actions.Visibility = Visibility.Visible;
-        card.MouseLeave += (_, _) => actions.Visibility = Visibility.Hidden;
+        card.MouseEnter += (_, _) =>
+        {
+            actions.IsHitTestVisible = true;
+            Motion.Animate(actions, OpacityProperty, 1, Motion.Hover);
+        };
+        card.MouseLeave += (_, _) =>
+        {
+            actions.IsHitTestVisible = false;
+            Motion.Animate(actions, OpacityProperty, 0, Motion.Hover);
+        };
         card.MouseLeftButtonUp += (_, e) =>
         {
             if (e.OriginalSource is DependencyObject source && FindParent<Button>(source) is null) Edit(term);
         };
         return card;
+    }
+
+    /// <summary>卡片先淡出縮小，再真正刪除。</summary>
+    private void DeleteWithAnimation(DictionaryTerm term)
+    {
+        var card = Terms.Items.OfType<Border>().FirstOrDefault(c => ReferenceEquals(c.Tag, term));
+        if (card is null)
+        {
+            _services.State.DeleteTerm(term.Id);
+            return;
+        }
+        card.IsHitTestVisible = false;
+        Motion.PopAway(card, () => _services.State.DeleteTerm(term.Id));
     }
 
     private Button IconButton(string glyph, string tip)
@@ -102,7 +135,13 @@ public partial class DictionaryView : UserControl
     private void OnAddClick(object sender, RoutedEventArgs e)
     {
         Dialogs.Prompt(Window.GetWindow(this), "新增詞彙", "例如人名、公司名稱、產品名稱或專業術語。", "", "輸入詞彙", "新增",
-            text => _services.State.AddTerm(text) ? null : ErrorFor(text));
+            text =>
+            {
+                _justAdded = text.Trim();
+                if (_services.State.AddTerm(text)) return null;
+                _justAdded = null;
+                return ErrorFor(text);
+            });
     }
 
     private void Edit(DictionaryTerm term)
@@ -115,6 +154,15 @@ public partial class DictionaryView : UserControl
         string.IsNullOrWhiteSpace(text) ? "請輸入詞彙。" : "字典裡已經有這個詞了。";
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    private void OnSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && SearchBox.Text.Length > 0)
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
+    }
 
     private static T? FindParent<T>(DependencyObject? element) where T : DependencyObject
     {
