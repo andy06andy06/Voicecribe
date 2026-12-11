@@ -8,6 +8,7 @@ struct DictionaryView: View {
     @State private var editing: DictionaryTerm?
     @State private var showSearch = false
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
 
     private var filtered: [DictionaryTerm] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -20,15 +21,15 @@ struct DictionaryView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     Text("字典")
-                        .font(.system(size: 34, weight: .bold))
+                        .font(.pageTitle)
                     Spacer()
                     Button {
-                        showSearch.toggle()
-                        if !showSearch { query = "" }
+                        setSearch(!showSearch)
                     } label: {
                         Image(systemName: "magnifyingglass")
+                            .frame(width: 28, height: 28)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(HoverIconButtonStyle())
                     .help("搜尋")
                     Button("新增單字") { showAdd = true }
                         .buttonStyle(.borderedProminent)
@@ -40,6 +41,9 @@ struct DictionaryView: View {
                 if showSearch {
                     TextField("搜尋字典", text: $query)
                         .textFieldStyle(.roundedBorder)
+                        .focused($searchFocused)
+                        .onExitCommand { setSearch(false) }
+                        .transition(Motion.reveal)
                 }
 
                 if state.dictionary.isEmpty {
@@ -51,13 +55,16 @@ struct DictionaryView: View {
                         Button("新增單字") { showAdd = true }
                     }
                     .padding(.top, 40)
+                    .transition(.opacity)
                 } else if filtered.isEmpty {
                     ContentUnavailableView.search(text: query)
                         .padding(.top, 40)
+                        .transition(.opacity)
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                         ForEach(filtered) { term in
                             TermCard(term: term, onEdit: { editing = term })
+                                .transition(Motion.pop)
                         }
                     }
                 }
@@ -65,6 +72,8 @@ struct DictionaryView: View {
             .padding(.horizontal, 32)
             .padding(.vertical, 24)
             .frame(maxWidth: 1000, alignment: .leading)
+            .animation(Motion.standard, value: filtered.map(\.id))
+            .animation(Motion.standard, value: state.dictionary.isEmpty)
         }
         .sheet(isPresented: $showAdd) {
             TermEditor(title: "新增單字", initial: "") { text in
@@ -75,6 +84,17 @@ struct DictionaryView: View {
             TermEditor(title: "編輯單字", initial: term.term) { text in
                 state.updateTerm(term.id, term: text)
             }
+        }
+    }
+
+    /// 打開時把游標放進搜尋框；關閉時清空搜尋。
+    private func setSearch(_ open: Bool) {
+        withAnimation(Motion.quick) {
+            showSearch = open
+            if !open { query = "" }
+        }
+        if open {
+            DispatchQueue.main.async { searchFocused = true }
         }
     }
 }
@@ -95,32 +115,43 @@ private struct TermCard: View {
                 .truncationMode(.tail)
                 .textSelection(.enabled)
             Spacer(minLength: 4)
-            if hovering {
+            // 一直保留按鈕的位置，只切換透明度，滑鼠移上去時文字才不會被擠開。
+            HStack(spacing: 6) {
                 Button(action: onEdit) {
                     Image(systemName: "square.and.pencil")
                 }
                 .buttonStyle(.borderless)
                 .help("編輯")
-                Button {
-                    state.deleteTerm(term.id)
-                } label: {
+                Button(action: delete) {
                     Image(systemName: "minus.circle")
                 }
                 .buttonStyle(.borderless)
                 .help("刪除")
             }
+            .opacity(hovering ? 1 : 0)
+            .allowsHitTesting(hovering)
         }
         .padding(.horizontal, 12)
         .frame(height: 38)
         .background(
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
                 .fill(Color.primary.opacity(hovering ? 0.07 : 0.04))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.08)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(Metrics.hairline))
+                )
         )
         .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
         .contextMenu {
             Button("編輯", action: onEdit)
-            Button("刪除", role: .destructive) { state.deleteTerm(term.id) }
+            Button("刪除", role: .destructive, action: delete)
+        }
+    }
+
+    private func delete() {
+        withAnimation(Motion.standard) {
+            state.deleteTerm(term.id)
         }
     }
 }
@@ -145,6 +176,7 @@ private struct TermEditor: View {
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .transition(Motion.reveal)
             }
             HStack {
                 Spacer()
@@ -157,6 +189,7 @@ private struct TermEditor: View {
         }
         .padding(20)
         .frame(width: 380)
+        .animation(Motion.standard, value: error)
         .onAppear { text = initial }
     }
 

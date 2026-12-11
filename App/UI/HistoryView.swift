@@ -7,6 +7,7 @@ struct HistoryView: View {
     @State private var confirmClear = false
     @State private var query = ""
     @State private var showSearch = false
+    @FocusState private var searchFocused: Bool
 
     private struct DayGroup: Identifiable {
         var day: Date
@@ -32,14 +33,19 @@ struct HistoryView: View {
                 if showSearch {
                     TextField("搜尋歷史紀錄", text: $query)
                         .textFieldStyle(.roundedBorder)
+                        .focused($searchFocused)
+                        .onExitCommand { setSearch(false) }
+                        .transition(Motion.reveal)
                 }
 
                 if state.history.isEmpty {
                     ContentUnavailableView("還沒有聽寫紀錄", systemImage: "clock", description: Text("完成的聽寫會出現在這裡，可以隨時複製。"))
                         .padding(.top, 40)
+                        .transition(.opacity)
                 } else if grouped.isEmpty {
                     ContentUnavailableView.search(text: query)
                         .padding(.top, 40)
+                        .transition(.opacity)
                 } else {
                     ForEach(grouped) { group in
                         VStack(alignment: .leading, spacing: 8) {
@@ -48,21 +54,28 @@ struct HistoryView: View {
                                 .foregroundStyle(.secondary)
                             VStack(spacing: 0) {
                                 ForEach(group.entries) { entry in
-                                    if entry.id != group.entries.first?.id { Divider().padding(.leading, 12) }
-                                    HistoryRow(entry: entry)
+                                    VStack(spacing: 0) {
+                                        if entry.id != group.entries.first?.id { Divider().padding(.leading, 12) }
+                                        HistoryRow(entry: entry)
+                                    }
+                                    .transition(.opacity)
                                 }
                             }
+                            .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
                             .background(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(Color.primary.opacity(0.08))
+                                RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(Metrics.hairline))
                             )
                         }
+                        .transition(.opacity)
                     }
                 }
             }
             .padding(.horizontal, 32)
             .padding(.vertical, 24)
             .frame(maxWidth: 1000, alignment: .leading)
+            .animation(Motion.standard, value: state.history.map(\.id))
+            .animation(Motion.standard, value: query)
         }
         .confirmationDialog("確定要刪除全部的歷史紀錄嗎？", isPresented: $confirmClear) {
             Button("全部刪除", role: .destructive) { state.clearHistory() }
@@ -74,15 +87,15 @@ struct HistoryView: View {
     private var header: some View {
         HStack {
             Text("歷史紀錄")
-                .font(.system(size: 34, weight: .bold))
+                .font(.pageTitle)
             Spacer()
             Button {
-                showSearch.toggle()
-                if !showSearch { query = "" }
+                setSearch(!showSearch)
             } label: {
                 Image(systemName: "magnifyingglass")
+                    .frame(width: 28, height: 28)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(HoverIconButtonStyle())
             .help("搜尋")
             Menu {
                 Button("全部刪除…", role: .destructive) { confirmClear = true }
@@ -93,6 +106,17 @@ struct HistoryView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+        }
+    }
+
+    /// 打開時把游標放進搜尋框；關閉時清空搜尋。
+    private func setSearch(_ open: Bool) {
+        withAnimation(Motion.quick) {
+            showSearch = open
+            if !open { query = "" }
+        }
+        if open {
+            DispatchQueue.main.async { searchFocused = true }
         }
     }
 
@@ -152,6 +176,7 @@ struct HistoryRow: View {
                     Text(app)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,14 +184,15 @@ struct HistoryRow: View {
             HStack(spacing: 6) {
                 Button {
                     coordinator?.copy(entry.text)
-                    copied = true
+                    withAnimation(Motion.quick) { copied = true }
                     Task {
                         try? await Task.sleep(nanoseconds: 1_200_000_000)
-                        copied = false
+                        withAnimation(Motion.quick) { copied = false }
                     }
                 } label: {
                     Label(copied ? "已複製" : "複製", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.caption)
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -174,7 +200,7 @@ struct HistoryRow: View {
                 Menu {
                     Button("複製") { coordinator?.copy(entry.text) }
                     Divider()
-                    Button("刪除", role: .destructive) { state.deleteHistory(entry.id) }
+                    Button("刪除", role: .destructive) { delete() }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -186,13 +212,20 @@ struct HistoryRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(hovering ? Color.primary.opacity(0.04) : Color.clear)
+        .background(Color.primary.opacity(hovering ? 0.04 : 0))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
         .contextMenu {
             Button("複製") { coordinator?.copy(entry.text) }
             Divider()
-            Button("刪除", role: .destructive) { state.deleteHistory(entry.id) }
+            Button("刪除", role: .destructive) { delete() }
+        }
+    }
+
+    private func delete() {
+        withAnimation(Motion.standard) {
+            state.deleteHistory(entry.id)
         }
     }
 }

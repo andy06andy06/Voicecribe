@@ -64,10 +64,10 @@ struct HeatmapView: View {
             }
 
             HStack(spacing: 6) {
-                Button { page += 1 } label: { Image(systemName: "chevron.left") }
+                Button { withAnimation(Motion.standard) { page += 1 } } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.borderless)
                     .disabled(!canGoBack)
-                Button { page = max(0, page - 1) } label: { Image(systemName: "chevron.right") }
+                Button { withAnimation(Motion.standard) { page = max(0, page - 1) } } label: { Image(systemName: "chevron.right") }
                     .buttonStyle(.borderless)
                     .disabled(page == 0)
 
@@ -75,6 +75,7 @@ struct HeatmapView: View {
                     Text("\(Formatters.fullDate.string(from: hovered.date))：\(hovered.words) 字")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .transition(.opacity)
                 }
 
                 Spacer()
@@ -88,6 +89,7 @@ struct HeatmapView: View {
                 Text("較多").font(.caption2).foregroundStyle(.secondary)
             }
             .font(.caption)
+            .animation(Motion.hover, value: hovered)
         }
     }
 
@@ -115,7 +117,7 @@ private struct DayCell: View {
     }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 3)
+        RoundedRectangle(cornerRadius: 3, style: .continuous)
             .fill(day.isFuture ? Color.clear : Self.color(for: day.level))
             .frame(width: size, height: size)
             .help(day.isFuture ? "" : "\(Formatters.fullDate.string(from: day.date))：\(day.words) 字")

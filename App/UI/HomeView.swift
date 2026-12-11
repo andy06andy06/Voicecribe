@@ -11,7 +11,7 @@ struct HomeView: View {
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("說話，不要打字")
-                        .font(.system(size: 34, weight: .bold))
+                        .font(.pageTitle)
                         .padding(.bottom, 8)
 
                     Text("洞察")
@@ -57,15 +57,17 @@ struct StatCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
                     .font(.system(size: 24, weight: .bold))
+                    .contentTransition(.numericText())
                 Text(unit)
                     .font(.system(size: 12, weight: .semibold))
             }
+            .animation(Motion.standard, value: value)
             Text(title)
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .card(hoverable: true)
     }
 }
 
@@ -88,16 +90,18 @@ struct DurationStatCard: View {
                 ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                     Text(part.0)
                         .font(.system(size: 24, weight: .bold))
+                        .contentTransition(.numericText())
                     Text(part.1)
                         .font(.system(size: 12, weight: .semibold))
                 }
             }
+            .animation(Motion.standard, value: Int(seconds.rounded()))
             Text(title)
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .card(hoverable: true)
     }
 }
 
@@ -127,6 +131,8 @@ private struct StreakNumber: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(value)")
                     .font(.system(size: 24, weight: .bold))
+                    .contentTransition(.numericText(value: Double(value)))
+                    .animation(Motion.standard, value: value)
                 Text("天")
                     .font(.system(size: 12, weight: .semibold))
             }
@@ -157,11 +163,14 @@ private struct CategoryCard: View {
                 Text("還沒有資料。開始聽寫後這裡會顯示你最常在哪些地方用說的打字。")
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 20)
+                    .transition(.opacity)
             } else {
                 CategoryPieView(shares: shares)
                     .frame(height: 200)
+                    .transition(.opacity)
             }
         }
+        .animation(Motion.standard, value: shares.isEmpty)
         .card(padding: 18)
     }
 }
