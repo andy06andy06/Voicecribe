@@ -228,12 +228,12 @@ private struct ShimmerBackground: View {
             let t = context.date.timeIntervalSinceReferenceDate
             let phase = CGFloat(t.truncatingRemainder(dividingBy: 1.4) / 1.4) // 0...1
             GeometryReader { geo in
+                let bandWidth = geo.size.width * 0.6
                 ZStack(alignment: .leading) {
                     Color.black
                     if Motion.reduceMotion {
-                        Color.white.opacity(0.06 + 0.06 * sin(phase * 2 * .pi))
+                        Color.white.opacity(0.06 + 0.06 * sin(Double(phase) * 2 * .pi))
                     } else {
-                        let bandWidth = geo.size.width * 0.6
                         LinearGradient(
                             colors: [Color.white.opacity(0), Color.white.opacity(0.2), Color.white.opacity(0)],
                             startPoint: .leading,

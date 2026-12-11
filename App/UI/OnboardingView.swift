@@ -54,14 +54,25 @@ struct OnboardingView: View {
                 }
                 TextEditor(text: $tryText)
                     .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
                     .frame(height: 90)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+                    .background(
+                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                            .fill(Color.primary.opacity(0.03))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                            .strokeBorder(Color.secondary.opacity(0.3))
+                    )
                     .padding(.leading, 44)
 
                 HStack {
                     Spacer()
                     Button("完成") {
-                        state.settings.onboardingCompleted = true
+                        withAnimation(Motion.standard) {
+                            state.settings.onboardingCompleted = true
+                        }
                     }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
@@ -72,8 +83,10 @@ struct OnboardingView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .trailing)
+                        .transition(.opacity)
                 }
             }
+            .animation(Motion.standard, value: permissions.allGranted)
             .padding(32)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
@@ -99,10 +112,12 @@ private struct StepCard<Action: View>: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(.white)
+                        .transition(Motion.pop)
                 } else {
                     Text("\(number)")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
+                        .transition(.opacity)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -113,9 +128,11 @@ private struct StepCard<Action: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if done != true {
                     action()
+                        .transition(.opacity)
                 }
             }
             Spacer()
         }
+        .animation(Motion.standard, value: done)
     }
 }

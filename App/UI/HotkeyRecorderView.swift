@@ -28,6 +28,7 @@ struct HotkeyRecorderView: View {
                         canDelete: combos.count > 1,
                         onDelete: { combos.removeAll { $0 == combo } }
                     )
+                    .transition(Motion.pop)
                 }
                 if recording {
                     Text(peak.isEmpty ? "請按下新的快捷鍵…（Esc 取消）" : currentPreview)
@@ -35,7 +36,7 @@ struct HotkeyRecorderView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(
-                            RoundedRectangle(cornerRadius: 7)
+                            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
                                 .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         )
                     Button("取消") { stopRecording() }
@@ -53,8 +54,12 @@ struct HotkeyRecorderView: View {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .transition(Motion.reveal)
             }
         }
+        .animation(Motion.standard, value: combos)
+        .animation(Motion.quick, value: recording)
+        .animation(Motion.standard, value: message)
         .onDisappear { stopRecording() }
     }
 
@@ -197,7 +202,7 @@ private struct ComboChip: View {
         .padding(.trailing, 8)
         .padding(.vertical, 3)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
                 .fill(Color.primary.opacity(0.04))
         )
     }

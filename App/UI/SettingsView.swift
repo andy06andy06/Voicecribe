@@ -29,6 +29,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tab: SettingsTab = .general
+    @Namespace private var tabHighlight
 
     var body: some View {
         HStack(spacing: 0) {
@@ -38,20 +39,9 @@ struct SettingsView: View {
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
                 ForEach(SettingsTab.allCases) { item in
-                    Button {
-                        tab = item
-                    } label: {
-                        Label(item.title, systemImage: item.icon)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7)
-                                    .fill(tab == item ? Color.primary.opacity(0.08) : Color.clear)
-                            )
-                            .contentShape(Rectangle())
+                    SettingsTabButton(tab: item, isSelected: tab == item, highlight: tabHighlight) {
+                        withAnimation(Motion.quick) { tab = item }
                     }
-                    .buttonStyle(.plain)
                 }
                 Spacer()
             }
@@ -62,14 +52,17 @@ struct SettingsView: View {
             Divider()
 
             ZStack(alignment: .topTrailing) {
-                Group {
+                ZStack {
                     switch tab {
                     case .general: GeneralSettingsPane()
                     case .services: ServicesSettingsPane()
                     case .about: AboutSettingsPane()
                     }
                 }
+                .id(tab)
+                .transition(.opacity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(Motion.standard, value: tab)
 
                 Button {
                     dismiss()
@@ -77,9 +70,8 @@ struct SettingsView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .bold))
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.primary.opacity(0.08)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CloseCircleButtonStyle())
                 .keyboardShortcut(.cancelAction)
                 .help("關閉")
                 .padding(12)
@@ -90,6 +82,64 @@ struct SettingsView: View {
 }
 
 // MARK: - 共用版面
+
+/// 設定左側的分頁按鈕。選取的背景會滑到新的分頁。
+private struct SettingsTabButton: View {
+    let tab: SettingsTab
+    let isSelected: Bool
+    let highlight: Namespace.ID
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Label(tab.title, systemImage: tab.icon)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background {
+                    ZStack {
+                        if hovering && !isSelected {
+                            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                                .fill(Color.primary.opacity(0.04))
+                                .transition(.opacity)
+                        }
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                                .fill(Color.primary.opacity(0.08))
+                                .matchedGeometryEffect(id: "settings-tab", in: highlight)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+    }
+}
+
+/// 右上角圓形的 ✕：滑鼠移上去時底色加深。
+private struct CloseCircleButtonStyle: ButtonStyle {
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+        CloseCircleButtonBody(configuration: configuration)
+    }
+}
+
+private struct CloseCircleButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @State private var hovering = false
+
+    var body: some View {
+        configuration.label
+            .background(
+                Circle().fill(Color.primary.opacity(configuration.isPressed ? 0.18 : (hovering ? 0.13 : 0.08)))
+            )
+            .contentShape(Circle())
+            .onHover { hovering = $0 }
+            .animation(Motion.hover, value: hovering)
+    }
+}
 
 /// 設定區塊：標題加一張卡片。
 private struct SettingsSection<Content: View>: View {
@@ -104,9 +154,12 @@ private struct SettingsSection<Content: View>: View {
                 content
             }
             .background(
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
                     .fill(Color.primary.opacity(0.035))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.07)))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(Metrics.hairline))
+                    )
             )
         }
     }
@@ -129,8 +182,10 @@ private struct SettingsRow<Control: View>: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                            .transition(Motion.reveal)
                     }
                 }
+                .animation(Motion.standard, value: detail)
                 Spacer(minLength: 12)
                 control
             }
@@ -197,9 +252,11 @@ private struct GeneralSettingsPane: View {
                             Button("開啟鍵盤設定") { PermissionsModel.openKeyboardSettings() }
                                 .controlSize(.small)
                         }
+                        .transition(Motion.reveal)
                     }
                 }
                 .padding(14)
+                .animation(Motion.standard, value: usesFn)
             }
 
             SettingsSection(title: "語言") {
@@ -310,8 +367,10 @@ private struct GeneralSettingsPane: View {
                     }
                     .padding(14)
                 }
+                .transition(Motion.reveal)
             }
         }
+        .animation(Motion.standard, value: state.lastError)
         .onAppear { devices = AudioDevices.inputDevices() }
     }
 }
@@ -324,14 +383,18 @@ private struct PermissionStatus: View {
         HStack(spacing: 8) {
             Image(systemName: granted ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(granted ? Color.green : Color.red)
+                .contentTransition(.symbolEffect(.replace))
             if granted {
                 Text("已授權")
                     .foregroundStyle(.secondary)
+                    .transition(.opacity)
             } else {
                 Button("前往授權", action: action)
                     .controlSize(.small)
+                    .transition(.opacity)
             }
         }
+        .animation(Motion.standard, value: granted)
     }
 }
 
@@ -441,7 +504,9 @@ private struct TestRow: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if testing {
-                    ProgressView().controlSize(.small)
+                    ProgressView()
+                        .controlSize(.small)
+                        .transition(.opacity)
                 }
                 Button(testing ? "測試中…" : label, action: action)
                     .disabled(testing)
@@ -452,10 +517,13 @@ private struct TestRow: View {
                     .textSelection(.enabled)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
+                    .transition(Motion.reveal)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .animation(Motion.standard, value: testing)
+        .animation(Motion.standard, value: result)
     }
 }
 
