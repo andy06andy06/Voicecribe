@@ -201,7 +201,9 @@ private struct SettingsRow<Control: View>: View {
                 }
                 .animation(Motion.standard, value: detail)
                 Spacer(minLength: 12)
+                // 視窗變窄時先讓說明文字換行，不要把右邊的控制項擠扁
                 control
+                    .layoutPriority(1)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -253,8 +255,9 @@ private struct GeneralSettingsPane: View {
                             Text("按一下開始錄音，再按一下結束並轉寫。錄音或轉寫中按 Esc 可取消。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
                     }
                     HotkeyRecorderView(combos: $state.settings.dictationHotkeys)
                     if usesFn {
@@ -263,9 +266,10 @@ private struct GeneralSettingsPane: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Spacer()
+                            Spacer(minLength: 12)
                             Button("開啟鍵盤設定") { PermissionsModel.openKeyboardSettings() }
                                 .controlSize(.small)
+                                .layoutPriority(1)
                         }
                         .transition(Motion.reveal)
                     }
@@ -385,7 +389,7 @@ private struct GeneralSettingsPane: View {
                             .font(.caption)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
+                        Spacer(minLength: 12)
                         Button("清除") { state.lastError = nil }
                             .controlSize(.small)
                     }
@@ -527,7 +531,8 @@ private struct TestRow: View {
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 12)
                 if testing {
                     ProgressView()
                         .controlSize(.small)
@@ -535,6 +540,7 @@ private struct TestRow: View {
                 }
                 Button(testing ? "測試中…" : label, action: action)
                     .disabled(testing)
+                    .layoutPriority(1)
             }
             if let result {
                 Text(result)
@@ -588,6 +594,7 @@ private struct AboutSettingsPane: View {
             Text("設定、歷史紀錄與字典都以 JSON 檔存在這個資料夾。錄音不會存檔。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -15,6 +15,7 @@ struct OnboardingView: View {
                         .font(.largeTitle.weight(.bold))
                     Text("完成以下步驟後，就能在任何 App 裡用說的打字。")
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 StepCard(
@@ -82,12 +83,15 @@ struct OnboardingView: View {
                     Text("完成步驟 1、2 後才能繼續。若已授權但沒有更新，請重新啟動 Voicecribe。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .transition(.opacity)
                 }
             }
             .animation(Motion.standard, value: permissions.allGranted)
-            .padding(32)
+            .padding(.horizontal, Metrics.pageHorizontalPadding)
+            .padding(.vertical, 32)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
@@ -131,7 +135,7 @@ private struct StepCard<Action: View>: View {
                         .transition(.opacity)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .animation(Motion.standard, value: done)
     }

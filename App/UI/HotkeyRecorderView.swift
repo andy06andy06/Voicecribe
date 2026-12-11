@@ -54,6 +54,7 @@ struct HotkeyRecorderView: View {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
                     .transition(Motion.reveal)
             }
         }
