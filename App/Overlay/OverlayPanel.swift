@@ -27,8 +27,10 @@ final class OverlayModel: ObservableObject {
 
     @Published var state: OverlayState = .hidden
     @Published var levels: [CGFloat] = Array(repeating: 0, count: OverlayModel.barCount)
-    /// 成功插入後的縮小淡出動畫。
-    @Published var isDismissing = false
+    /// 目前卡片會顯示多久（「已取消」卡片的倒數線用）。
+    @Published var toastDuration: TimeInterval = 0
+    /// 每顯示一張新卡片就加一，讓同類型的卡片也會重新出現、重新倒數。
+    @Published var toastToken = 0
 
     // 使用者在膠囊或卡片上的操作，由 AppCoordinator 設定。
     var onCancel: () -> Void = {}
@@ -80,15 +82,25 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// 管理畫面底部中央的錄音膠囊與提示卡片。panel 的大小會隨內容調整，不會擋住下方 App 的點擊。
+/// 管理畫面底部中央的錄音膠囊與提示卡片。
+///
+/// 狀態切換時，panel 先放大到「舊內容與新內容都放得下」的大小，讓 SwiftUI 在裡面做變形動畫；
+/// 動畫結束後再縮回新內容的大小，所以平常 panel 只蓋住膠囊本身，不會擋住下方 App 的點擊。
+/// 內容貼齊 panel 的底部中央，panel 也以底部中央為基準定位，所以調整大小時內容不會跳動。
 @MainActor
 final class OverlayController {
     let model = OverlayModel()
     private let panel: OverlayPanel
     private let host: FirstMouseHostingView<AnyView>
     private var hideTask: Task<Void, Never>?
+    private var settleTask: Task<Void, Never>?
 
-    private static let bottomMargin: CGFloat = 18
+    /// 內容底部到螢幕可用區域底部的距離（另外還有 Metrics.overlayInset 的陰影空間）。
+    private static let bottomMargin: CGFloat = 14
+    /// 狀態切換動畫的長度，之後才把 panel 縮回新內容的大小。
+    private static let settleDelay: UInt64 = 450_000_000
+    /// 消失動畫的長度，之後才把 panel 收起來。
+    private static let hideDelay: UInt64 = 260_000_000
 
     init() {
         panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60))
@@ -101,16 +113,14 @@ final class OverlayController {
     func show(_ state: OverlayState) {
         hideTask?.cancel()
         hideTask = nil
-        model.isDismissing = false
         if state == .listening { model.resetLevels() }
-        model.state = state
-        resizeAndPosition()
-        panel.alphaValue = 1
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        present(state)
     }
 
     /// 顯示提示卡片，幾秒後自動消失。
     func showToast(_ toast: OverlayToast, duration: TimeInterval) {
+        model.toastDuration = duration
+        model.toastToken &+= 1
         show(.toast(toast))
         hideTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
@@ -119,10 +129,12 @@ final class OverlayController {
         }
     }
 
-    /// 隱藏。animated 時先縮小淡出（插入成功時使用）。
-    func hide(animated: Bool = false) {
+    /// 隱藏。animated 時先縮小淡出，再把 panel 收起來。
+    func hide(animated: Bool = true) {
         hideTask?.cancel()
         hideTask = nil
+        settleTask?.cancel()
+        settleTask = nil
         guard panel.isVisible else {
             model.state = .hidden
             return
@@ -132,12 +144,12 @@ final class OverlayController {
             panel.orderOut(nil)
             return
         }
-        model.isDismissing = true
+        withAnimation(Motion.overlayExit) {
+            model.state = .hidden
+        }
         hideTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 220_000_000)
+            try? await Task.sleep(nanoseconds: Self.hideDelay)
             guard !Task.isCancelled, let self else { return }
-            self.model.state = .hidden
-            self.model.isDismissing = false
             self.panel.orderOut(nil)
         }
     }
@@ -146,20 +158,60 @@ final class OverlayController {
         model.push(level: level)
     }
 
-    /// 依內容大小調整 panel，放在滑鼠所在螢幕的底部中央。
-    private func resizeAndPosition() {
-        host.layoutSubtreeIfNeeded()
-        var size = host.fittingSize
-        size.width = max(size.width, 40)
-        size.height = max(size.height, 30)
+    // MARK: - 大小與位置
 
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return }
+    private func present(_ newState: OverlayState) {
+        settleTask?.cancel()
+        settleTask = nil
+
+        let target = measure(newState)
+        let wasVisible = panel.isVisible
+        // 已經顯示時留在同一個螢幕，避免錄音中移動滑鼠到另一個螢幕時膠囊跳過去。
+        let screen = wasVisible ? (panel.screen ?? Self.screenUnderMouse()) : Self.screenUnderMouse()
+        let current = wasVisible ? panel.frame.size : .zero
+        let transitional = NSSize(
+            width: max(target.width, current.width),
+            height: max(target.height, current.height)
+        )
+
+        place(size: transitional, on: screen)
+        panel.alphaValue = 1
+        if !wasVisible { panel.orderFrontRegardless() }
+
+        withAnimation(Motion.overlay) {
+            model.state = newState
+        }
+
+        guard transitional != target else { return }
+        settleTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.settleDelay)
+            guard !Task.isCancelled, let self, self.panel.isVisible else { return }
+            self.place(size: target, on: screen)
+        }
+    }
+
+    /// 用一個暫時的 hosting view 量出某個狀態需要的大小（含陰影空間）。
+    private func measure(_ state: OverlayState) -> NSSize {
+        let measuring = NSHostingView(rootView: OverlayMeasureView(state: state).environmentObject(model))
+        var size = measuring.fittingSize
+        // 寬度取偶數，置中時才不會出現半像素的位移。
+        size.width = (max(size.width, 40) / 2).rounded(.up) * 2
+        size.height = max(size.height, 30).rounded(.up)
+        return size
+    }
+
+    /// 把 panel 放在螢幕可用區域的底部中央。
+    private func place(size: NSSize, on screen: NSScreen?) {
+        guard let visible = (screen ?? NSScreen.main)?.visibleFrame else { return }
         let origin = NSPoint(
             x: (visible.midX - size.width / 2).rounded(),
             y: visible.minY + Self.bottomMargin
         )
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
+    }
+
+    private static func screenUnderMouse() -> NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
     }
 }

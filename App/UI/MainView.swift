@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VoicecribeCore
 
@@ -35,17 +36,25 @@ struct MainView: View {
         Group {
             if !state.settings.onboardingCompleted {
                 OnboardingView()
+                    .transition(.opacity)
             } else {
                 HStack(spacing: 0) {
                     Sidebar(selection: $selection, showSettings: $showSettings)
                         .frame(width: 210)
-                    detail
-                        .padding(.top, 24) // 標題列的高度
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    ZStack(alignment: .topLeading) {
+                        detail
+                            .id(selection)
+                            .transition(.asymmetric(insertion: Motion.reveal, removal: .opacity))
+                    }
+                    .padding(.top, 24) // 標題列的高度
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .animation(Motion.standard, value: selection)
                 }
                 .ignoresSafeArea(.container, edges: .top)
+                .transition(.opacity)
             }
         }
+        .animation(Motion.standard, value: state.settings.onboardingCompleted)
         .frame(minWidth: 860, minHeight: 560)
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -72,6 +81,7 @@ private struct Sidebar: View {
     @EnvironmentObject var permissions: PermissionsModel
     @Binding var selection: SidebarItem
     @Binding var showSettings: Bool
+    @Namespace private var selectionHighlight
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -86,8 +96,8 @@ private struct Sidebar: View {
             .padding(.bottom, 14)
 
             ForEach(SidebarItem.allCases) { item in
-                SidebarButton(item: item, isSelected: selection == item) {
-                    selection = item
+                SidebarButton(item: item, isSelected: selection == item, highlight: selectionHighlight) {
+                    withAnimation(Motion.quick) { selection = item }
                 }
             }
 
@@ -96,6 +106,7 @@ private struct Sidebar: View {
             if !permissions.allGranted {
                 PermissionWarning()
                     .padding(.bottom, 8)
+                    .transition(Motion.reveal)
             }
 
             HStack(spacing: 14) {
@@ -104,24 +115,27 @@ private struct Sidebar: View {
                 } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 14))
+                        .frame(width: 28, height: 28)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .buttonStyle(HoverIconButtonStyle())
                 .help("設定")
                 Spacer()
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 10)
         }
         .padding(.horizontal, 10)
         .frame(maxHeight: .infinity)
         .background(Color.primary.opacity(0.04))
+        .animation(Motion.standard, value: permissions.allGranted)
     }
 }
 
+/// 側欄項目。選取的背景用 matchedGeometryEffect，換頁時會滑到新的項目。
 private struct SidebarButton: View {
     let item: SidebarItem
     let isSelected: Bool
+    let highlight: Namespace.ID
     let action: () -> Void
     @State private var hovering = false
 
@@ -133,17 +147,53 @@ private struct SidebarButton: View {
                 Text(item.title)
                 Spacer()
             }
-            .font(.system(size: 14))
+            .font(.system(size: 14, weight: isSelected ? .medium : .regular))
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.primary.opacity(isSelected ? 0.1 : (hovering ? 0.05 : 0)))
-            )
+            .background {
+                ZStack {
+                    if hovering && !isSelected {
+                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                            .transition(.opacity)
+                    }
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                            .fill(Color.primary.opacity(0.1))
+                            .matchedGeometryEffect(id: "sidebar-selection", in: highlight)
+                    }
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .animation(Motion.quick, value: isSelected)
+    }
+}
+
+/// 只有圖示的按鈕：平常是次要顏色，滑鼠移上去時出現淡淡的圓角背景。
+struct HoverIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+        HoverIconButtonBody(configuration: configuration)
+    }
+}
+
+private struct HoverIconButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @State private var hovering = false
+
+    var body: some View {
+        configuration.label
+            .foregroundStyle(hovering ? HierarchicalShapeStyle.primary : HierarchicalShapeStyle.secondary)
+            .background(
+                RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.12 : (hovering ? 0.07 : 0)))
+            )
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(Motion.hover, value: hovering)
     }
 }
 
@@ -166,27 +216,97 @@ private struct PermissionWarning: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.1)))
+        .background(
+            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                .fill(Color.orange.opacity(0.1))
+        )
+        .animation(Motion.standard, value: permissions.microphone == .authorized)
+        .animation(Motion.standard, value: permissions.accessibility)
     }
 }
 
-/// 灰色圓角卡片（首頁、歷史紀錄、字典共用）。
+/// 灰色圓角卡片（首頁、歷史紀錄、字典共用）。hoverable 時滑鼠移上去背景會微亮。
 struct CardBackground: ViewModifier {
     var padding: CGFloat = 16
+    var hoverable = false
+    @State private var hovering = false
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color.primary.opacity(0.06))
+                RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                    .fill(Color.primary.opacity(hoverable && hovering ? Metrics.cardFillHover : Metrics.cardFill))
             )
+            .onHover { inside in
+                if hoverable { hovering = inside }
+            }
+            .animation(Motion.hover, value: hovering)
     }
 }
 
 extension View {
-    func card(padding: CGFloat = 16) -> some View {
-        modifier(CardBackground(padding: padding))
+    func card(padding: CGFloat = 16, hoverable: Bool = false) -> some View {
+        modifier(CardBackground(padding: padding, hoverable: hoverable))
+    }
+}
+
+// MARK: - 共用的尺寸與動畫
+
+/// 圓角、底色等共用數值，讓各頁面的卡片與元件一致。
+enum Metrics {
+    /// 卡片、設定區塊、歷史紀錄群組。
+    static let cardRadius: CGFloat = 12
+    /// 按鈕、側欄項目、字典詞彙等小元件。
+    static let controlRadius: CGFloat = 8
+    static let cardFill: Double = 0.06
+    static let cardFillHover: Double = 0.085
+    static let hairline: Double = 0.08
+    /// 浮動膠囊外圍留給陰影的空間。
+    static let overlayInset: CGFloat = 10
+}
+
+extension Font {
+    /// 主視窗各頁的大標題。
+    static let pageTitle = Font.system(size: 28, weight: .bold)
+}
+
+/// 動畫統一用小幅度的 spring，接近 macOS 原生的感覺。
+/// 系統設定開啟「減少動態效果」時，只保留淡入淡出，不做位移與縮放。
+enum Motion {
+    static var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// 一般的狀態切換、換頁、展開區塊（約 0.3 秒）。
+    static var standard: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3, bounce: 0.12)
+    }
+
+    /// 小元件：選取、按下、勾選（約 0.22 秒）。
+    static var quick: Animation {
+        reduceMotion ? .easeInOut(duration: 0.15) : .spring(duration: 0.22, bounce: 0.08)
+    }
+
+    /// 滑鼠移入移出。
+    static let hover: Animation = .easeOut(duration: 0.15)
+
+    /// 浮動膠囊出現與狀態切換（約 0.32 秒，稍微有一點回彈）。
+    static var overlay: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.32, bounce: 0.15)
+    }
+
+    /// 浮動膠囊消失。
+    static let overlayExit: Animation = .easeIn(duration: 0.2)
+
+    /// 從稍微下方淡入。
+    static var reveal: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6))
+    }
+
+    /// 從稍微縮小淡入。
+    static var pop: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96))
     }
 }
 
@@ -200,9 +320,9 @@ struct KeyCap: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Color.primary.opacity(0.08))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
             )
     }
 }
