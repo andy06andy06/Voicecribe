@@ -576,3 +576,60 @@ public class ChineseConverterTests
         Assert.False((new AppSettings() with { ConvertToTraditional = false }).ShouldConvertToTraditional);
     }
 }
+
+public class WindowBoundsTests
+{
+    private static WindowBounds? Fit(WindowBounds bounds) => bounds.FitTo(0, 0, 1920, 1080, 760, 540);
+
+    [Fact]
+    public void KeepsBoundsThatAreOnScreen()
+    {
+        var bounds = new WindowBounds(100, 80, 1000, 700);
+        Assert.Equal(bounds, Fit(bounds));
+    }
+
+    [Fact]
+    public void GrowsToMinimumSize()
+    {
+        var fitted = Fit(new WindowBounds(100, 80, 300, 200));
+        Assert.NotNull(fitted);
+        Assert.Equal(760, fitted.Width);
+        Assert.Equal(540, fitted.Height);
+    }
+
+    [Fact]
+    public void ShrinksToScreenSize()
+    {
+        var fitted = Fit(new WindowBounds(0, 0, 4000, 3000));
+        Assert.NotNull(fitted);
+        Assert.Equal(1920, fitted.Width);
+        Assert.Equal(1080, fitted.Height);
+    }
+
+    [Fact]
+    public void RejectsWindowOnDisconnectedMonitor()
+    {
+        Assert.Null(Fit(new WindowBounds(2100, 100, 1000, 700)));
+        Assert.Null(Fit(new WindowBounds(-1500, 100, 1000, 700)));
+    }
+
+    [Fact]
+    public void RejectsTitleBarAboveOrBelowScreen()
+    {
+        Assert.Null(Fit(new WindowBounds(100, -300, 1000, 700)));
+        Assert.Null(Fit(new WindowBounds(100, 1075, 1000, 700)));
+    }
+
+    [Fact]
+    public void AcceptsPartlyOffScreenWindow()
+    {
+        var bounds = new WindowBounds(1500, 400, 1000, 700);
+        Assert.Equal(bounds, Fit(bounds));
+    }
+
+    [Fact]
+    public void RejectsInvalidNumbers()
+    {
+        Assert.Null(Fit(new WindowBounds(double.NaN, 0, 1000, 700)));
+    }
+}
