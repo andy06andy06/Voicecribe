@@ -8,8 +8,9 @@ using static Voicecribe.App.Native.NativeMethods;
 namespace Voicecribe.App.Hotkeys;
 
 /// <summary>
-/// 全域鍵盤 hook（WH_KEYBOARD_LL）。必須在有訊息迴圈的執行緒（UI 執行緒）建立。
-/// callback 要很快回傳，否則 Windows 會把 hook 移除，所以事件都用 BeginInvoke 丟回 UI 執行緒處理。
+/// 全域鍵盤 hook（WH_KEYBOARD_LL）。在 UI 執行緒建立；hook 本身跑在自己的執行緒和訊息迴圈上，
+/// 這樣 UI 忙碌時也不會拖慢全系統的鍵盤，或讓 Windows 因為逾時把 hook 移除。
+/// 事件都用 BeginInvoke 丟回 UI 執行緒。
 /// </summary>
 public sealed class KeyboardHook : IDisposable
 {
@@ -23,7 +24,10 @@ public sealed class KeyboardHook : IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly LowLevelKeyboardProc _proc; // 要存著，避免被 GC 回收
     private readonly HashSet<int> _down = [];
+    private readonly object _matcherLock = new();
     private IntPtr _hook;
+    private Thread? _thread;
+    private uint _threadId;
     private bool _escapeConsumed;
 
     public KeyboardHook(IEnumerable<HotkeyCombo> combos)
@@ -33,7 +37,7 @@ public sealed class KeyboardHook : IDisposable
         _proc = Callback;
     }
 
-    public HotkeyMatcher Matcher { get; }
+    private HotkeyMatcher Matcher { get; }
 
     /// <summary>按下口述快捷鍵。</summary>
     public event Action? Triggered;
@@ -41,7 +45,7 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>按下 Esc，而且 <see cref="ShouldConsumeEscape"/> 回傳 true。</summary>
     public event Action? EscapePressed;
 
-    /// <summary>在 hook 執行緒（UI 執行緒）上呼叫：要不要攔下 Esc。</summary>
+    /// <summary>在 hook 執行緒上呼叫（要很快、不能碰 UI）：要不要攔下 Esc。</summary>
     public Func<bool>? ShouldConsumeEscape { get; set; }
 
     /// <summary>
@@ -52,27 +56,65 @@ public sealed class KeyboardHook : IDisposable
 
     public bool IsInstalled => _hook != IntPtr.Zero;
 
+    /// <summary>啟動 hook 執行緒並安裝 hook；失敗時丟出例外。</summary>
     public void Install()
     {
-        if (_hook != IntPtr.Zero) return;
-        _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
-        if (_hook == IntPtr.Zero)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "無法安裝鍵盤 hook");
+        if (_thread is not null) return;
+        var ready = new ManualResetEventSlim();
+        Exception? error = null;
+        _thread = new Thread(() =>
+        {
+            _threadId = GetCurrentThreadId();
+            _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+            if (_hook == IntPtr.Zero)
+                error = new Win32Exception(Marshal.GetLastWin32Error(), "無法安裝鍵盤 hook");
+            ready.Set();
+            if (_hook == IntPtr.Zero) return;
+
+            while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                // 只需要讓訊息迴圈轉動，hook callback 由系統呼叫
+            }
+            UnhookWindowsHookEx(_hook);
+            _hook = IntPtr.Zero;
+        })
+        {
+            IsBackground = true,
+            Name = "Voicecribe.KeyboardHook",
+            Priority = ThreadPriority.AboveNormal,
+        };
+        _thread.Start();
+        ready.Wait(TimeSpan.FromSeconds(5));
+        if (error is not null)
+        {
+            _thread = null;
+            throw error;
+        }
     }
 
     public void UpdateCombos(IEnumerable<HotkeyCombo> combos)
     {
-        Matcher.Combos = combos.ToList();
-        Matcher.Reset();
+        var list = combos.ToList();
+        lock (_matcherLock)
+        {
+            Matcher.Combos = list;
+            Matcher.Reset();
+        }
+    }
+
+    public void ResetMatcher()
+    {
+        lock (_matcherLock) Matcher.Reset();
     }
 
     public void Dispose()
     {
-        if (_hook != IntPtr.Zero)
+        if (_thread is not null && _threadId != 0)
         {
-            UnhookWindowsHookEx(_hook);
-            _hook = IntPtr.Zero;
+            PostThreadMessage(_threadId, WM_QUIT, UIntPtr.Zero, IntPtr.Zero);
+            _thread.Join(TimeSpan.FromSeconds(1));
         }
+        _thread = null;
     }
 
     private IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -138,7 +180,9 @@ public sealed class KeyboardHook : IDisposable
         }
 
         double time = info.time / 1000.0;
-        var action = isDown ? Matcher.KeyDown(vk, isRepeat, time) : Matcher.KeyUp(vk, time);
+        HotkeyAction action;
+        lock (_matcherLock)
+            action = isDown ? Matcher.KeyDown(vk, isRepeat, time) : Matcher.KeyUp(vk, time);
 
         bool isModifier = ModifierKeys.FromVirtualKey(vk) is not null;
         if (action.SuppressMenu || (action.Trigger && !isModifier))

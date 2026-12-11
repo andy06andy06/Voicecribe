@@ -7,6 +7,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Voicecribe.App.Hotkeys;
+using Voicecribe.App.Insert;
+using Voicecribe.Core.Hotkeys;
 using Voicecribe.App.Overlay;
 using Voicecribe.App.Theme;
 using Voicecribe.App.Views;
@@ -175,6 +177,30 @@ public static class SmokeTest
                 s.Overlay.HideOverlay();
                 Trace("overlay hidden");
             });
+            Step("鍵盤 hook 安裝與移除", () =>
+            {
+                var hook = new KeyboardHook([HotkeyCombo.RightAlt]);
+                hook.Install();
+                Trace("hook installed: " + hook.IsInstalled);
+                hook.Dispose();
+                Trace("hook removed");
+            });
+            // 資訊用：CI 不一定有可以輸入的桌面，所以結果只記錄、不算失敗
+            Step("焦點判斷與貼上（資訊）", () =>
+            {
+                var box = new TextBox { AcceptsReturn = true };
+                var window = new Window { Width = 400, Height = 200, Content = box, Title = "paste test" };
+                window.Show();
+                window.Activate();
+                box.Focus();
+                Pump(TimeSpan.FromMilliseconds(300));
+                var focus = Wait(FocusInspector.InspectAsync(), TimeSpan.FromSeconds(3));
+                Trace("focus = " + focus);
+                var pasted = Wait(TextInserter.InsertAsync("Voicecribe 貼上測試", restoreClipboard: true), TimeSpan.FromSeconds(5));
+                Pump(TimeSpan.FromMilliseconds(300));
+                Trace($"sendinput = {pasted}, text = \"{box.Text}\"");
+                window.Close();
+            });
             Step("關閉視窗", () => s.CloseAllWindows());
         }
         finally
@@ -277,6 +303,14 @@ public static class SmokeTest
             element.Height = double.NaN;
         }
         Trace("saved");
+    }
+
+    private static T? Wait<T>(Task<T> task, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!task.IsCompleted && DateTime.UtcNow < deadline)
+            Pump(TimeSpan.FromMilliseconds(20));
+        return task.IsCompletedSuccessfully ? task.Result : default;
     }
 
     private static void Pump(TimeSpan duration)

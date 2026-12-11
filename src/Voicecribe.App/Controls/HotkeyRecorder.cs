@@ -56,7 +56,7 @@ public sealed class HotkeyRecorder : StackPanel
         if (!_recording) return;
         _recording = false;
         _hook.CaptureHandler = null;
-        _hook.Matcher.Reset();
+        _hook.ResetMatcher();
         _addButton.Content = "＋ 新增快捷鍵";
     }
 

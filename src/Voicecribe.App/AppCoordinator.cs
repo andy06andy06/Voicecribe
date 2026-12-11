@@ -64,7 +64,14 @@ public sealed class AppCoordinator : IDisposable
         };
     }
 
-    public DictationState State { get; private set; } = DictationState.Idle;
+    private volatile DictationState _stateValue = DictationState.Idle;
+
+    /// <summary>目前狀態。鍵盤 hook 執行緒也會讀取。</summary>
+    public DictationState State
+    {
+        get => _stateValue;
+        private set => _stateValue = value;
+    }
 
     public event Action<DictationState>? StateChanged;
 
