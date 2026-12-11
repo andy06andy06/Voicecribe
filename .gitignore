@@ -1,19 +1,12 @@
-# Xcode / XcodeGen
-*.xcodeproj
-*.xcworkspace
-xcuserdata/
-DerivedData/
-build/
-App/Info.plist
-App/Voicecribe.entitlements
+# .NET
+bin/
+obj/
+dist/
+*.user
+*.suo
+.vs/
+TestResults/
 
-# 個人的簽章設定（Team ID）
-Config/Local.xcconfig
-
-# SwiftPM
-.build/
-.swiftpm/
-Package.resolved
-
-# macOS
+# OS
 .DS_Store
+Thumbs.db

@@ -1,0 +1,471 @@
+using System.Text;
+using System.Text.Json;
+using Voicecribe.Core.Audio;
+using Voicecribe.Core.Context;
+using Voicecribe.Core.Hotkeys;
+using Voicecribe.Core.Models;
+using Voicecribe.Core.Stats;
+using Voicecribe.Core.Store;
+using Voicecribe.Core.Stt;
+using Xunit;
+
+namespace Voicecribe.Core.Tests;
+
+public class WordCounterTests
+{
+    [Fact] public void ChineseCountsEachCharacter() => Assert.Equal(6, WordCounter.Count("今天天氣很好"));
+    [Fact] public void EnglishCountsWords() => Assert.Equal(4, WordCounter.Count("Hello world, it's 2026!"));
+    [Fact] public void MixedText() => Assert.Equal(5, WordCounter.Count("我用 Swift 寫 app"));
+    [Fact] public void PunctuationIgnored() => Assert.Equal(0, WordCounter.Count("，。！？ ... ---"));
+    [Fact] public void NullOrEmpty() => Assert.Equal(0, WordCounter.Count(null));
+}
+
+public class StatsTests
+{
+    private static readonly TimeZoneInfo Taipei = TimeZoneInfo.FindSystemTimeZoneById("Asia/Taipei");
+
+    private static DateTimeOffset Date(int month, int day, int hour = 12) => new(2026, month, day, hour, 0, 0, TimeSpan.FromHours(8));
+
+    private static HistoryEntry Entry(DateTimeOffset date, string text, string? app = null, double duration = 5) =>
+        new() { Date = date, Text = text, Duration = duration, AppId = app };
+
+    [Fact]
+    public void Empty() => Assert.Equal(DictationStats.Empty, StatsCalculator.Compute([]));
+
+    [Fact]
+    public void TotalsAndTimeSaved()
+    {
+        // 40 字、說了 15 秒；用 40 WPM 打字需要 60 秒 → 省 45 秒，速度 160 WPM
+        var entry = Entry(Date(12, 10), new string('字', 40), duration: 15);
+        var stats = StatsCalculator.Compute([entry], 40, Date(12, 10), Taipei);
+        Assert.Equal(40, stats.TotalWords);
+        Assert.Equal(1, stats.TotalDictations);
+        Assert.Equal(45, stats.TimeSaved, 3);
+        Assert.Equal(160, stats.AverageWpm, 3);
+    }
+
+    [Fact]
+    public void StreakCountsConsecutiveDays()
+    {
+        var days = new HashSet<DateOnly> { new(2026, 12, 10), new(2026, 12, 9), new(2026, 12, 8), new(2026, 12, 6) };
+        Assert.Equal(3, StatsCalculator.Streak(days, new DateOnly(2026, 12, 10)));
+    }
+
+    [Fact]
+    public void StreakStartsYesterdayWhenTodayEmpty()
+    {
+        var days = new HashSet<DateOnly> { new(2026, 12, 9), new(2026, 12, 8) };
+        Assert.Equal(2, StatsCalculator.Streak(days, new DateOnly(2026, 12, 10)));
+    }
+
+    [Fact]
+    public void StreakBrokenReturnsZero() =>
+        Assert.Equal(0, StatsCalculator.Streak(new HashSet<DateOnly> { new(2026, 12, 7) }, new DateOnly(2026, 12, 10)));
+
+    [Fact]
+    public void DaysUseTheGivenTimeZone()
+    {
+        // 台北 12/10 凌晨 1 點 = UTC 12/9 17:00，應該算在台北的 12/10
+        var entry = Entry(new DateTimeOffset(2026, 12, 9, 17, 0, 0, TimeSpan.Zero), "字");
+        var stats = StatsCalculator.Compute([entry], now: Date(12, 10), zone: Taipei);
+        Assert.Equal(1, stats.StreakDays);
+    }
+
+    [Fact]
+    public void ActiveAndLongestStreak()
+    {
+        var entries = new[] { Date(12, 1), Date(12, 2), Date(12, 3), Date(12, 7), Date(12, 8), Date(12, 8) }
+            .Select(d => Entry(d, "字")).ToList();
+        var stats = StatsCalculator.Compute(entries, now: Date(12, 8), zone: Taipei);
+        Assert.Equal(5, stats.ActiveDays);
+        Assert.Equal(3, stats.LongestStreak);
+        Assert.Equal(2, stats.StreakDays);
+    }
+
+    [Fact]
+    public void HeatmapShape()
+    {
+        // 2026-12-10 是週四
+        var entries = new[] { Entry(Date(12, 10), "一二三"), Entry(Date(12, 6), "一") };
+        var weeks = StatsCalculator.Heatmap(entries, 4, Date(12, 10), Taipei);
+        Assert.Equal(4, weeks.Count);
+        Assert.All(weeks, w => Assert.Equal(7, w.Days.Count));
+        var last = weeks[3];
+        Assert.Equal(DayOfWeek.Sunday, last.Days[0].Date.DayOfWeek);
+        Assert.Equal(1, last.Days[0].Words);   // 12/6
+        Assert.Equal(3, last.Days[4].Words);   // 12/10
+        Assert.False(last.Days[4].IsFuture);
+        Assert.True(last.Days[5].IsFuture);
+        Assert.True(last.Days[4].Level > last.Days[0].Level);
+        Assert.Equal(0, last.Days[1].Level);
+    }
+
+    [Fact]
+    public void CategoryBreakdown()
+    {
+        var entries = new[]
+        {
+            Entry(Date(12, 1), "一二三", "OUTLOOK.EXE"),
+            Entry(Date(12, 1), "一", "slack.exe"),
+            Entry(Date(12, 1), "一二三四", "unknown.exe"),
+        };
+        var shares = StatsCalculator.CategoryBreakdown(entries);
+        Assert.Equal([AppCategory.Other, AppCategory.Email, AppCategory.Chat], shares.Select(s => s.Category));
+        Assert.Equal(1, shares.Sum(s => s.Fraction), 4);
+    }
+
+    [Fact]
+    public void AppCategoryLookup()
+    {
+        Assert.Equal(AppCategory.Email, AppCategories.ForProcess("olk.exe"));
+        Assert.Equal(AppCategory.Chat, AppCategories.ForProcess("Slack"));
+        Assert.Equal(AppCategory.Document, AppCategories.ForProcess("notepad.exe"));
+        Assert.Equal(AppCategory.Development, AppCategories.ForProcess("pycharm64.exe"));
+        Assert.Equal(AppCategory.AiAssistant, AppCategories.ForProcess("claude.exe"));
+        Assert.Equal(AppCategory.Browser, AppCategories.ForProcess("msedge.exe"));
+        Assert.Equal(AppCategory.Other, AppCategories.ForProcess(null));
+        Assert.Equal(AppCategory.Other, AppCategories.ForProcess("something.exe"));
+    }
+
+    [Fact]
+    public void RetentionPruning()
+    {
+        var now = Date(12, 10);
+        var entries = new[] { Entry(Date(12, 9), "a"), Entry(Date(11, 1), "b") };
+        Assert.Equal(["a"], HistoryLog.Pruned(entries, HistoryRetention.SevenDays, now).Select(e => e.Text));
+        Assert.Equal(2, HistoryLog.Pruned(entries, HistoryRetention.Forever, now).Count);
+    }
+}
+
+public class HotkeyMatcherTests
+{
+    private const int RAlt = 0xA5, LAlt = 0xA4, LCtrl = 0xA2, LWin = 0x5B, LShift = 0xA0, KeyD = 0x44, F1 = 0x70;
+
+    [Fact]
+    public void RightAltTapTriggersAndSuppressesMenu()
+    {
+        var m = new HotkeyMatcher([HotkeyCombo.RightAlt]);
+        Assert.Equal(HotkeyAction.None, m.KeyDown(RAlt, false, 0));
+        Assert.Equal(HotkeyAction.None, m.KeyDown(RAlt, true, 0.1)); // 自動重複
+        var up = m.KeyUp(RAlt, 0.2);
+        Assert.True(up.Trigger);
+        Assert.True(up.SuppressMenu);
+        Assert.True(up.Consume);
+    }
+
+    [Fact]
+    public void LeftAltTapDoesNotTriggerOrSuppress()
+    {
+        var m = new HotkeyMatcher([HotkeyCombo.RightAlt]);
+        m.KeyDown(LAlt, false, 0);
+        Assert.Equal(HotkeyAction.None, m.KeyUp(LAlt, 0.1));
+    }
+
+    [Fact]
+    public void ModifierWithOtherKeyDoesNotTrigger()
+    {
+        var m = new HotkeyMatcher([HotkeyCombo.RightAlt]);
+        m.KeyDown(RAlt, false, 0);
+        Assert.Equal(HotkeyAction.None, m.KeyDown(F1, false, 0.1));
+        m.KeyUp(F1, 0.15);
+        Assert.Equal(HotkeyAction.None, m.KeyUp(RAlt, 0.2));
+    }
+
+    [Fact]
+    public void HoldingTooLongDoesNotTrigger()
+    {
+        var m = new HotkeyMatcher([HotkeyCombo.RightAlt], maxTapDuration: 1);
+        m.KeyDown(RAlt, false, 0);
+        Assert.False(m.KeyUp(RAlt, 1.5).Trigger);
+    }
+
+    [Fact]
+    public void ModifierPairMustMatchExactly()
+    {
+        var pair = new HotkeyCombo([ModifierKey.LeftCtrl, ModifierKey.LeftWin]);
+        var m = new HotkeyMatcher([pair]);
+        m.KeyDown(LCtrl, false, 0);
+        m.KeyDown(LWin, false, 0.05);
+        var winUp = m.KeyUp(LWin, 0.1);
+        Assert.False(winUp.Trigger);
+        Assert.True(winUp.SuppressMenu); // 先放開 Win：要避免開始功能表
+        var ctrlUp = m.KeyUp(LCtrl, 0.15);
+        Assert.True(ctrlUp.Trigger);
+        Assert.False(ctrlUp.SuppressMenu);
+
+        // 只按 Win：不觸發，也不能擋掉開始功能表
+        m.KeyDown(LWin, false, 1);
+        Assert.Equal(HotkeyAction.None, m.KeyUp(LWin, 1.1));
+
+        // 多按了 Shift：不觸發
+        m.KeyDown(LCtrl, false, 2);
+        m.KeyDown(LWin, false, 2.05);
+        m.KeyDown(LShift, false, 2.1);
+        m.KeyUp(LShift, 2.15);
+        m.KeyUp(LWin, 2.2);
+        Assert.False(m.KeyUp(LCtrl, 2.25).Trigger);
+    }
+
+    [Fact]
+    public void KeyComboTriggersAndConsumes()
+    {
+        var combo = new HotkeyCombo([ModifierKey.LeftCtrl, ModifierKey.LeftAlt], KeyD, "D");
+        var m = new HotkeyMatcher([combo]);
+        m.KeyDown(LCtrl, false, 0);
+        m.KeyDown(LAlt, false, 0.05);
+        Assert.Equal(new HotkeyAction(true, true, false), m.KeyDown(KeyD, false, 0.1));
+        Assert.Equal(new HotkeyAction(false, true, false), m.KeyDown(KeyD, true, 0.2));
+        Assert.Equal(new HotkeyAction(false, true, false), m.KeyUp(KeyD, 0.3));
+        Assert.Equal(HotkeyAction.None, m.KeyUp(LAlt, 0.35));
+        Assert.Equal(HotkeyAction.None, m.KeyUp(LCtrl, 0.4));
+    }
+
+    [Fact]
+    public void KeyComboRequiresExactModifiers()
+    {
+        var combo = new HotkeyCombo([ModifierKey.LeftCtrl, ModifierKey.LeftAlt], KeyD, "D");
+        var m = new HotkeyMatcher([combo]);
+        m.KeyDown(LCtrl, false, 0);
+        Assert.Equal(HotkeyAction.None, m.KeyDown(KeyD, false, 0.1));
+    }
+
+    [Fact]
+    public void FunctionKeyAloneWorks()
+    {
+        var m = new HotkeyMatcher([new HotkeyCombo([], 0x7C, "F13")]);
+        Assert.True(m.KeyDown(0x7C, false, 0).Trigger);
+    }
+
+    [Fact]
+    public void ComboAcceptability()
+    {
+        Assert.True(HotkeyCombo.RightAlt.IsAcceptable);
+        Assert.True(new HotkeyCombo([], 0x7C, "F13").IsAcceptable);
+        Assert.False(new HotkeyCombo([], KeyD, "D").IsAcceptable);
+        Assert.False(new HotkeyCombo([]).IsAcceptable);
+        Assert.False(new HotkeyCombo([ModifierKey.LeftCtrl], LAlt).IsAcceptable);
+    }
+
+    [Fact]
+    public void DisplayPartsAreSorted()
+    {
+        var combo = new HotkeyCombo([ModifierKey.LeftShift, ModifierKey.LeftCtrl], KeyD, "D");
+        Assert.Equal(["Left Ctrl", "Left Shift", "D"], combo.Parts);
+        Assert.Equal(new HotkeyCombo([ModifierKey.LeftCtrl, ModifierKey.LeftShift], KeyD, "D"), combo);
+    }
+}
+
+public class SettingsAndStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
+    }
+
+    [Fact]
+    public void SettingsRoundTrip()
+    {
+        var settings = new AppSettings
+        {
+            DictationHotkeys = [HotkeyCombo.RightAlt, new HotkeyCombo([ModifierKey.LeftCtrl, ModifierKey.LeftAlt], 0x44, "D")],
+            HistoryRetention = HistoryRetention.ThirtyDays,
+            Appearance = AppearanceMode.Dark,
+            Language = TranscriptionLanguage.ZhTw,
+            MicrophoneDeviceId = "mic-1",
+        };
+        var store = new JsonFileStore<AppSettings>(Path.Combine(_dir, "settings.json"));
+        store.Save(settings);
+        var loaded = store.Load(() => new AppSettings());
+        Assert.Equal(settings, loaded);
+        var json = File.ReadAllText(store.Path);
+        Assert.Contains("\"rightAlt\"", json);
+        Assert.Contains("\"thirtyDays\"", json);
+    }
+
+    [Fact]
+    public void MissingKeysUseDefaults()
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"my-model","unknown":1}""", JsonDefaults.Options)!.Normalized();
+        Assert.Equal("my-model", settings.SttModel);
+        Assert.Equal([HotkeyCombo.RightAlt], settings.DictationHotkeys);
+        Assert.True(settings.SttUseMock);
+    }
+
+    [Fact]
+    public void InvalidHotkeysFallBackToDefault()
+    {
+        var json = """{"dictationHotkeys":[{"modifiers":[],"keyCode":68}]}""";
+        var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonDefaults.Options)!.Normalized();
+        Assert.Equal([HotkeyCombo.RightAlt], settings.DictationHotkeys);
+    }
+
+    [Fact]
+    public void CorruptFileFallsBackToDefault()
+    {
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, "not json");
+        var store = new JsonFileStore<AppSettings>(path);
+        Assert.Equal(new AppSettings(), store.Load(() => new AppSettings()));
+        Assert.True(File.Exists(path + ".corrupt"));
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void HistoryRoundTrip()
+    {
+        var entries = new List<HistoryEntry> { new() { Text = "你好", Duration = 2, AppName = "Slack", AppId = "slack.exe" } };
+        var store = new JsonFileStore<List<HistoryEntry>>(Path.Combine(_dir, "history.json"));
+        store.Save(entries);
+        Assert.Equal(entries, store.Load(() => []));
+    }
+
+    [Fact]
+    public void HistoryLogLimitAndSearch()
+    {
+        var entries = new List<HistoryEntry>();
+        for (int i = 0; i < 5; i++)
+            entries = HistoryLog.Adding(new HistoryEntry { Text = $"第{i}筆", Duration = 1 }, entries, limit: 3);
+        Assert.Equal(["第4筆", "第3筆", "第2筆"], entries.Select(e => e.Text));
+        Assert.Equal(["第3筆"], HistoryLog.Search(entries, "3").Select(e => e.Text));
+        Assert.Equal(3, HistoryLog.Search(entries, " ").Count);
+    }
+
+    [Fact]
+    public void DictionaryAddAndUpdate()
+    {
+        var terms = DictionaryOps.Adding([], " Voicecribe ")!;
+        Assert.Equal("Voicecribe", terms[0].Term);
+        Assert.Null(DictionaryOps.Adding(terms, "voicecribe"));
+        Assert.Null(DictionaryOps.Adding(terms, "  "));
+        terms = DictionaryOps.Adding(terms, "王小明")!;
+        Assert.Null(DictionaryOps.Updating(terms, terms[0].Id, "VOICECRIBE"));
+        var updated = DictionaryOps.Updating(terms, terms[0].Id, "王大明")!;
+        Assert.Equal("王大明", updated[0].Term);
+    }
+}
+
+public class AudioTests
+{
+    [Fact]
+    public void WavHeaderAndSize()
+    {
+        var data = WavEncoder.Encode([0f, 1f, -1f, 0.5f], 16000);
+        Assert.Equal(WavEncoder.HeaderSize + 8, data.Length);
+        Assert.Equal("RIFF", Encoding.ASCII.GetString(data, 0, 4));
+        Assert.Equal("WAVE", Encoding.ASCII.GetString(data, 8, 4));
+        Assert.Equal("data", Encoding.ASCII.GetString(data, 36, 4));
+        Assert.Equal(16000, BitConverter.ToInt32(data, 24));
+        Assert.Equal(short.MaxValue, BitConverter.ToInt16(data, 46));
+    }
+
+    [Fact]
+    public void PayloadDuration() => Assert.Equal(0.5, new AudioPayload(new float[8000], 16000).Duration, 4);
+
+    [Fact]
+    public void DisplayLevel()
+    {
+        Assert.Equal(0, WavEncoder.DisplayLevel(0));
+        Assert.Equal(1, WavEncoder.DisplayLevel(1), 3);
+        Assert.InRange(WavEncoder.DisplayLevel(0.01f), 0.1, 0.3);
+    }
+
+    [Fact]
+    public void ChimeIsValidWav()
+    {
+        var wav = ToneGenerator.Start();
+        Assert.Equal("RIFF", Encoding.ASCII.GetString(wav, 0, 4));
+        Assert.True(wav.Length > WavEncoder.HeaderSize);
+    }
+}
+
+public class TranscribeHttpProviderTests
+{
+    private static TranscriptionRequest Request(TranscriptionLanguage language = TranscriptionLanguage.Auto, params string[] hints) =>
+        new(new AudioPayload(new float[] { 0, 0.5f }, 16000), language, hints);
+
+    [Theory]
+    [InlineData("http://localhost:8000", "http://localhost:8000/v1/audio/transcriptions")]
+    [InlineData("http://h:8000/v1/", "http://h:8000/v1/audio/transcriptions")]
+    [InlineData(" https://h/v1/audio/transcriptions ", "https://h/v1/audio/transcriptions")]
+    public void UriBuilding(string endpoint, string expected) =>
+        Assert.Equal(expected, TranscribeHttpProvider.TranscriptionsUri(endpoint).ToString());
+
+    [Theory]
+    [InlineData("ftp://h")]
+    [InlineData("not a url")]
+    [InlineData("")]
+    public void InvalidEndpoints(string endpoint) =>
+        Assert.Throws<SttException>(() => TranscribeHttpProvider.TranscriptionsUri(endpoint));
+
+    [Fact]
+    public async Task MultipartRequest()
+    {
+        var provider = new TranscribeHttpProvider("http://localhost:8000", "cohere", "k", sendPrompt: true);
+        using var request = provider.BuildRequest(Request(TranscriptionLanguage.ZhTw, "Voicecribe", " "), "B");
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("Bearer k", request.Headers.Authorization!.ToString());
+        Assert.Equal("multipart/form-data; boundary=B", request.Content!.Headers.GetValues("Content-Type").Single());
+        var body = await request.Content.ReadAsByteArrayAsync();
+        var text = Encoding.UTF8.GetString(body);
+        Assert.Contains("name=\"model\"\r\n\r\ncohere\r\n", text);
+        Assert.Contains("name=\"response_format\"\r\n\r\njson\r\n", text);
+        Assert.Contains("name=\"language\"\r\n\r\nzh\r\n", text);
+        Assert.Contains("name=\"prompt\"\r\n\r\nVoicecribe\r\n", text);
+        Assert.Contains("name=\"file\"; filename=\"audio.wav\"", text);
+        Assert.EndsWith("--B--\r\n", text);
+    }
+
+    [Fact]
+    public async Task NoLanguagePromptOrAuthByDefault()
+    {
+        var provider = new TranscribeHttpProvider("http://localhost:8000", "cohere");
+        using var request = provider.BuildRequest(Request(TranscriptionLanguage.Auto, "X"), "B");
+        var text = await request.Content!.ReadAsStringAsync();
+        Assert.DoesNotContain("name=\"language\"", text);
+        Assert.DoesNotContain("name=\"prompt\"", text);
+        Assert.Null(request.Headers.Authorization);
+    }
+
+    [Fact]
+    public void ParseResponse()
+    {
+        Assert.Equal("你好", TranscribeHttpProvider.ParseResponse("""{"text":" 你好 "}"""));
+        Assert.Equal("", TranscribeHttpProvider.ParseResponse("""{"text":""}"""));
+        Assert.Equal("plain text", TranscribeHttpProvider.ParseResponse("plain text"));
+        Assert.Throws<SttException>(() => TranscribeHttpProvider.ParseResponse("""{"error":"x"}"""));
+        Assert.Throws<SttException>(() => TranscribeHttpProvider.ParseResponse("[]"));
+    }
+
+    [Fact]
+    public async Task ServerErrorAndSuccessThroughHttp()
+    {
+        var handler = new StubHandler(req =>
+            req.RequestUri!.Host == "bad"
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError) { Content = new StringContent("boom") }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""{"text":"好"}""") });
+        using var client = new HttpClient(handler);
+
+        var ok = new TranscribeHttpProvider("http://good:8000", "m", client: client);
+        Assert.Equal("好", await ok.TranscribeAsync(Request()));
+
+        var bad = new TranscribeHttpProvider("http://bad:8000", "m", client: client);
+        var ex = await Assert.ThrowsAsync<SttException>(() => bad.TranscribeAsync(Request()));
+        Assert.Equal(500, ex.Status);
+    }
+
+    [Fact]
+    public async Task MockReturnsFixedText()
+    {
+        var mock = new MockSttProvider(TimeSpan.Zero, "固定");
+        Assert.Equal("固定", await mock.TranscribeAsync(Request()));
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
+    }
+}

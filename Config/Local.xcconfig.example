@@ -1,4 +1,0 @@
-// 複製成 Config/Local.xcconfig（不會進 git），把 ABCDE12345 換成你的 Team ID。
-// 改完後重跑 xcodegen。
-VC_DEVELOPMENT_TEAM = ABCDE12345
-VC_CODE_SIGN_IDENTITY = Apple Development

@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{0FCD7122-72D3-4BAC-9466-C2C6D565DD66}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Voicecribe.Core", "src\Voicecribe.Core\Voicecribe.Core.csproj", "{13F408D5-E0FF-4A25-A8B1-38186A08F680}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{86406FF7-8173-4CDD-B8AE-CA5B740E5DC2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Voicecribe.Core.Tests", "tests\Voicecribe.Core.Tests\Voicecribe.Core.Tests.csproj", "{6F3DD275-5C96-4C03-B0D1-5B833B1D30B4}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{13F408D5-E0FF-4A25-A8B1-38186A08F680}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{13F408D5-E0FF-4A25-A8B1-38186A08F680}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{13F408D5-E0FF-4A25-A8B1-38186A08F680}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{13F408D5-E0FF-4A25-A8B1-38186A08F680}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6F3DD275-5C96-4C03-B0D1-5B833B1D30B4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6F3DD275-5C96-4C03-B0D1-5B833B1D30B4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6F3DD275-5C96-4C03-B0D1-5B833B1D30B4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6F3DD275-5C96-4C03-B0D1-5B833B1D30B4}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{13F408D5-E0FF-4A25-A8B1-38186A08F680} = {0FCD7122-72D3-4BAC-9466-C2C6D565DD66}
+		{6F3DD275-5C96-4C03-B0D1-5B833B1D30B4} = {86406FF7-8173-4CDD-B8AE-CA5B740E5DC2}
+	EndGlobalSection
+EndGlobal

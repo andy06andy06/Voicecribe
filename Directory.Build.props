@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Company>Voicecribe</Company>
+    <Product>Voicecribe</Product>
+    <Version>0.1.0</Version>
+    <!-- 讓 net8.0-windows 專案也能在 Linux / macOS 上編譯（只編譯，不能執行） -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>
