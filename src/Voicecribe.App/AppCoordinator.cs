@@ -220,6 +220,18 @@ public sealed class AppCoordinator : IDisposable
         _muter.Restore();
     }
 
+    /// <summary>只給自我檢查用：跳過錄音，直接用這段音訊跑轉文字、存紀錄、插入。</summary>
+    internal async Task ProcessForTestingAsync(AudioPayload audio)
+    {
+        if (State != DictationState.Idle) return;
+        SetState(DictationState.Processing);
+        _overlay.ShowThinking();
+        await ProcessAsync(new PendingDictation(audio, ForegroundApp.Capture()));
+    }
+
+    /// <summary>只給自我檢查用：按下「撤銷」。</summary>
+    internal void UndoForTesting() => Undo();
+
     private void ShowCancelled(PendingDictation? pending)
     {
         _undoable = pending;

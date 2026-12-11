@@ -233,6 +233,53 @@ public static class SmokeTest
                 Trace("focus on button = " + Wait(FocusInspector.InspectAsync(), TimeSpan.FromSeconds(3)) + " (expect NotEditable)");
                 window.Close();
             });
+            Step("音訊轉換", () =>
+            {
+                // 48 kHz 立體聲 float 的 440 Hz 正弦波 1 秒 → 單聲道 16 kHz
+                const int rate = 48_000;
+                var bytes = new byte[rate * 2 * 4];
+                for (int i = 0; i < rate; i++)
+                {
+                    float v = 0.5f * MathF.Sin(2 * MathF.PI * 440 * i / rate);
+                    BitConverter.TryWriteBytes(bytes.AsSpan(i * 8), v);
+                    BitConverter.TryWriteBytes(bytes.AsSpan(i * 8 + 4), v);
+                }
+                var mono = Audio.AudioRecorder.ToMono(bytes, bytes.Length, NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(rate, 2));
+                var resampled = Audio.AudioRecorder.Resample(mono, rate, 16_000);
+                float peak = resampled.Skip(1000).Take(10_000).Max(MathF.Abs);
+                Trace($"mono {mono.Length}, resampled {resampled.Length} (expect ~16000), peak {peak:0.00} (expect ~0.5)");
+                if (mono.Length != rate || Math.Abs(resampled.Length - 16_000) > 200 || peak is < 0.4f or > 0.6f)
+                    throw new InvalidOperationException("音訊轉換結果不對");
+            });
+            Step("口述流程：Mock 轉文字 → 紀錄 → 貼上（資訊）", () =>
+            {
+                var box = new TextBox();
+                var window = new Window { Width = 500, Height = 200, Content = box, Title = "dictation test" };
+                window.Show();
+                window.Activate();
+                box.Focus();
+                Pump(TimeSpan.FromMilliseconds(300));
+                int before = s.State.History.Count;
+                var audio = new Voicecribe.Core.Audio.AudioPayload(new float[16_000 * 2], 16_000);
+                Wait(s.Coordinator.ProcessForTestingAsync(audio).ContinueWith(_ => true), TimeSpan.FromSeconds(10));
+                Pump(TimeSpan.FromMilliseconds(800));
+                Trace($"history {before} -> {s.State.History.Count} (expect +1), state {s.Coordinator.State}, text = \"{box.Text}\"");
+                if (s.State.History.Count != before + 1) throw new InvalidOperationException("沒有新增紀錄");
+
+                // 轉文字途中取消，再撤銷
+                box.Clear();
+                var task = s.Coordinator.ProcessForTestingAsync(audio);
+                Pump(TimeSpan.FromMilliseconds(150));
+                s.Coordinator.Cancel();
+                Wait(task.ContinueWith(_ => true), TimeSpan.FromSeconds(5));
+                Trace($"after cancel: state {s.Coordinator.State}, toast {s.Overlay.IsShowingToast}, history {s.State.History.Count}");
+                box.Focus();
+                s.Overlay.HideOverlay();
+                s.Coordinator.UndoForTesting();
+                Pump(TimeSpan.FromMilliseconds(2000));
+                Trace($"after undo: state {s.Coordinator.State}, history {s.State.History.Count} (expect +2), text = \"{box.Text}\"");
+                window.Close();
+            });
             Step("關閉視窗", () => s.CloseAllWindows());
         }
         finally
