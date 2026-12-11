@@ -104,6 +104,27 @@ public static class SmokeTest
                         Capture(s.Main, Path.Combine(outputDirectory, $"main-{page}-{suffix}.png"));
                     });
                 }
+                // 最小視窗大小：確認窄版排版（統計卡兩欄、圖表上下排列）不會跑版
+                foreach (var page in new[] { "home", "history", "dictionary" })
+                {
+                    Step($"主視窗最小尺寸 {page} ({suffix})", () =>
+                    {
+                        s.Main.ShowPage(page);
+                        Capture(s.Main, Path.Combine(outputDirectory, $"main-{page}-narrow-{suffix}.png"),
+                            at: new Size(s.Main.MinWidth, s.Main.MinHeight));
+                    });
+                }
+                Step($"設定最小尺寸 ({suffix})", () =>
+                {
+                    var window = new SettingsWindow(s);
+                    window.ShowTab("general");
+                    Capture(window, Path.Combine(outputDirectory, $"settings-general-narrow-{suffix}.png"),
+                        at: new Size(window.MinWidth, window.MinHeight));
+                    window.ShowTab("service");
+                    Capture(window, Path.Combine(outputDirectory, $"settings-service-narrow-{suffix}.png"),
+                        at: new Size(window.MinWidth, window.MinHeight));
+                    window.Close();
+                });
                 foreach (var tab in new[] { "general", "service", "about" })
                 {
                     Step($"設定 {tab} ({suffix})", () =>
@@ -372,14 +393,15 @@ public static class SmokeTest
     }
 
     /// <summary>不顯示視窗，直接量測、排版內容再畫成 PNG（CI 的工作階段可能沒有桌面）。</summary>
-    private static void Capture(Window window, string path, bool show = true)
+    private static void Capture(Window window, string path, bool show = true, Size? at = null)
     {
         Trace("capture start " + Path.GetFileName(path));
         var element = (FrameworkElement)window.Content;
         Size size;
         if (show)
         {
-            size = window.IsVisible && element.ActualWidth > 0
+            size = at is { } forced ? forced
+                : window.IsVisible && element.ActualWidth > 0
                 ? new Size(element.ActualWidth + element.Margin.Left + element.Margin.Right, element.ActualHeight + element.Margin.Top + element.Margin.Bottom)
                 : new Size(double.IsNaN(window.Width) ? 900 : window.Width, double.IsNaN(window.Height) ? 600 : window.Height);
             // 固定大小，避免之後的排版用沒有大小的視窗重新量測

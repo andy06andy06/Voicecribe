@@ -53,7 +53,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <DockPanel Margin="36,30,36,20">
+    <DockPanel Margin="28,24,28,20" MaxWidth="1040">
         <StackPanel DockPanel.Dock="Top">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">

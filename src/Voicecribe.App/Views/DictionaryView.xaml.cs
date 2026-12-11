@@ -11,6 +11,9 @@ public partial class DictionaryView : UserControl
     private readonly AppServices _services;
     /// <summary>剛新增的詞彙：重畫時讓它的卡片淡入。</summary>
     private string? _justAdded;
+    /// <summary>詞彙卡片的版面；欄數依寬度調整。</summary>
+    private System.Windows.Controls.Primitives.UniformGrid? _termsPanel;
+    private const double MinCardWidth = 200;
 
     public DictionaryView(AppServices services)
     {
@@ -18,7 +21,22 @@ public partial class DictionaryView : UserControl
         InitializeComponent();
         _services.State.DictionaryChanged += Refresh;
         _services.State.SettingsChanged += (_, _) => Refresh();
+        Terms.SizeChanged += (_, e) => UpdateColumns(e.NewSize.Width);
         Refresh();
+    }
+
+    private void OnTermsPanelLoaded(object sender, RoutedEventArgs e)
+    {
+        _termsPanel = sender as System.Windows.Controls.Primitives.UniformGrid;
+        UpdateColumns(Terms.ActualWidth);
+    }
+
+    /// <summary>每張卡片至少 MinCardWidth 寬，放得下幾欄就排幾欄（1 到 4 欄）。</summary>
+    private void UpdateColumns(double width)
+    {
+        if (_termsPanel is null || width <= 0) return;
+        int columns = Math.Clamp((int)(width / MinCardWidth), 1, 4);
+        if (_termsPanel.Columns != columns) _termsPanel.Columns = columns;
     }
 
     private void Refresh()
