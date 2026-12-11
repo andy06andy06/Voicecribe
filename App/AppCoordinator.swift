@@ -194,11 +194,14 @@ final class AppCoordinator {
             do {
                 var text = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !Task.isCancelled else { return }
+                var conversionError: String?
                 if settings.shouldConvertToTraditional, !text.isEmpty {
-                    text = await Self.toTraditional(text)
+                    let result = await Self.toTraditional(text)
                     guard !Task.isCancelled else { return }
+                    text = result.text
+                    conversionError = result.error
                 }
-                self?.finish(text: text, audio: audio, target: target, settings: settings)
+                self?.finish(text: text, audio: audio, target: target, settings: settings, conversionError: conversionError)
             } catch is CancellationError {
                 return
             } catch {
@@ -208,7 +211,13 @@ final class AppCoordinator {
         }
     }
 
-    private func finish(text: String, audio: AudioPayload, target: FrontmostApp, settings: AppSettings) {
+    private func finish(
+        text: String,
+        audio: AudioPayload,
+        target: FrontmostApp,
+        settings: AppSettings,
+        conversionError: String? = nil
+    ) {
         finishSession()
 
         guard !text.isEmpty else {
@@ -230,17 +239,24 @@ final class AppCoordinator {
         }
 
         inserter.insert(text, restoreClipboard: settings.restoreClipboard)
-        overlay.hide(animated: true)
+        if let conversionError {
+            // 文字已經照原文插入，這裡只是讓使用者知道沒有轉成繁體。
+            state.lastError = conversionError
+            overlay.showToast(.error("沒有轉成繁體：\(conversionError)"), duration: 5)
+        } else {
+            overlay.hide(animated: true)
+        }
     }
 
-    /// 簡轉繁在背景執行；失敗時照樣使用原本的文字，不要讓使用者的內容消失。
-    nonisolated private static func toTraditional(_ text: String) async -> String {
-        await Task.detached(priority: .userInitiated) {
+    /// 簡轉繁在背景執行。失敗時照樣使用原本的文字（不要讓使用者的內容消失），並回傳錯誤訊息讓畫面提示。
+    nonisolated private static func toTraditional(_ text: String) async -> (text: String, error: String?) {
+        await Task.detached(priority: .userInitiated) { () -> (text: String, error: String?) in
             do {
-                return try ChineseConverter.simplifiedToTaiwan().convert(text)
+                let converted = try ChineseConverter.simplifiedToTaiwan().convert(text)
+                return (text: converted, error: nil)
             } catch {
                 NSLog("Voicecribe: 簡轉繁失敗，改用原本的文字：%@", error.localizedDescription)
-                return text
+                return (text: text, error: error.localizedDescription)
             }
         }.value
     }

@@ -79,6 +79,13 @@ if [[ ! -d "$BUILT_APP" ]]; then
     exit 1
 fi
 
+step "檢查內建資料"
+if [[ -z "$(find "$BUILT_APP" -name s2tw.txt -print -quit)" ]]; then
+  echo "錯誤：App 裡找不到簡轉繁資料 s2tw.txt。請確認已經 git pull 到最新版，再重新執行這個腳本。" >&2
+  exit 1
+fi
+echo "簡轉繁資料：OK"
+
 step "檢查簽章"
 codesign --verify --deep --strict "$BUILT_APP"
 AUTHORITY="$(codesign -dvv "$BUILT_APP" 2>&1 | grep -m1 '^Authority=' | cut -d= -f2- || true)"
