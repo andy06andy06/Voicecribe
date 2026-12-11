@@ -286,7 +286,7 @@ private struct GeneralSettingsPane: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 180)
+                    .frame(width: 220)
                 }
                 SettingsRow(
                     title: "轉成繁體中文",
