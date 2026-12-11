@@ -81,6 +81,7 @@ open Voicecribe.xcodeproj
 - 建議先完成上面的「固定簽章」。沒有固定簽章時也能打包，但每次重新打包後都要重新授權「輔助使用」。
 - 第一次從「應用程式」資料夾開啟時，系統可能會再要求授權一次「輔助使用」和麥克風。
 - 只想編譯、不安裝：`./scripts/build-app.sh --no-install`，App 會放在 `build/Voicecribe.app`。
+- 換了 App icon 但 Finder 或 Dock 還顯示舊圖示時，是系統的圖示快取還沒更新；登出再登入，或執行 `killall Dock Finder` 即可。
 
 ### 第一次啟動
 

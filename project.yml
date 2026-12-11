@@ -63,6 +63,8 @@ targets:
         CODE_SIGN_IDENTITY: "$(VC_CODE_SIGN_IDENTITY)"
         DEVELOPMENT_TEAM: "$(VC_DEVELOPMENT_TEAM)"
         COMBINE_HIDPI_IMAGES: true
+        # App icon 在 App/Assets.xcassets/AppIcon.appiconset；原始向量檔是 Design/AppIcon.svg
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
 schemes:
   Voicecribe:
