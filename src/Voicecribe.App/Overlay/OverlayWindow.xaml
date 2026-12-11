@@ -173,7 +173,7 @@
 
         <!-- 提示卡片 -->
         <Border x:Name="Toast" Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}"
-                BorderThickness="1" CornerRadius="14" Padding="14,10" MaxWidth="460" Visibility="Collapsed"
+                BorderThickness="1" CornerRadius="14" Padding="14,10" MaxWidth="540" Visibility="Collapsed"
                 HorizontalAlignment="Center" VerticalAlignment="Bottom">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.35" />
@@ -183,7 +183,7 @@
                 <TextBlock x:Name="ToastIcon" FontFamily="{StaticResource IconFont}" FontSize="15"
                            Foreground="{StaticResource HudSecondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
                 <TextBlock x:Name="ToastText" Foreground="{StaticResource HudText}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" MaxWidth="300" />
+                           TextWrapping="Wrap" MaxWidth="360" />
                 <Button x:Name="ToastAction" Style="{StaticResource HudTextButton}" Margin="12,0,0,0"
                         VerticalAlignment="Center" Click="OnToastActionClick" />
                 <Button Style="{StaticResource HudCircleButton}" Width="24" Height="24" FontSize="9"

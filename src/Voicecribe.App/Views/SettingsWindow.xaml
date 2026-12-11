@@ -244,7 +244,7 @@
                     <Border Style="{StaticResource Card}" Padding="18,6">
                         <StackPanel>
                             <DockPanel Style="{StaticResource Row}">
-                                <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="開啟資料夾" VerticalAlignment="Center" Click="OnOpenDataFolder" />
+                                <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="開啟資料夾" MinWidth="104" VerticalAlignment="Center" Click="OnOpenDataFolder" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="資料夾" Style="{StaticResource RowTitle}" />
                                     <TextBlock x:Name="DataFolderText" Style="{StaticResource Secondary}" />
@@ -252,7 +252,7 @@
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="開啟紀錄檔" VerticalAlignment="Center" Click="OnOpenLog" />
+                                <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="開啟紀錄檔" MinWidth="104" VerticalAlignment="Center" Click="OnOpenLog" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="錯誤紀錄" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="回報問題時可以附上這個檔案。" Style="{StaticResource Secondary}" />
@@ -260,7 +260,7 @@
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="再看一次" VerticalAlignment="Center" Click="OnShowOnboarding" />
+                                <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="再看一次" MinWidth="104" VerticalAlignment="Center" Click="OnShowOnboarding" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="使用教學" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="麥克風權限檢查與試用。" Style="{StaticResource Secondary}" />
