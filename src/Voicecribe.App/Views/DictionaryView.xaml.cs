@@ -11,6 +11,8 @@ public partial class DictionaryView : UserControl
     private readonly AppServices _services;
     /// <summary>剛新增的詞彙：重畫時讓它的卡片淡入。</summary>
     private string? _justAdded;
+    /// <summary>每張詞彙卡片的最小寬度；欄數依寬度調整。</summary>
+    private const double MinCardWidth = 200;
 
     public DictionaryView(AppServices services)
     {
@@ -18,7 +20,16 @@ public partial class DictionaryView : UserControl
         InitializeComponent();
         _services.State.DictionaryChanged += Refresh;
         _services.State.SettingsChanged += (_, _) => Refresh();
+        Terms.SizeChanged += (_, e) => UpdateColumns(e.NewSize.Width);
         Refresh();
+    }
+
+    /// <summary>每張卡片至少 MinCardWidth 寬，放得下幾欄就排幾欄（1 到 4 欄）。</summary>
+    private void UpdateColumns(double width)
+    {
+        if (width <= 0) return;
+        int columns = Math.Clamp((int)(width / MinCardWidth), 1, 4);
+        if (Terms.Tag is not int current || current != columns) Terms.Tag = columns;
     }
 
     private void Refresh()

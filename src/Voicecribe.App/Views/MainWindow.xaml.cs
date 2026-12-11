@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Voicecribe.App.Platform;
 using Voicecribe.App.Theme;
 
 namespace Voicecribe.App.Views;
@@ -9,12 +11,16 @@ public partial class MainWindow : Window
 {
     private readonly AppServices _services;
     private readonly Dictionary<string, UserControl> _pages = [];
+    /// <summary>主視窗上次的位置與大小。</summary>
+    private readonly string _boundsPath;
 
     public MainWindow(AppServices services)
     {
         _services = services;
         InitializeComponent();
         ThemeManager.Attach(this);
+        _boundsPath = Path.Combine(_services.State.DataDirectory, "window.json");
+        WindowPlacement.Restore(this, _boundsPath, restorePosition: true);
         _ = new SelectionIndicator(NavGroup, NavHighlight, [NavHome, NavHistory, NavDictionary]);
 
         _services.State.SettingsChanged += (_, _) => UpdateHints();
@@ -62,6 +68,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (IsVisible) WindowPlacement.Save(this, _boundsPath);
         if (!AllowClose)
         {
             e.Cancel = true;
@@ -87,7 +94,7 @@ public partial class MainWindow : Window
         {
             DictationState.Recording => "● 口述中…",
             DictationState.Processing => "轉文字中…",
-            _ => settings.SttUseMock ? "目前使用 Mock（範例文字）" : "按一下開始，再按一下結束",
+            _ => settings.SttUseMock ? "目前使用 Mock 測試" : "按一下開始，再按一下結束",
         };
     }
 }

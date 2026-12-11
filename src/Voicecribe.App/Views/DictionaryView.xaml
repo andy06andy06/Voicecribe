@@ -1,7 +1,7 @@
 <UserControl x:Class="Voicecribe.App.Views.DictionaryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <DockPanel Margin="36,30,36,20">
+    <DockPanel Margin="28,24,28,20" MaxWidth="1040">
         <StackPanel DockPanel.Dock="Top">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center"
@@ -22,7 +22,9 @@
                 <ItemsControl x:Name="Terms" Margin="-6,0">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <UniformGrid Columns="3" VerticalAlignment="Top" />
+                            <!-- 欄數由 DictionaryView.UpdateColumns 依寬度算好，放在 ItemsControl.Tag -->
+                            <UniformGrid VerticalAlignment="Top"
+                                         Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}, TargetNullValue=3, FallbackValue=3}" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>

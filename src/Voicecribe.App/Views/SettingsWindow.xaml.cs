@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Voicecribe.App.Audio;
 using Voicecribe.App.Controls;
+using Voicecribe.App.Platform;
 using Voicecribe.App.Theme;
 using Voicecribe.Core.Audio;
 using Voicecribe.Core.Models;
@@ -42,6 +43,9 @@ public partial class SettingsWindow : Window
         VersionText.Text = "版本 " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0");
         DataFolderText.Text = services.State.DataDirectory;
 
+        // 只記住大小；位置每次都置中在主視窗上
+        WindowPlacement.Restore(this, BoundsPath, restorePosition: false);
+
         LoadFromSettings();
         _services.State.SettingsChanged += OnSettingsChanged;
         Closed += (_, _) => _services.State.SettingsChanged -= OnSettingsChanged;
@@ -59,8 +63,11 @@ public partial class SettingsWindow : Window
         }).IsChecked = true;
     }
 
+    private string BoundsPath => Path.Combine(_services.State.DataDirectory, "settings-window.json");
+
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        if (IsVisible) WindowPlacement.Save(this, BoundsPath);
         SaveServiceFields();
         _recorder.StopRecording();
         base.OnClosing(e);

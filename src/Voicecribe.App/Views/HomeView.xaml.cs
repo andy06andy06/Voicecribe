@@ -20,6 +20,13 @@ public partial class HomeView : UserControl
     private static readonly CultureInfo Zh = CultureInfo.GetCultureInfo("zh-TW");
     private readonly AppServices _services;
     private int _pageOffset; // 0 = 最近幾週，1 = 再往前一頁…
+    /// <summary>頁面寬度低於這個值時，統計卡改成兩欄。</summary>
+    private const double TwoColumnStatsBelow = 640;
+    /// <summary>頁面寬度低於這個值時，活躍度和使用情境改成上下排列。</summary>
+    private const double StackChartsBelow = 760;
+    private const double CardGap = 12;
+    private bool? _compactStats;
+    private bool? _stackedCharts;
     /// <summary>上次顯示的統計數字；數字變了才做動畫。</summary>
     private readonly Dictionary<string, string> _shownValues = [];
 
@@ -38,12 +45,58 @@ public partial class HomeView : UserControl
                 BuildHeatmap();
             }
         };
+        Page.SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width);
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) Refresh();
         };
         Refresh();
     }
+
+    // ---- 響應式版面 ----
+
+    /// <summary>依頁面寬度切換統計卡欄數，以及圖表卡是左右並排還是上下排列。</summary>
+    private void ApplyLayout(double width)
+    {
+        if (width <= 0) return;
+
+        bool compactStats = width < TwoColumnStatsBelow;
+        if (compactStats != _compactStats)
+        {
+            _compactStats = compactStats;
+            StatCards.Columns = compactStats ? 2 : 4;
+            // 兩欄時有第二排，卡片下方留間距；外框的負邊距把最後一排多出來的間距抵掉
+            StatCards.Margin = new Thickness(-6, 0, -6, compactStats ? -CardGap : 0);
+            foreach (var card in StatCards.Children.OfType<FrameworkElement>())
+                card.Margin = StatCardMargin();
+        }
+
+        bool stacked = width < StackChartsBelow;
+        if (stacked != _stackedCharts)
+        {
+            _stackedCharts = stacked;
+            if (stacked)
+            {
+                ChartsMainColumn.Width = new GridLength(1, GridUnitType.Star);
+                ChartsGapColumn.Width = new GridLength(0);
+                ChartsSideColumn.Width = new GridLength(0);
+                Grid.SetRow(ContextCard, 1);
+                Grid.SetColumn(ContextCard, 0);
+                ContextCard.Margin = new Thickness(0, CardGap, 0, 0);
+            }
+            else
+            {
+                ChartsMainColumn.Width = new GridLength(3, GridUnitType.Star);
+                ChartsGapColumn.Width = new GridLength(CardGap);
+                ChartsSideColumn.Width = new GridLength(2, GridUnitType.Star);
+                Grid.SetRow(ContextCard, 0);
+                Grid.SetColumn(ContextCard, 2);
+                ContextCard.Margin = new Thickness(0);
+            }
+        }
+    }
+
+    private Thickness StatCardMargin() => new(6, 0, 6, _compactStats == true ? CardGap : 0);
 
     private void Refresh()
     {
@@ -77,13 +130,14 @@ public partial class HomeView : UserControl
         valueLine.Inlines.Add(new System.Windows.Documents.Run(" " + unit) { FontSize = 13 });
         var card = new Border
         {
-            Margin = new Thickness(6, 0, 6, 0),
+            Margin = StatCardMargin(),
             Child = new StackPanel
             {
                 Children =
                 {
-                    new TextBlock { Text = title, Style = (Style)FindResource("Secondary") },
-                    valueLine,
+                    new TextBlock { Text = title, Style = (Style)FindResource("Secondary"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis },
+                    // 卡片太窄時把數字等比縮小，不讓它被切掉
+                    new Viewbox { Child = valueLine, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left },
                     new TextBlock { Text = detail, Style = (Style)FindResource("Caption"), Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis },
                 },
             },
