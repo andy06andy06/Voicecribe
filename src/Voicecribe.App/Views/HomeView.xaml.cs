@@ -11,7 +11,7 @@ namespace Voicecribe.App.Views;
 
 public partial class HomeView : UserControl
 {
-    private const int Weeks = 26;
+    private int _weeks = 26; // 依卡片寬度調整
     private const double Cell = 13;
     private const double CellGap = 3;
     private const double LabelWidth = 22;
@@ -19,7 +19,7 @@ public partial class HomeView : UserControl
 
     private static readonly CultureInfo Zh = CultureInfo.GetCultureInfo("zh-TW");
     private readonly AppServices _services;
-    private int _pageOffset; // 0 = 最近 26 週，1 = 再往前 26 週…
+    private int _pageOffset; // 0 = 最近幾週，1 = 再往前一頁…
 
     public HomeView(AppServices services)
     {
@@ -27,6 +27,15 @@ public partial class HomeView : UserControl
         InitializeComponent();
         _services.State.HistoryChanged += Refresh;
         _services.State.SettingsChanged += (_, _) => Refresh();
+        HeatmapHost.SizeChanged += (_, e) =>
+        {
+            int fit = Math.Clamp((int)((e.NewSize.Width - LabelWidth + CellGap) / (Cell + CellGap)), 8, 53);
+            if (fit != _weeks)
+            {
+                _weeks = fit;
+                BuildHeatmap();
+            }
+        };
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) Refresh();
@@ -93,12 +102,12 @@ public partial class HomeView : UserControl
     private void BuildHeatmap()
     {
         Heatmap.Children.Clear();
-        var now = DateTimeOffset.Now.AddDays(-7 * Weeks * _pageOffset);
-        var weeks = StatsCalculator.Heatmap(_services.State.History, Weeks, now);
+        var now = DateTimeOffset.Now.AddDays(-7 * _weeks * _pageOffset);
+        var weeks = StatsCalculator.Heatmap(_services.State.History, _weeks, now);
         if (weeks.Count == 0) return;
 
         var first = weeks[0].StartDate;
-        var last = weeks[^1].Days[^1].Date;
+        var last = weeks[^1].Days.Where(d => !d.IsFuture).Select(d => d.Date).DefaultIfEmpty(weeks[^1].StartDate).Max();
         HeatmapRange.Text = $"{first:yyyy/M/d} – {last:yyyy/M/d}";
         NextWeeks.IsEnabled = _pageOffset > 0;
         var oldest = _services.State.History.Count > 0 ? _services.State.History[^1].Date : DateTimeOffset.Now;
@@ -120,7 +129,7 @@ public partial class HomeView : UserControl
             double x = LabelWidth + w * (Cell + CellGap);
             var week = weeks[w];
             int month = week.StartDate.Month;
-            if (month != lastMonth && week.StartDate.Day <= 7)
+            if (month != lastMonth && week.StartDate.Day <= 7 && w < weeks.Count - 1)
             {
                 var label = Label($"{month}月", 11);
                 Canvas.SetLeft(label, x);

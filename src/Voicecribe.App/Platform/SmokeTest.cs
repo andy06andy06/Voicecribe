@@ -225,36 +225,39 @@ public static class SmokeTest
         if (show)
         {
             size = new Size(double.IsNaN(window.Width) ? 900 : window.Width, double.IsNaN(window.Height) ? 600 : window.Height);
+            // 固定大小，避免之後的排版用沒有大小的視窗重新量測
+            element.Width = Math.Max(1, size.Width - element.Margin.Left - element.Margin.Right);
+            element.Height = Math.Max(1, size.Height - element.Margin.Top - element.Margin.Bottom);
             element.Measure(size);
             element.Arrange(new Rect(size));
         }
         else
         {
-            // 浮動膠囊：依內容大小
             element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var desired = element.DesiredSize;
             element.Arrange(new Rect(desired));
             size = new Size(Math.Max(1, desired.Width), Math.Max(1, desired.Height));
         }
-        Trace("measured");
         element.UpdateLayout();
         Trace("layout done");
 
-        var visual = new DrawingVisual();
-        using (var context = visual.RenderOpen())
-        {
-            var background = show ? window.Background : new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80));
-            context.DrawRectangle(background ?? Brushes.White, null, new Rect(size));
-            context.DrawRectangle(new VisualBrush(element) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
-                null, new Rect(size));
-        }
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
+        var background = new DrawingVisual();
+        using (var context = background.RenderOpen())
+            context.DrawRectangle((show ? window.Background : null) ?? new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80)), null, new Rect(size));
+        bitmap.Render(background);
+        bitmap.Render(element);
         Trace("rendered");
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = File.Create(path);
-        encoder.Save(stream);
+        using (var stream = File.Create(path))
+            encoder.Save(stream);
+
+        if (show)
+        {
+            element.Width = double.NaN;
+            element.Height = double.NaN;
+        }
         Trace("saved");
     }
 

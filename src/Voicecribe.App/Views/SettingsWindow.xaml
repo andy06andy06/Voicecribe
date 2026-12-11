@@ -15,7 +15,7 @@
             <Setter Property="MinHeight" Value="56" />
             <Setter Property="LastChildFill" Value="True" />
         </Style>
-        <Style x:Key="Divider" TargetType="Border">
+        <Style x:Key="DividerLine" TargetType="Border">
             <Setter Property="Height" Value="1" />
             <Setter Property="Background" Value="{DynamicResource Divider}" />
             <Setter Property="Margin" Value="0,2" />
@@ -69,7 +69,7 @@
                                            Text="按一下開始口述，再按一下結束；口述時按 Esc 取消。可以設定多組。" />
                                 <ContentControl x:Name="HotkeyHost" Focusable="False" />
                             </StackPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" VerticalAlignment="Center" SelectionChanged="OnLanguageChanged" />
                                 <StackPanel VerticalAlignment="Center">
@@ -77,7 +77,7 @@
                                     <TextBlock Text="自動偵測會讓服務自己判斷中文或英文。" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <ComboBox x:Name="MaxDurationBox" DockPanel.Dock="Right" VerticalAlignment="Center" SelectionChanged="OnMaxDurationChanged" />
                                 <StackPanel VerticalAlignment="Center">
@@ -107,7 +107,7 @@
                                                Text="Windows 的麥克風隱私設定擋住了桌面應用程式。請開啟「麥克風存取」與「讓桌面應用程式存取您的麥克風」。" />
                                 </DockPanel>
                             </Border>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <CheckBox x:Name="SoundsToggle" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
@@ -115,7 +115,7 @@
                                     <TextBlock Text="開始與結束口述時播放提示音。" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <CheckBox x:Name="MuteToggle" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
@@ -136,7 +136,7 @@
                                     <TextBlock Text="文字是透過剪貼簿貼上的；開啟後會把原本的剪貼簿內容放回去。" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <ComboBox x:Name="TypingSpeedBox" DockPanel.Dock="Right" VerticalAlignment="Center" SelectionChanged="OnTypingSpeedChanged" />
                                 <StackPanel VerticalAlignment="Center">
@@ -154,7 +154,7 @@
                                 <ComboBox x:Name="AppearanceBox" DockPanel.Dock="Right" VerticalAlignment="Center" SelectionChanged="OnAppearanceChanged" />
                                 <TextBlock Text="外觀" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <CheckBox x:Name="LaunchToggle" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
@@ -178,7 +178,7 @@
                                     <TextBlock Text="不連線，直接回傳範例句子。伺服器準備好之後再關掉。" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <StackPanel x:Name="ServerFields" Margin="0,12,0,14">
                                 <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
                                 <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,6"
@@ -193,7 +193,7 @@
                                 <PasswordBox x:Name="ApiKeyBox" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
                                 <TextBlock Text="會以 Authorization: Bearer 送出；存在本機的 settings.json。" Style="{StaticResource Caption}" Margin="0,5,0,0" />
                             </StackPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <CheckBox x:Name="PromptToggle" DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
@@ -234,7 +234,7 @@
                                     <TextBlock x:Name="DataFolderText" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <Button DockPanel.Dock="Right" Content="開啟紀錄檔" VerticalAlignment="Center" Click="OnOpenLog" />
                                 <StackPanel VerticalAlignment="Center">
@@ -242,7 +242,7 @@
                                     <TextBlock Text="回報問題時可以附上這個檔案。" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource Divider}" />
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <Button DockPanel.Dock="Right" Content="再看一次" VerticalAlignment="Center" Click="OnShowOnboarding" />
                                 <StackPanel VerticalAlignment="Center">

@@ -31,7 +31,9 @@
                                 <TextBlock x:Name="HeatmapRange" Style="{StaticResource Caption}" Margin="0,3,0,0" />
                             </StackPanel>
                         </DockPanel>
-                        <Canvas x:Name="Heatmap" Height="150" Margin="0,14,0,0" ClipToBounds="False" />
+                        <Border x:Name="HeatmapHost" Margin="0,14,0,0" HorizontalAlignment="Stretch" Background="Transparent">
+                            <Canvas x:Name="Heatmap" Height="150" HorizontalAlignment="Left" ClipToBounds="False" />
+                        </Border>
                         <StackPanel x:Name="HeatmapLegend" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>

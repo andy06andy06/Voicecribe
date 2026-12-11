@@ -57,6 +57,9 @@ public sealed class AppState
     public void AddHistory(HistoryEntry entry)
     {
         var updated = HistoryLog.Adding(entry, History);
+        // 一般情況新的那筆就是最新的；保險起見依時間排序（由新到舊）
+        if (updated.Count > 1 && updated[0].Date < updated[1].Date)
+            updated = updated.OrderByDescending(e => e.Date).ToList();
         SetHistory(HistoryLog.Pruned(updated, Settings.HistoryRetention, DateTimeOffset.Now));
     }
 

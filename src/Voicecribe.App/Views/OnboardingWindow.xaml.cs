@@ -22,6 +22,7 @@ public partial class OnboardingWindow : Window
             ? "目前使用 Mock：會插入一句範例文字，不會真的辨識你說的話。伺服器準備好後，到「設定 → 服務」關閉 Mock。"
             : "";
         Activated += (_, _) => CheckMicrophone();
+        CheckMicrophone();
         UpdateStep();
     }
 
