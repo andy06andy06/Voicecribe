@@ -28,7 +28,9 @@ case "${1:-}" in
 esac
 
 BUNDLE_ID="com.voicecribe.app"
-DERIVED="$ROOT/build/DerivedData"
+# 編譯產物放在不會被 iCloud 同步的資料夾。專案放在「桌面」或「文件」且開啟 iCloud 同步時，
+# 檔案會被加上 Finder 資訊等延伸屬性，codesign 會因此拒絕（resource fork, Finder information, or similar detritus）。
+DERIVED="$HOME/Library/Caches/Voicecribe/DerivedData"
 BUILT_APP="$DERIVED/Build/Products/Release/Voicecribe.app"
 OUTPUT_APP="$ROOT/build/Voicecribe.app"
 
@@ -81,18 +83,30 @@ fi
 
 step "檢查內建資料"
 if [[ -z "$(find "$BUILT_APP" -name s2tw.txt -print -quit)" ]]; then
-  echo "錯誤：App 裡找不到簡轉繁資料 s2tw.txt。請確認已經 git pull 到最新版，再重新執行這個腳本。" >&2
-  exit 1
+    echo "錯誤：App 裡找不到簡轉繁資料 s2tw.txt。請確認已經 git pull 到最新版，再重新執行這個腳本。" >&2
+    exit 1
 fi
 echo "簡轉繁資料：OK"
 
 step "檢查簽章"
-codesign --verify --deep --strict "$BUILT_APP"
+# 清掉延伸屬性（Finder 資訊、iCloud 標記等）；簽章不包含這些屬性，清掉不會影響簽章。
+xattr -cr "$BUILT_APP"
+if ! codesign --verify --deep --strict "$BUILT_APP"; then
+    cat >&2 <<'EOF'
+簽章檢查失敗。如果訊息是「resource fork, Finder information, or similar detritus not allowed」，
+通常是專案放在有 iCloud 同步的「桌面」或「文件」資料夾。可以把專案搬到沒有同步的地方
+（例如 ~/Developer/Voicecribe）再執行一次。
+EOF
+    exit 1
+fi
 AUTHORITY="$(codesign -dvv "$BUILT_APP" 2>&1 | grep -m1 '^Authority=' | cut -d= -f2- || true)"
 echo "簽章：${AUTHORITY:-本機簽章（Sign to Run Locally）}"
 
+# 複製時不帶延伸屬性，避免目的地的資料夾（例如 iCloud 同步的桌面）又加回來。
+copy_app() { ditto --norsrc --noextattr --noqtn "$1" "$2"; }
+
 rm -rf "$OUTPUT_APP"
-ditto "$BUILT_APP" "$OUTPUT_APP"
+copy_app "$BUILT_APP" "$OUTPUT_APP"
 echo "App：$OUTPUT_APP"
 
 if [[ $INSTALL -eq 0 ]]; then
@@ -118,7 +132,8 @@ DEST="$DEST_DIR/Voicecribe.app"
 
 step "安裝到 $DEST"
 rm -rf "$DEST"
-ditto "$OUTPUT_APP" "$DEST"
+copy_app "$BUILT_APP" "$DEST"
+codesign --verify --deep --strict "$DEST"
 
 step "開啟 Voicecribe"
 open "$DEST"

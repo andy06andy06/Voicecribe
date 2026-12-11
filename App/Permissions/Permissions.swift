@@ -40,8 +40,8 @@ final class PermissionsModel: ObservableObject {
     func requestMicrophone() {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .audio) { _ in
-                Task { @MainActor [weak self] in self?.refresh() }
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
             }
         case .denied, .restricted:
             Self.openSettings("Privacy_Microphone")
