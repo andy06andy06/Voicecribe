@@ -469,3 +469,33 @@ public class TranscribeHttpProviderTests
             Task.FromResult(respond(request));
     }
 }
+
+public class AppSettingsEqualityTests
+{
+    /// <summary>每個可序列化的設定欄位改變後，Equals 都要能偵測到（否則設定變更會被忽略）。</summary>
+    [Fact]
+    public void EveryPropertyParticipatesInEquals()
+    {
+        var baseline = new AppSettings();
+        var properties = typeof(AppSettings).GetProperties()
+            .Where(p => p.CanWrite && p.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonIgnoreAttribute), true).Length == 0)
+            .ToList();
+        Assert.NotEmpty(properties);
+
+        foreach (var property in properties)
+        {
+            var changed = baseline with { };
+            object? value = property.PropertyType switch
+            {
+                var t when t == typeof(bool) => !(bool)property.GetValue(baseline)!,
+                var t when t == typeof(string) => "changed",
+                var t when t == typeof(double) => 123.0,
+                var t when t == typeof(List<HotkeyCombo>) => new List<HotkeyCombo> { new([ModifierKey.RightCtrl]) },
+                var t when t.IsEnum => Enum.GetValues(t).Cast<object>().First(v => !v.Equals(property.GetValue(baseline))),
+                _ => throw new InvalidOperationException($"請在測試裡加上 {property.PropertyType} 的變更方式"),
+            };
+            property.SetValue(changed, value);
+            Assert.False(baseline.Equals(changed), $"{property.Name} 沒有被 Equals 比較");
+        }
+    }
+}

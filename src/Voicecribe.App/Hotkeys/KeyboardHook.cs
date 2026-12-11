@@ -56,6 +56,9 @@ public sealed class KeyboardHook : IDisposable
 
     public bool IsInstalled => _hook != IntPtr.Zero;
 
+    /// <summary>只給自我檢查用：處理 SendInput 送出的按鍵（平常會忽略）。</summary>
+    internal bool AcceptInjectedForTesting { get; set; }
+
     /// <summary>啟動 hook 執行緒並安裝 hook；失敗時丟出例外。</summary>
     public void Install()
     {
@@ -136,7 +139,7 @@ public sealed class KeyboardHook : IDisposable
     private bool Handle(int message, KBDLLHOOKSTRUCT info)
     {
         // 自己或其他程式用 SendInput 送出的按鍵（包含我們貼上用的 Ctrl+V）不處理
-        if ((info.flags & LLKHF_INJECTED) != 0) return false;
+        if ((info.flags & LLKHF_INJECTED) != 0 && (!AcceptInjectedForTesting || info.vkCode == VK_MASK)) return false;
 
         int vk = (int)info.vkCode;
         if (vk == VK_LCONTROL && info.scanCode == AltGrFakeCtrlScanCode) return false;

@@ -201,6 +201,38 @@ public static class SmokeTest
                 Trace($"sendinput = {pasted}, text = \"{box.Text}\"");
                 window.Close();
             });
+            Step("快捷鍵觸發（資訊）", () =>
+            {
+                var hook = new KeyboardHook([HotkeyCombo.RightAlt, new HotkeyCombo([ModifierKey.LeftCtrl, ModifierKey.LeftAlt], 0x44, "D")])
+                {
+                    AcceptInjectedForTesting = true,
+                };
+                int triggered = 0;
+                hook.Triggered += () => triggered++;
+                hook.Install();
+                const ushort RightAlt = 0xA5, LeftCtrl = 0xA2, LeftAlt = 0xA4, D = 0x44, LeftShift = 0xA0;
+                Send((RightAlt, false, true), (RightAlt, true, true));
+                Pump(TimeSpan.FromMilliseconds(300));
+                Trace("Right Alt tap -> triggered " + triggered + " (expect 1)");
+                Send((RightAlt, false, true), (LeftShift, false, false), (LeftShift, true, false), (RightAlt, true, true));
+                Pump(TimeSpan.FromMilliseconds(300));
+                Trace("Right Alt + Shift -> triggered " + triggered + " (expect 1)");
+                Send((LeftCtrl, false, false), (LeftAlt, false, false), (D, false, false), (D, true, false), (LeftAlt, true, false), (LeftCtrl, true, false));
+                Pump(TimeSpan.FromMilliseconds(300));
+                Trace("Ctrl + Alt + D -> triggered " + triggered + " (expect 2)");
+                hook.Dispose();
+            });
+            Step("焦點在按鈕（資訊）", () =>
+            {
+                var button = new Button { Content = "OK" };
+                var window = new Window { Width = 300, Height = 150, Content = button, Title = "focus test" };
+                window.Show();
+                window.Activate();
+                button.Focus();
+                Pump(TimeSpan.FromMilliseconds(300));
+                Trace("focus on button = " + Wait(FocusInspector.InspectAsync(), TimeSpan.FromSeconds(3)) + " (expect NotEditable)");
+                window.Close();
+            });
             Step("關閉視窗", () => s.CloseAllWindows());
         }
         finally
@@ -303,6 +335,12 @@ public static class SmokeTest
             element.Height = double.NaN;
         }
         Trace("saved");
+    }
+
+    private static void Send(params (ushort Vk, bool Up, bool Extended)[] keys)
+    {
+        var inputs = keys.Select(k => Native.NativeMethods.KeyInput(k.Vk, k.Up, k.Extended)).ToArray();
+        Native.NativeMethods.SendInput((uint)inputs.Length, inputs, Native.NativeMethods.INPUT.Size);
     }
 
     private static T? Wait<T>(Task<T> task, TimeSpan timeout)
