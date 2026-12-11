@@ -185,6 +185,8 @@ struct HistoryRow: View {
                     Label(copied ? "已複製" : "複製", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.caption)
                         .contentTransition(.symbolEffect(.replace))
+                        // 「複製」變成「已複製」時按鈕寬度不變，左邊的文字才不會跟著重新換行
+                        .frame(minWidth: 56)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
