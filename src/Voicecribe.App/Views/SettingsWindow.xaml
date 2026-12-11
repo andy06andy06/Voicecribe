@@ -77,7 +77,7 @@
                             </StackPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" SelectionChanged="OnLanguageChanged" />
+                                <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnLanguageChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="語音語言" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="自動偵測會讓服務自己判斷中文或英文。" Style="{StaticResource Secondary}" />
@@ -93,7 +93,7 @@
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="MaxDurationBox" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" SelectionChanged="OnMaxDurationChanged" />
+                                <ComboBox x:Name="MaxDurationBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnMaxDurationChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="單次口述上限" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="超過時會自動結束並開始轉文字。" Style="{StaticResource Secondary}" />
@@ -152,7 +152,7 @@
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="TypingSpeedBox" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" SelectionChanged="OnTypingSpeedChanged" />
+                                <ComboBox x:Name="TypingSpeedBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnTypingSpeedChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="你的打字速度" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="用來計算首頁的「節省時間」。" Style="{StaticResource Secondary}" />
@@ -165,7 +165,7 @@
                     <Border Style="{StaticResource Card}" Padding="18,6">
                         <StackPanel>
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="AppearanceBox" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" SelectionChanged="OnAppearanceChanged" />
+                                <ComboBox x:Name="AppearanceBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnAppearanceChanged" />
                                 <TextBlock Text="外觀" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
