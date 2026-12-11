@@ -1,0 +1,128 @@
+# Voicecribe 開發說明（Windows）
+
+給要修改 Voicecribe 程式碼的開發者。一般安裝與使用方式請見 [README.md](README.md)。
+
+> 這個 branch（`claude/windows-wpf`）只放 Windows 版，不會合併回 `main`。macOS 版在 `main`。兩個版本的產品、服務和模型都一樣，只是執行環境不同。
+
+## 開發環境
+
+- C# .NET 8 + WPF（`global.json` 指定 .NET 8 SDK）
+- 執行 App 需要 Windows；核心邏輯（`Voicecribe.Core`）與測試在 Windows、macOS、Linux 都可以跑
+- 套件只用 NAudio（MIT）
+
+```powershell
+dotnet test tests/Voicecribe.Core.Tests        # 核心測試（Windows／macOS／Linux 都可以跑）
+dotnet run --project src/Voicecribe.App         # 執行 App（Windows）
+```
+
+## 打包
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
+```
+
+產生 `dist\Voicecribe.exe`（win-x64、self-contained 單一檔案，約 65 MB，內含 .NET）。
+
+在 macOS 或 Linux 上也可以交叉編譯：
+
+```bash
+./scripts/publish.sh
+```
+
+## GitHub Actions
+
+`.github/workflows/windows.yml` 會在 `windows-latest` 上：
+
+1. 還原套件、執行測試
+2. 打包 `Voicecribe.exe`
+3. 執行自我檢查（見下方），並把截圖輸出到記錄裡
+4. 上傳 `Voicecribe-win-x64` artifact
+
+有 repo 存取權限的人，可以到 **Actions › Windows build** 最新一次成功的執行，從 **Artifacts** 下載 exe。
+
+## 自我檢查
+
+```powershell
+Voicecribe.exe --smoke-test <資料夾>
+```
+
+會建立所有視窗、切換淺色／深色，把畫面存成 PNG，並寫出 `report.txt`。CI 會執行這個檢查。
+
+## 在 Windows 上手動測試的清單
+
+先用 Mock 測：
+
+1. **記事本**：按一下 Right Alt → 底部出現膠囊與波形 → 說話 → 再按一下 Right Alt → Thinking → 插入一句範例文字。
+2. **Esc 取消**：口述中按 Esc → 出現「轉錄已取消［撤銷］」→ 4 秒內按「撤銷」→ 照樣轉文字並插入。
+3. **✕ 與 ✓**：用滑鼠按膠囊上的 ✕（取消）與 ✓（完成），目前的視窗不應該失去焦點。
+4. **沒有輸入欄位**：點一下桌面或檔案總管的檔案清單，再口述 → 出現「複製最後的轉錄」卡片，按下去後可以 Ctrl+V 貼上。
+5. **各種 App**：Chrome／Edge 的輸入框、LINE 或 Slack、VS Code、Word，各試一次。
+6. **剪貼簿**：先複製一段文字，口述完後按 Ctrl+V，應該還是原本複製的文字（「貼上後還原剪貼簿」開啟時）。
+7. **Right Alt 不會打開選單**：在記事本按一下 Right Alt 開始、再按一下結束，記事本的選單列不應該被選取。
+8. **自訂快捷鍵**：設定 → 一般 → 新增快捷鍵，例如 Ctrl + Alt + D 或單按 Right Ctrl，試試看新的快捷鍵。
+9. **首頁、歷史紀錄、字典、設定**：數字與圖表會更新；可以搜尋、複製、刪除；外觀切換淺色／深色。
+10. **系統匣**：關閉主視窗後，右下角圖示的右鍵選單可以開始口述、複製最後的轉錄、結束。
+11. **登入時自動啟動**：開啟後登出再登入，Voicecribe 會在系統匣出現（不會跳出主視窗）。
+12. **語音輸入時靜音**：開啟後播放音樂再口述，口述時應該靜音，結束後恢復。
+13. **簡轉繁**：伺服器回傳簡體時，插入的是繁體；關閉「轉成繁體中文」或語言設為 English 時不轉換。
+
+伺服器準備好後，關閉 Mock，在「設定 → 服務」按「測試連線」，再實際口述中文與英文各一次。
+
+## 簡轉繁資料
+
+`src/Voicecribe.Core/Text/s2tw.txt` 由 OpenCC 1.4.2 的 `s2tw` 詞典產生，轉換規則寫在 `ChineseConverter.cs`。要更新時（需要 Python 與網路）：
+
+```bash
+pip install opencc==1.4.2
+python3 scripts/opencc/build_s2tw.py src/Voicecribe.Core/Text/s2tw.txt tests/Voicecribe.Core.Tests/Data/s2tw-golden.tsv
+```
+
+腳本會用 30,000 組隨機字串確認轉換結果和 OpenCC 一致，並重新產生測試用的對照資料。macOS 版使用同一份資料與同一支腳本。
+
+## 語音轉文字 API
+
+Voicecribe 呼叫 OpenAI 相容的 `POST {伺服器}/v1/audio/transcriptions`（伺服器位址已經包含 `/v1` 或完整路徑也可以）。
+
+送出的 multipart 欄位：
+
+| 欄位 | 內容 |
+| --- | --- |
+| `file` | 16 kHz 單聲道 WAV |
+| `model` | 設定裡的模型名稱 |
+| `response_format` | `json` |
+| `language` | 自動偵測時不送；繁體中文送 `zh`；English 送 `en` |
+| `prompt` | 開啟「送出字典詞彙」時才送；模型不支援時請關閉 |
+
+有 API Key 時以 `Authorization: Bearer <key>` 送出。回應讀取 `{"text": "..."}`。
+
+## 專案結構
+
+```
+Voicecribe.sln
+design/AppIcon.svg            App 圖示的原始向量檔
+src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net8.0）
+  Models/  Hotkeys/  Audio/  Stt/  Stats/  Context/  Store/
+  Text/    簡轉繁（ChineseConverter、s2tw.txt）
+src/Voicecribe.App/           WPF App（net8.0-windows）
+  Assets/    App 圖示（.ico、.png）
+  Hotkeys/   全域鍵盤 hook、快捷鍵名稱
+  Audio/     WASAPI 錄音、裝置、靜音、提示音
+  Insert/    剪貼簿貼上、UI Automation 焦點判斷
+  Overlay/   浮動膠囊與提示卡片
+  Views/     主視窗、首頁、歷史紀錄、字典、設定、引導
+  Theme/     淺色／深色主題、控制項樣式、動畫
+  Platform/  系統匣、開機啟動、紀錄檔、自我檢查
+tests/Voicecribe.Core.Tests/  xUnit
+scripts/                      發佈腳本；opencc/ 是產生簡轉繁資料的工具
+third_party/OpenCC/           OpenCC 的授權條款
+.github/workflows/windows.yml 在 Windows 上編譯、測試、產生 exe
+```
+
+資料存在 `%APPDATA%\Voicecribe`（`settings.json`、`history.json`、`dictionary.json`、`logs\voicecribe.log`）。開機啟動寫在 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`。
+
+## 技術上的限制
+
+- 以系統管理員身分執行的視窗收不到一般程式送出的按鍵（UIPI），這時改成複製到剪貼簿。
+- 有 AltGr 的鍵盤配置會把 Right Alt 當成 AltGr。
+- 單按 Alt 或 Win 當快捷鍵時，會送出一個沒有作用的按鍵，避免放開時打開選單列或開始功能表。
+- 判斷焦點是否在輸入欄位用的是 UI Automation；瀏覽器裡焦點不在輸入框時通常判斷不出來，會照樣嘗試貼上。

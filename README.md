@@ -1,158 +1,232 @@
-# Voicecribe（Windows 版）
+<p align="center">
+  <img src="src/Voicecribe.App/Assets/Voicecribe.png" width="128" height="128" alt="Voicecribe 圖示">
+</p>
 
-按一下快捷鍵開始說話，再按一下，文字就會出現在游標的位置。
+<h1 align="center">Voicecribe（Windows 版）</h1>
 
-> 這個 branch（`claude/windows-wpf`）只放 Windows 版。macOS 版在 `main`。
-> 兩個版本的產品、服務和模型都一樣，只是執行環境不同。
+<p align="center">按一下快捷鍵開始說話，再按一下，文字就出現在游標的位置。</p>
 
-- 支援 Windows 10 22H2 與 Windows 11（64 位元）
-- C# .NET 8 + WPF
-- 語音轉文字：自己架設的 **Cohere Transcribe**（vLLM，OpenAI 相容 API），預設先用 Mock
-- App 本身不做 AI 潤飾，需要的話請在伺服器端處理
+---
 
-## 功能
+Voicecribe 是 Windows 的語音輸入工具。在任何 App 裡，例如記事本、Chrome、LINE、Word，**按一下 Right Alt 開始說話，再按一下 Right Alt 結束**。Voicecribe 會把錄音送到你自己架設的語音轉文字伺服器，再把轉好的文字直接輸入到游標所在的位置。
 
-- **口述**：預設快捷鍵是 **Right Alt**，按一下開始、再按一下結束；口述時按 **Esc** 取消，取消後 4 秒內可以「撤銷」
-- **浮動膠囊**：螢幕底部顯示 ✕／波形／✓，轉文字時顯示 Thinking；不會搶走目前視窗的焦點
-- **插入文字**：透過剪貼簿 + Ctrl+V 貼到游標位置，之後還原原本的剪貼簿（暫存的文字不會進入 Win+V 剪貼簿歷程）
-- **簡體轉繁體**：轉錄結果的簡體字自動轉成繁體（台灣字形），規則和 [OpenCC](https://github.com/BYVoid/OpenCC) 的 `s2tw` 相同，內建在 App 裡，不需要 Python 或網路；可以在設定裡關閉，語音語言設為 English 時不轉換
-- **找不到輸入欄位時**：用 UI Automation 判斷焦點，確定不在輸入欄位（例如檔案總管的檔案清單）時，改顯示「複製最後的轉錄」卡片；判斷不出來時照樣貼上
-- **自訂快捷鍵**：可以設定多組，例如單按 Right Ctrl、Ctrl + Alt + D、F13
-- **首頁**：總字數、平均速度、節省時間、連續使用天數、活躍度熱力圖、使用情境圓餅圖
-- **歷史紀錄**：只存文字（不存錄音），可搜尋、複製、刪除、設定保留期限
-- **字典**：人名、術語；可選擇當作 prompt 送給語音轉文字服務
-- **設定**：麥克風、語音語言、轉成繁體中文、互動聲音、語音輸入時靜音、單次口述上限、外觀（系統／淺色／深色）、登入時自動啟動、還原剪貼簿、打字速度、伺服器設定與測試連線
-- **系統匣**：關閉視窗後繼續在右下角執行；右鍵可以開始口述、複製最後的轉錄、結束
-- 介面為繁體中文；資料存在 `%APPDATA%\Voicecribe`（`settings.json`、`history.json`、`dictionary.json`）
+- **任何 App 都能用**：只要游標所在的地方能打字，就能用說的。
+- **繁體中文輸出**：伺服器回傳的簡體字會自動轉成繁體（台灣字形）。
+- **資料留在你身邊**：錄音只會送到你在設定裡指定的伺服器，不會存檔。轉錄的文字只存在你的電腦上。
+- **單一執行檔**：打包好的 `Voicecribe.exe` 已經內含執行環境，不需要另外安裝 .NET。
+- **常駐系統匣**：關掉視窗後在右下角背景執行。
 
-## 下載與執行
+> macOS 版請見 [`main`](https://github.com/andy06andy06/Voicecribe/tree/main) branch。
 
-### 方法一：從 GitHub Actions 下載（不用安裝任何東西）
+## 目錄
 
-1. 打開 repo 的 **Actions** 頁面，選 **Windows build**，點最新一次成功（綠色勾勾）的執行。
-2. 在頁面下方 **Artifacts** 下載 `Voicecribe-win-x64`，解壓縮後得到 `Voicecribe.exe`。
-3. 把 `Voicecribe.exe` 放到固定的位置（例如 `C:\Users\你的名字\Apps\Voicecribe\`），再雙擊執行。
+- [系統需求](#系統需求)
+- [安裝](#安裝)
+- [第一次使用](#第一次使用)
+- [連接語音轉文字伺服器](#連接語音轉文字伺服器)
+- [使用方式](#使用方式)
+- [功能一覽](#功能一覽)
+- [隱私與資料](#隱私與資料)
+- [更新到新版本](#更新到新版本)
+- [解除安裝](#解除安裝)
+- [常見問題](#常見問題)
+- [已知限制](#已知限制)
+- [授權](#授權)
 
-### 方法二：自己編譯
+## 系統需求
 
-需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。
+| 項目 | 需求 |
+| --- | --- |
+| Windows | **Windows 10 22H2 或 Windows 11**（64 位元） |
+| 打包工具 | [Git](https://git-scm.com/download/win)、[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（只有打包時需要，執行 App 不需要） |
+| 磁碟空間 | 執行檔約 65 MB |
+| 語音轉文字伺服器 | 一台可以連線的 Cohere Transcribe 伺服器，詳見[連接語音轉文字伺服器](#連接語音轉文字伺服器) |
+| 權限 | 麥克風（Windows 隱私設定裡要允許桌面應用程式使用麥克風） |
+
+## 安裝
+
+Voicecribe 目前要從原始碼打包成執行檔。整個過程只需要在 PowerShell 執行幾個指令，不需要會寫程式。
+
+> 如果你拿到的是別人已經打包好的 `Voicecribe.exe`，可以直接跳到[步驟 4](#4-放到固定位置並執行)。
+
+### 1. 準備工具（只需要做一次）
+
+安裝 [Git](https://git-scm.com/download/win) 和 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。安裝完後，**重新開啟** PowerShell。
+
+### 2. 下載原始碼
 
 ```powershell
-git clone https://github.com/andy06andy06/Voicecribe.git
-cd Voicecribe
-git checkout claude/windows-wpf
+git clone -b claude/windows-wpf https://github.com/andy06andy06/Voicecribe.git $HOME\Developer\Voicecribe
+```
+
+```powershell
+cd $HOME\Developer\Voicecribe
+```
+
+### 3. 打包
+
+```powershell
 powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 ```
 
-完成後會產生 `dist\Voicecribe.exe`（約 65 MB，內含 .NET，不需要另外安裝）。
+完成後會產生 `dist\Voicecribe.exe`。
 
-在 macOS／Linux 上也可以交叉編譯：`./scripts/publish.sh`。
+### 4. 放到固定位置並執行
+
+1. 把 `Voicecribe.exe` 放到一個之後不會移動的資料夾，例如 `%LOCALAPPDATA%\Programs\Voicecribe\`。
+   「登入時自動啟動」會記住 exe 的位置，之後再移動的話，自動啟動就會失效。
+2. 雙擊 `Voicecribe.exe` 執行。想要的話，可以在 exe 上按右鍵 › 釘選到「開始」或工作列。
 
 ### 第一次執行會出現 SmartScreen
 
-這個 exe 沒有程式碼簽章，Windows 會顯示「Windows 已保護您的電腦」。
+這個 exe 沒有程式碼簽章，Windows 會顯示「Windows 已保護您的電腦」：
 
-1. 按 **其他資訊**
-2. 按 **仍要執行**
+1. 按 **其他資訊**。
+2. 按 **仍要執行**。
 
-之後就不會再出現（換成新版本的 exe 時可能會再出現一次）。
+之後就不會再出現。換成新版本的 exe 時，可能會再出現一次。
 
 ## 第一次使用
 
 1. 啟動後會出現引導視窗，檢查麥克風。
-   - 如果顯示被隱私設定擋住：按「開啟麥克風隱私設定」，開啟 **麥克風存取** 以及 **讓桌面應用程式存取您的麥克風**。
+   如果顯示被隱私設定擋住，按「開啟隱私設定」，把 **麥克風存取** 和 **讓桌面應用程式存取您的麥克風** 都打開。
 2. 在「試試看」的輸入框裡按一下 **Right Alt**，說一句話，再按一下 **Right Alt**。
-   - 預設是 **Mock**：會插入一句範例文字，不會真的辨識。
-3. 之後 Voicecribe 會在系統匣（右下角，可能收在 ^ 裡面）執行。
+3. 之後 Voicecribe 會在系統匣（右下角，可能收在 ^ 裡面）背景執行。
 
-## 在 Windows 上測試的清單
+App 預設使用 **Mock 模式**：只會插入一句範例文字，方便你先確認快捷鍵和輸入都正常。要真的辨識語音，請接著[連接語音轉文字伺服器](#連接語音轉文字伺服器)。
 
-先用 Mock 測：
+## 連接語音轉文字伺服器
 
-1. **記事本**：按一下 Right Alt → 底部出現膠囊與波形 → 說話 → 再按一下 Right Alt → Thinking → 插入一句範例文字。
-2. **Esc 取消**：口述中按 Esc → 出現「轉錄已取消［撤銷］」→ 4 秒內按「撤銷」→ 照樣轉文字並插入。
-3. **✕ 與 ✓**：用滑鼠按膠囊上的 ✕（取消）與 ✓（完成），目前的視窗不應該失去焦點。
-4. **沒有輸入欄位**：點一下桌面或檔案總管的檔案清單，再口述 → 出現「複製最後的轉錄」卡片，按下去後可以 Ctrl+V 貼上。
-5. **各種 App**：Chrome／Edge 的輸入框、LINE 或 Slack、VS Code、Word，各試一次。
-6. **剪貼簿**：先複製一段文字，口述完後按 Ctrl+V，應該還是原本複製的文字（「貼上後還原剪貼簿」開啟時）。
-7. **Right Alt 不會打開選單**：在記事本按一下 Right Alt 開始、再按一下結束，記事本的選單列不應該被選取。
-8. **自訂快捷鍵**：設定 → 一般 → 新增快捷鍵，例如 Ctrl + Alt + D 或單按 Right Ctrl，試試看新的快捷鍵。
-9. **首頁、歷史紀錄、字典、設定**：數字與圖表會更新；可以搜尋、複製、刪除；外觀切換淺色／深色。
-10. **系統匣**：關閉主視窗後，右下角圖示的右鍵選單可以開始口述、複製最後的轉錄、結束。
-11. **登入時自動啟動**：開啟後登出再登入，Voicecribe 會在系統匣出現（不會跳出主視窗）。
-12. **語音輸入時靜音**：開啟後播放音樂再口述，口述時應該靜音，結束後恢復。
+Voicecribe 使用 **Cohere Transcribe** 語音模型，透過 [vLLM](https://github.com/vllm-project/vllm) 架成 OpenAI 相容的 API。
 
-伺服器準備好後，關閉 Mock，在「設定 → 服務」按「測試連線」，再實際口述中文與英文各一次。
+### 架設伺服器
 
-有問題時請附上 `%APPDATA%\Voicecribe\logs\voicecribe.log`。
+在有 GPU 的電腦或伺服器上執行：
 
-## 連接 Cohere Transcribe
+```bash
+vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
+```
 
-在 **設定 → 服務**：
+需要密碼保護的話，可以加上 `--api-key <自訂的金鑰>`。
 
-1. 關閉「使用 Mock」
-2. **伺服器位址**：例如 `http://192.168.1.20:8000`（App 會呼叫 `/v1/audio/transcriptions`；網址已經包含 `/v1` 或完整路徑也可以）
-3. **模型**：預設 `CohereLabs/cohere-transcribe-03-2026`
-4. **API Key**：伺服器有設定才需要（以 `Authorization: Bearer` 送出）
-5. 按 **測試連線**（會送 1 秒靜音）
+### 在 Voicecribe 設定
 
-送出的請求：`POST {伺服器}/v1/audio/transcriptions`，multipart 欄位 `file`（16 kHz 單聲道 WAV）、`model`、`response_format=json`，以及選填的 `language`（`zh`／`en`）和 `prompt`（字典詞彙）。
+打開設定（系統匣圖示按右鍵 › 設定…），到「服務」：
 
-伺服器需要 VPN 才能連時，請先連上 VPN。
+1. 關閉「使用 Mock（測試用）」。
+2. **伺服器位址**：填 `http://<伺服器的 IP 或網址>:8000`。
+3. **模型**：填 vLLM 載入的模型名稱，預設是 `CohereLabs/cohere-transcribe-03-2026`。
+4. **API Key**：伺服器有設定 `--api-key` 才需要填。
+5. 按「**測試連線**」，確認伺服器有回應。
+
+伺服器在公司內網、需要 VPN 才能連線的話，請先連上 VPN。
+
+### 使用我們提供的伺服器
+
+如果不想自己架設，想使用我們提供的伺服器，請聯絡我們，我們會提供伺服器位址與 API Key。
+
+## 使用方式
+
+| 動作 | 怎麼做 |
+| --- | --- |
+| 開始口述 | 按一下 **Right Alt**（或你設定的快捷鍵） |
+| 結束並輸入文字 | 再按一下 **Right Alt**，或點膠囊上的 ✓ |
+| 取消 | 口述或轉文字時按 **Esc**，或點膠囊上的 ✕ |
+| 撤銷取消 | 取消後約 4 秒內，點提示上的「撤銷」，剛才的錄音會照樣轉成文字 |
+| 沒有輸入欄位時 | 例如焦點在檔案總管的檔案清單上，Voicecribe 不會貼上，而是顯示「複製最後的轉錄」，點一下就能複製 |
+| 拿回上一筆文字 | 系統匣圖示按右鍵 › 複製最後的轉錄，或到主視窗的「歷史紀錄」 |
+
+口述時，螢幕底部中央會出現一個小膠囊，顯示 ✕、聲音波形和 ✓；轉文字時會顯示「Thinking」。這個膠囊不會搶走你正在用的視窗的焦點。
+
+## 功能一覽
+
+| 功能 | 說明 |
+| --- | --- |
+| 一鍵口述 | 按一下開始、再按一下結束，不用一直按著 |
+| 自訂快捷鍵 | 可以設定多組，例如單按 Right Ctrl、Ctrl + Alt + D、F13 |
+| 簡體轉繁體 | 自動把簡體字轉成繁體（台灣字形），在 App 裡完成、不需要網路；可以在設定裡關閉 |
+| 插入文字 | 文字直接貼到游標位置，之後還原你原本剪貼簿裡的內容；暫存的文字不會進入 Win+V 剪貼簿歷程 |
+| 首頁統計 | 口述字數、平均速度、節省的打字時間、連續使用天數、活躍度熱力圖、各類 App 的使用比例 |
+| 歷史紀錄 | 所有轉錄文字依日期分組，可以搜尋、複製、刪除；可設定保留期限（永遠／1 年／30 天／7 天） |
+| 字典 | 加入人名、公司名、專有名詞，並可選擇把它們提供給語音模型參考，提高辨識正確率（要看模型是否支援） |
+| 外觀 | 跟隨系統、淺色、深色 |
+| 其他設定 | 選擇麥克風、互動提示音、口述時把電腦靜音、單次口述上限、登入時自動啟動 |
+
+## 隱私與資料
+
+- **錄音**：只會送到你在「設定 › 服務」指定的伺服器，不會存在電腦上。Mock 模式不會送出任何資料。
+- **轉錄文字、字典與設定**：只存在你的電腦，位置是 `%APPDATA%\Voicecribe`。API Key 也存在這裡的 `settings.json`。
+- **剪貼簿**：輸入文字時會暫時借用剪貼簿，完成後還原成原本的內容（可以在設定裡關閉「貼上後還原剪貼簿」）。
+- **錯誤紀錄**：存在 `%APPDATA%\Voicecribe\logs\voicecribe.log`，只在你的電腦上，不會自動送出。
+
+## 更新到新版本
+
+1. 系統匣圖示按右鍵 › **結束 Voicecribe**。
+2. 下載新的原始碼並重新打包：
+
+   ```powershell
+   cd $HOME\Developer\Voicecribe
+   ```
+
+   ```powershell
+   git pull
+   ```
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
+   ```
+
+3. 用新的 `dist\Voicecribe.exe` 覆蓋原本放的那一個（位置要相同），再執行。
+
+你的歷史紀錄、字典和設定都會保留。
+
+## 解除安裝
+
+1. 如果有開「登入時自動啟動」，先到 設定 › 一般 關掉。
+2. 系統匣圖示按右鍵 › **結束 Voicecribe**。
+3. 刪除 `Voicecribe.exe`，以及你放它的資料夾。
+4. 想連資料一起刪除的話（歷史紀錄、字典、設定、錯誤紀錄），刪除 `%APPDATA%\Voicecribe` 資料夾。
+
+## 常見問題
+
+**按 Right Alt 沒有反應**
+確認 Voicecribe 有在系統匣執行。如果你的鍵盤配置有 AltGr（例如德文、法文鍵盤），Right Alt 會被當成 AltGr，請到 設定 › 一般 › 口述快捷鍵 改成 Right Ctrl 或 F13。
+
+**膠囊出現了，但沒有波形，或顯示「沒有辨識到任何文字」**
+確認 Windows 設定 › 隱私權與安全性 › 麥克風 裡，「麥克風存取」和「讓桌面應用程式存取您的麥克風」都是開的，並在 Voicecribe 的 設定 › 一般 選對麥克風。
+
+**轉出來的都是同一句範例文字**
+這表示還在 Mock 模式。請到 設定 › 服務 關閉「使用 Mock（測試用）」，並填入伺服器。
+
+**「測試連線」失敗**
+確認伺服器位址和埠號（通常是 `:8000`）、伺服器有在執行、需要 VPN 的話已經連上，以及 API Key 和伺服器設定的一致。
+
+**輸出還是簡體中文**
+確認 設定 › 一般 裡的「轉成繁體中文」是開的，而且「語音語言」不是 English。
+
+**文字沒有輸入到 App 裡**
+以系統管理員身分執行的視窗（例如以管理員身分開的終端機）收不到 Voicecribe 送出的按鍵，Voicecribe 會改成複製到剪貼簿，請自己按 Ctrl+V。其他 App 也可以從系統匣圖示 › 複製最後的轉錄，再自己貼上。
+
+**防毒軟體掃描很久或發出警告**
+exe 沒有程式碼簽章，有些防毒軟體會比較謹慎。可以把 Voicecribe 所在的資料夾加入防毒軟體的例外清單。
+
+**回報問題**
+在 設定 › 關於 按「開啟紀錄檔」，把 `voicecribe.log` 附在回報裡。
 
 ## 已知限制
 
-- **以系統管理員身分執行的視窗**（例如以管理員身分開的終端機）收不到一般程式送出的按鍵（Windows 的 UIPI 機制）。這時 Voicecribe 會改成把文字複製到剪貼簿，請自己按 Ctrl+V。
-- **Right Alt 與 AltGr**：在有 AltGr 的鍵盤配置（例如德文、法文）上，Right Alt 是用來輸入特殊字元的 AltGr，建議到設定把快捷鍵換成別的（例如 Right Ctrl 或 F13）。
+- 簡轉繁只換字形，不換用語。例如「软件」會變成「軟件」，不會變成「軟體」。少數字的轉換可能和預期不同，例如「头发干了」會變成「頭髮幹了」。
+- 以系統管理員身分執行的視窗收不到 Voicecribe 送出的按鍵（Windows 的安全機制），只能改用複製貼上。
+- 在有 AltGr 的鍵盤配置上，建議不要用 Right Alt 當快捷鍵。
 - 單按 Alt 或 Win 當快捷鍵時，Voicecribe 會送出一個沒有作用的按鍵，避免放開時打開選單列或開始功能表。
 - 少數 App（例如某些遊戲、遠端桌面視窗）可能攔截全域快捷鍵，或不接受 Ctrl+V。
-- 判斷焦點是否在輸入欄位用的是 UI Automation；瀏覽器裡焦點不在輸入框時通常判斷不出來，會照樣嘗試貼上。
-- **簡轉繁只換字形，不換用語**：例如「软件」會變成「軟件」而不是「軟體」。少數字會依 OpenCC 的詞典判斷，可能和預期不同（例如「头发干了」會變成「頭髮幹了」）。
-- exe 沒有簽章，防毒軟體可能會掃描比較久或誤判。
-
-## 專案結構
-
-```
-Voicecribe.sln
-src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net8.0）
-  Models/  Hotkeys/  Audio/  Stt/  Stats/  Context/  Store/
-  Text/    簡轉繁（s2tw.txt 由 scripts/opencc/build_s2tw.py 從 OpenCC 詞典產生）
-src/Voicecribe.App/           WPF App（net8.0-windows）
-  Hotkeys/   全域鍵盤 hook、快捷鍵名稱
-  Audio/     WASAPI 錄音、裝置、靜音、提示音
-  Insert/    剪貼簿貼上、UI Automation 焦點判斷
-  Overlay/   浮動膠囊與提示卡片
-  Views/     主視窗、首頁、歷史紀錄、字典、設定、引導
-  Theme/     淺色／深色主題與控制項樣式
-  Platform/  系統匣、開機啟動、紀錄檔、自我檢查
-tests/Voicecribe.Core.Tests/  xUnit
-scripts/                      發佈腳本；opencc/ 是產生簡轉繁資料的工具
-third_party/OpenCC/           OpenCC 的授權條款
-.github/workflows/windows.yml 在 Windows 上編譯、測試、產生 exe
-```
-
-## 開發
-
-```powershell
-dotnet test tests/Voicecribe.Core.Tests        # 核心測試（Windows／macOS／Linux 都可以跑）
-dotnet run --project src/Voicecribe.App         # 執行 App（Windows）
-```
-
-更新簡轉繁資料（需要 Python 與網路）：
-
-```bash
-pip install opencc==1.4.2
-python3 scripts/opencc/build_s2tw.py src/Voicecribe.Core/Text/s2tw.txt tests/Voicecribe.Core.Tests/Data/s2tw-golden.tsv
-```
-
-腳本會用 30,000 組隨機字串確認轉換結果和 OpenCC 一致，並重新產生測試用的對照資料。
-
-自我檢查：`Voicecribe.exe --smoke-test <資料夾>` 會建立所有視窗、切換淺色／深色，把畫面存成 PNG，並寫出 `report.txt`（CI 會跑）。
-
-錯誤紀錄：`%APPDATA%\Voicecribe\logs\voicecribe.log`（設定 → 關於 → 開啟紀錄檔）。
+- 瀏覽器裡焦點不在輸入框時，Voicecribe 通常判斷不出來，會照樣嘗試貼上。
+- exe 沒有程式碼簽章，第一次執行會出現 SmartScreen。
 
 ## 授權
 
-見 [LICENSE](LICENSE)。
+Voicecribe 以 [MIT License](LICENSE) 授權。
 
 簡轉繁資料取自 [OpenCC](https://github.com/BYVoid/OpenCC) 的詞典，以 Apache License 2.0 授權，條款見 [third_party/OpenCC/LICENSE](third_party/OpenCC/LICENSE)。
+
+開發者相關的資訊（編譯、測試清單、專案結構、API 細節）請見 [DEVELOPMENT.md](DEVELOPMENT.md)。
