@@ -80,7 +80,7 @@
                                 <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnLanguageChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="語音語言" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="自動偵測會讓服務自己判斷中文或英文。" Style="{StaticResource Secondary}" />
+                                    <TextBlock Text="自動偵測由服務判斷中文或英文。" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
@@ -96,7 +96,7 @@
                                 <ComboBox x:Name="MaxDurationBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnMaxDurationChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="單次口述上限" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="超過時會自動結束並開始轉文字。" Style="{StaticResource Secondary}" />
+                                    <TextBlock Text="超過時自動結束並轉成文字。" Style="{StaticResource Secondary}" />
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
