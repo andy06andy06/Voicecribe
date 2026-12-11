@@ -1,0 +1,148 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using Voicecribe.App.Insert;
+using Voicecribe.Core.Models;
+using Voicecribe.Core.Stats;
+using Voicecribe.Core.Store;
+
+namespace Voicecribe.App.Views;
+
+public sealed record HistoryHeader(string Title);
+
+public sealed record HistoryRow(HistoryEntry Entry)
+{
+    public string Time => Entry.Date.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+    public string Text => Entry.Text;
+    public string Detail
+    {
+        get
+        {
+            var parts = new List<string> { $"{WordCounter.Count(Entry.Text)} 字" };
+            if (Entry.Duration > 0) parts.Add($"{Entry.Duration:0.#} 秒");
+            if (!string.IsNullOrWhiteSpace(Entry.AppName)) parts.Add(Entry.AppName!);
+            return string.Join(" · ", parts);
+        }
+    }
+}
+
+public partial class HistoryView : UserControl
+{
+    private static readonly CultureInfo Zh = CultureInfo.GetCultureInfo("zh-TW");
+    private static readonly HistoryRetention[] Retentions =
+        [HistoryRetention.Forever, HistoryRetention.OneYear, HistoryRetention.ThirtyDays, HistoryRetention.SevenDays];
+
+    private readonly AppServices _services;
+    private bool _updatingRetention;
+
+    public HistoryView(AppServices services)
+    {
+        _services = services;
+        InitializeComponent();
+
+        RetentionBox.ItemsSource = Retentions.Select(r => r.DisplayName()).ToList();
+        SyncRetention();
+        _services.State.HistoryChanged += Refresh;
+        _services.State.SettingsChanged += (_, _) => SyncRetention();
+        Refresh();
+    }
+
+    private void SyncRetention()
+    {
+        _updatingRetention = true;
+        RetentionBox.SelectedIndex = Array.IndexOf(Retentions, _services.State.Settings.HistoryRetention);
+        _updatingRetention = false;
+    }
+
+    private void Refresh()
+    {
+        var all = _services.State.History;
+        var entries = HistoryLog.Search(all, SearchBox.Text);
+        var items = new List<object>(entries.Count + 32);
+        var today = DateTime.Today;
+        DateTime? currentDay = null;
+        foreach (var entry in entries)
+        {
+            var day = entry.Date.LocalDateTime.Date;
+            if (day != currentDay)
+            {
+                currentDay = day;
+                string title = day == today ? "今天"
+                    : day == today.AddDays(-1) ? "昨天"
+                    : day.Year == today.Year ? day.ToString("M月d日 dddd", Zh)
+                    : day.ToString("yyyy年M月d日 dddd", Zh);
+                items.Add(new HistoryHeader(title));
+            }
+            items.Add(new HistoryRow(entry));
+        }
+        List.ItemsSource = items;
+        ClearButton.IsEnabled = all.Count > 0;
+
+        if (all.Count == 0)
+        {
+            EmptyText.Text = $"還沒有任何紀錄。\n按一下 {_services.State.Settings.PrimaryHotkeyName} 開始口述。";
+            EmptyText.Visibility = Visibility.Visible;
+        }
+        else if (entries.Count == 0)
+        {
+            EmptyText.Text = "找不到符合的紀錄。";
+            EmptyText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            EmptyText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void OnSearchChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    private void OnRetentionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingRetention || RetentionBox.SelectedIndex < 0) return;
+        var retention = Retentions[RetentionBox.SelectedIndex];
+        var current = _services.State.Settings.HistoryRetention;
+        if (retention == current) return;
+
+        if (retention.MaxAge() is { } maxAge)
+        {
+            int removed = _services.State.History.Count(e => e.Date < DateTimeOffset.Now - maxAge);
+            if (removed > 0 && !Dialogs.Confirm(Window.GetWindow(this), "變更保留期限",
+                    $"會刪除 {removed:N0} 筆超過{retention.DisplayName()}的紀錄，而且無法復原。", "刪除並變更"))
+            {
+                SyncRetention();
+                return;
+            }
+        }
+        _services.State.UpdateSettings(s => s with { HistoryRetention = retention });
+    }
+
+    private void OnClearClick(object sender, RoutedEventArgs e)
+    {
+        if (Dialogs.Confirm(Window.GetWindow(this), "刪除全部紀錄", "所有歷史紀錄都會被刪除，而且無法復原。", "全部刪除"))
+            _services.State.ClearHistory();
+    }
+
+    private async void OnCopyClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: HistoryRow row } button)
+        {
+            if (await TextInserter.CopyAsync(row.Text))
+            {
+                button.Content = ""; // 打勾
+                await Task.Delay(1200);
+                button.Content = "";
+            }
+        }
+    }
+
+    private void OnMoreClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: HistoryRow row } button) return;
+        var delete = new MenuItem { Header = "刪除" };
+        delete.SetResourceReference(MenuItem.ForegroundProperty, "Danger");
+        delete.Click += (_, _) => _services.State.DeleteHistory(row.Entry.Id);
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        menu.Items.Add(delete);
+        menu.IsOpen = true;
+    }
+}

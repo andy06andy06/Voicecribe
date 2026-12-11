@@ -1,0 +1,161 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using Voicecribe.App.Native;
+using Voicecribe.Core.Hotkeys;
+using static Voicecribe.App.Native.NativeMethods;
+
+namespace Voicecribe.App.Hotkeys;
+
+/// <summary>
+/// 全域鍵盤 hook（WH_KEYBOARD_LL）。必須在有訊息迴圈的執行緒（UI 執行緒）建立。
+/// callback 要很快回傳，否則 Windows 會把 hook 移除，所以事件都用 BeginInvoke 丟回 UI 執行緒處理。
+/// </summary>
+public sealed class KeyboardHook : IDisposable
+{
+    private const int VK_ESCAPE = 0x1B;
+    private const int VK_LCONTROL = 0xA2;
+    /// <summary>沒有對應功能的按鍵，用來讓系統認為 Alt／Win 中間有按過其他鍵，放開時就不會打開選單列或開始功能表。</summary>
+    private const ushort VK_MASK = 0xE8;
+    /// <summary>AltGr 會先送出一個掃描碼 0x21D 的假 Left Ctrl。</summary>
+    private const uint AltGrFakeCtrlScanCode = 0x21D;
+
+    private readonly Dispatcher _dispatcher;
+    private readonly LowLevelKeyboardProc _proc; // 要存著，避免被 GC 回收
+    private readonly HashSet<int> _down = [];
+    private IntPtr _hook;
+    private bool _escapeConsumed;
+
+    public KeyboardHook(IEnumerable<HotkeyCombo> combos)
+    {
+        _dispatcher = Dispatcher.CurrentDispatcher;
+        Matcher = new HotkeyMatcher(combos);
+        _proc = Callback;
+    }
+
+    public HotkeyMatcher Matcher { get; }
+
+    /// <summary>按下口述快捷鍵。</summary>
+    public event Action? Triggered;
+
+    /// <summary>按下 Esc，而且 <see cref="ShouldConsumeEscape"/> 回傳 true。</summary>
+    public event Action? EscapePressed;
+
+    /// <summary>在 hook 執行緒（UI 執行緒）上呼叫：要不要攔下 Esc。</summary>
+    public Func<bool>? ShouldConsumeEscape { get; set; }
+
+    /// <summary>
+    /// 錄製快捷鍵模式：所有按鍵都交給這個 handler，並且不讓其他程式收到。
+    /// 參數：virtual-key、是否按下。在 UI 執行緒上呼叫。
+    /// </summary>
+    public Action<int, bool>? CaptureHandler { get; set; }
+
+    public bool IsInstalled => _hook != IntPtr.Zero;
+
+    public void Install()
+    {
+        if (_hook != IntPtr.Zero) return;
+        _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
+        if (_hook == IntPtr.Zero)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "無法安裝鍵盤 hook");
+    }
+
+    public void UpdateCombos(IEnumerable<HotkeyCombo> combos)
+    {
+        Matcher.Combos = combos.ToList();
+        Matcher.Reset();
+    }
+
+    public void Dispose()
+    {
+        if (_hook != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_hook);
+            _hook = IntPtr.Zero;
+        }
+    }
+
+    private IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode < 0) return CallNextHookEx(_hook, nCode, wParam, lParam);
+        try
+        {
+            if (Handle((int)wParam, Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam)))
+                return 1;
+        }
+        catch
+        {
+            // hook 裡不能讓例外往外丟
+        }
+        return CallNextHookEx(_hook, nCode, wParam, lParam);
+    }
+
+    /// <returns>true 表示攔下這個按鍵。</returns>
+    private bool Handle(int message, KBDLLHOOKSTRUCT info)
+    {
+        // 自己或其他程式用 SendInput 送出的按鍵（包含我們貼上用的 Ctrl+V）不處理
+        if ((info.flags & LLKHF_INJECTED) != 0) return false;
+
+        int vk = (int)info.vkCode;
+        if (vk == VK_LCONTROL && info.scanCode == AltGrFakeCtrlScanCode) return false;
+
+        bool isDown = message is WM_KEYDOWN or WM_SYSKEYDOWN;
+        bool isUp = message is WM_KEYUP or WM_SYSKEYUP;
+        if (!isDown && !isUp) return false;
+
+        bool isRepeat = false;
+        if (isDown)
+        {
+            isRepeat = !_down.Add(vk);
+        }
+        else
+        {
+            _down.Remove(vk);
+        }
+
+        if (CaptureHandler is { } capture)
+        {
+            if (!isRepeat) _dispatcher.BeginInvoke(capture, vk, isDown);
+            return true;
+        }
+
+        if (vk == VK_ESCAPE)
+        {
+            if (isDown && !isRepeat)
+            {
+                _escapeConsumed = ShouldConsumeEscape?.Invoke() == true;
+                if (_escapeConsumed)
+                {
+                    _dispatcher.BeginInvoke(() => EscapePressed?.Invoke());
+                    return true;
+                }
+            }
+            else if (_escapeConsumed)
+            {
+                if (isUp) _escapeConsumed = false;
+                return true;
+            }
+        }
+
+        double time = info.time / 1000.0;
+        var action = isDown ? Matcher.KeyDown(vk, isRepeat, time) : Matcher.KeyUp(vk, time);
+
+        bool isModifier = ModifierKeys.FromVirtualKey(vk) is not null;
+        if (action.SuppressMenu || (action.Trigger && !isModifier))
+        {
+            // 先送出一個沒作用的按鍵，Alt／Win 放開時就不會打開選單列或開始功能表
+            SendMaskKey();
+        }
+        if (action.Trigger)
+            _dispatcher.BeginInvoke(() => Triggered?.Invoke());
+
+        // 修飾鍵不能攔，否則系統會以為它一直按著
+        return action.Consume && !isModifier;
+    }
+
+    private static void SendMaskKey()
+    {
+        INPUT[] inputs = [KeyInput(VK_MASK, up: false), KeyInput(VK_MASK, up: true)];
+        SendInput((uint)inputs.Length, inputs, INPUT.Size);
+    }
+}

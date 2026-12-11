@@ -1,0 +1,92 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using Voicecribe.App.Theme;
+
+namespace Voicecribe.App.Views;
+
+public partial class MainWindow : Window
+{
+    private readonly AppServices _services;
+    private readonly Dictionary<string, UserControl> _pages = [];
+
+    public MainWindow(AppServices services)
+    {
+        _services = services;
+        InitializeComponent();
+        ThemeManager.Attach(this);
+
+        _services.State.SettingsChanged += (_, _) => UpdateHints();
+        _services.Coordinator.StateChanged += _ => UpdateHints();
+        UpdateHints();
+        ShowPage("home");
+    }
+
+    /// <summary>關閉視窗時只是隱藏，App 繼續在系統匣執行。</summary>
+    public bool AllowClose { get; set; }
+
+    public event Action? HiddenToTray;
+
+    public void ShowPage(string key)
+    {
+        if (!_pages.TryGetValue(key, out var page))
+        {
+            page = key switch
+            {
+                "history" => new HistoryView(_services),
+                "dictionary" => new DictionaryView(_services),
+                _ => new HomeView(_services),
+            };
+            _pages[key] = page;
+        }
+        PageHost.Content = page;
+        var nav = key switch
+        {
+            "history" => NavHistory,
+            "dictionary" => NavDictionary,
+            _ => NavHome,
+        };
+        if (nav.IsChecked != true) nav.IsChecked = true;
+    }
+
+    public void BringToFront()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!AllowClose)
+        {
+            e.Cancel = true;
+            Hide();
+            HiddenToTray?.Invoke();
+        }
+        base.OnClosing(e);
+    }
+
+    private void OnNavChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string key } && PageHost is not null)
+            ShowPage(key);
+    }
+
+    private void OnSettingsClick(object sender, RoutedEventArgs e) => _services.ShowSettings(this);
+
+    private void UpdateHints()
+    {
+        var settings = _services.State.Settings;
+        HotkeyHint.Text = string.Join("\n", settings.DictationHotkeys.Select(h => h.DisplayName));
+        StatusHint.Text = _services.Coordinator.State switch
+        {
+            DictationState.Recording => "● 口述中…",
+            DictationState.Processing => "轉文字中…",
+            _ => settings.SttUseMock ? "目前使用 Mock（範例文字）" : "按一下開始，再按一下結束",
+        };
+    }
+}

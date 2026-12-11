@@ -1,0 +1,56 @@
+name: Windows build
+
+on:
+  push:
+    branches: [claude/windows-wpf]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Core tests
+        run: dotnet test tests/Voicecribe.Core.Tests/Voicecribe.Core.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Publish single exe
+        shell: pwsh
+        run: ./scripts/publish.ps1 -Output dist
+
+      - name: Smoke test (create every window, render screenshots)
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $out = Join-Path $PWD "smoke"
+          $p = Start-Process -FilePath "dist/Voicecribe.exe" -ArgumentList "--smoke-test", "`"$out`"" -PassThru -Wait
+          if (Test-Path "$out/report.txt") { Get-Content "$out/report.txt" } else { Write-Host "report.txt missing" }
+          Get-ChildItem $out | Format-Table Name, Length
+          if ($p.ExitCode -ne 0) { Write-Host "::error::Smoke test exit code $($p.ExitCode)"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Voicecribe-win-x64
+          path: dist/Voicecribe.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test-screenshots
+          path: smoke/
+          if-no-files-found: ignore
