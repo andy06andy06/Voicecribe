@@ -67,6 +67,21 @@ open Voicecribe.xcodeproj
 
 `Config/Local.xcconfig` 不會進 git。不要在 Xcode 的 Signing & Capabilities 手動改 Team，重跑 `xcodegen` 會被蓋掉。
 
+### 打包成 App（不用打開 Xcode）
+
+平常使用時不需要打開 Xcode。在專案根目錄執行：
+
+```bash
+./scripts/build-app.sh
+```
+
+腳本會在背景用 Xcode 的工具編譯 Release 版，把 `Voicecribe.app` 裝到「應用程式」資料夾並開啟。之後就可以從 Launchpad、Spotlight 或「應用程式」資料夾直接點開。更新程式碼後再執行一次，就會覆蓋成新版本。
+
+- Mac 上仍要安裝 Xcode（不用打開），也要有 XcodeGen。
+- 建議先完成上面的「固定簽章」。沒有固定簽章時也能打包，但每次重新打包後都要重新授權「輔助使用」。
+- 第一次從「應用程式」資料夾開啟時，系統可能會再要求授權一次「輔助使用」和麥克風。
+- 只想編譯、不安裝：`./scripts/build-app.sh --no-install`，App 會放在 `build/Voicecribe.app`。
+
 ### 第一次啟動
 
 App 會開啟引導畫面：
