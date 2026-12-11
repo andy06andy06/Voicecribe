@@ -259,7 +259,7 @@ private struct GeneralSettingsPane: View {
             }
 
             SettingsSection(title: "語言") {
-                SettingsRow(title: "語音語言", detail: "選「自動偵測」時由語音轉文字模型判斷。", showDivider: false) {
+                SettingsRow(title: "語音語言", detail: "選「自動偵測」時由語音轉文字模型判斷。") {
                     Picker("", selection: $state.settings.language) {
                         ForEach(TranscriptionLanguage.allCases, id: \.self) { lang in
                             Text(lang.displayName).tag(lang)
@@ -267,6 +267,15 @@ private struct GeneralSettingsPane: View {
                     }
                     .labelsHidden()
                     .frame(width: 180)
+                }
+                SettingsRow(
+                    title: "轉成繁體中文",
+                    detail: "把轉錄結果的簡體字轉成繁體（台灣字形）。語音語言設為 English 時不轉換。",
+                    showDivider: false
+                ) {
+                    Toggle("", isOn: $state.settings.convertToTraditional)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
                 }
             }
 

@@ -192,8 +192,12 @@ final class AppCoordinator {
 
         processingTask = Task { [weak self] in
             do {
-                let text = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
+                var text = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !Task.isCancelled else { return }
+                if settings.shouldConvertToTraditional, !text.isEmpty {
+                    text = await Self.toTraditional(text)
+                    guard !Task.isCancelled else { return }
+                }
                 self?.finish(text: text, audio: audio, target: target, settings: settings)
             } catch is CancellationError {
                 return
@@ -227,6 +231,18 @@ final class AppCoordinator {
 
         inserter.insert(text, restoreClipboard: settings.restoreClipboard)
         overlay.hide(animated: true)
+    }
+
+    /// 簡轉繁在背景執行；失敗時照樣使用原本的文字，不要讓使用者的內容消失。
+    nonisolated private static func toTraditional(_ text: String) async -> String {
+        await Task.detached(priority: .userInitiated) {
+            do {
+                return try ChineseConverter.simplifiedToTaiwan().convert(text)
+            } catch {
+                NSLog("Voicecribe: 簡轉繁失敗，改用原本的文字：%@", error.localizedDescription)
+                return text
+            }
+        }.value
     }
 
     private func fail(_ error: Error) {

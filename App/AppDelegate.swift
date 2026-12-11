@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 在背景先載入簡轉繁資料，第一次口述時就不用等。
+        ChineseConverter.preload()
         state = AppState()
         permissions = PermissionsModel()
         coordinator = AppCoordinator(state: state, permissions: permissions)

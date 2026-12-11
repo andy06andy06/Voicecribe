@@ -146,6 +146,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// 是否把字典詞彙當作 prompt 傳給語音模型（模型不一定支援）。
     public var sttSendDictionaryPrompt: Bool = false
     public var language: TranscriptionLanguage = .auto
+    /// 把轉錄結果的簡體中文轉成繁體中文（台灣字形）。語言設為 English 時不轉換。
+    public var convertToTraditional: Bool = true
 
     // 快捷鍵與音訊
     public var dictationHotkeys: [HotkeyCombo] = [.fn]
@@ -166,13 +168,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public init() {}
 
+    /// 這次轉錄是否要做簡轉繁。
+    public var shouldConvertToTraditional: Bool {
+        convertToTraditional && language != .en
+    }
+
     /// 主要快捷鍵的顯示文字（例如「Fn」）。
     public var primaryHotkeyName: String {
         dictationHotkeys.first?.displayName ?? "未設定"
     }
 
     enum CodingKeys: String, CodingKey {
-        case sttUseMock, sttEndpoint, sttModel, sttAPIKey, sttSendDictionaryPrompt, language
+        case sttUseMock, sttEndpoint, sttModel, sttAPIKey, sttSendDictionaryPrompt, language, convertToTraditional
         case dictationHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
     }
@@ -189,6 +196,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         sttAPIKey = value(.sttAPIKey, d.sttAPIKey)
         sttSendDictionaryPrompt = value(.sttSendDictionaryPrompt, d.sttSendDictionaryPrompt)
         language = value(.language, d.language)
+        convertToTraditional = value(.convertToTraditional, d.convertToTraditional)
 
         let hotkeys = value(.dictationHotkeys, [HotkeyCombo]()).filter(\.isAcceptable)
         if !hotkeys.isEmpty {
@@ -220,6 +228,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(sttAPIKey, forKey: .sttAPIKey)
         try c.encode(sttSendDictionaryPrompt, forKey: .sttSendDictionaryPrompt)
         try c.encode(language, forKey: .language)
+        try c.encode(convertToTraditional, forKey: .convertToTraditional)
         try c.encode(dictationHotkeys, forKey: .dictationHotkeys)
         try c.encodeIfPresent(microphoneDeviceUID, forKey: .microphoneDeviceUID)
         try c.encode(maxRecordingSeconds, forKey: .maxRecordingSeconds)

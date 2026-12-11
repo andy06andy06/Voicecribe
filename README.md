@@ -14,12 +14,13 @@ macOS 上的系統級語音輸入工具，操作方式參考 Typeless：在任�
 | 自訂快捷鍵 | 可以設定多組快捷鍵：只用修飾鍵（Fn、Right Option、Fn + Left Shift）或修飾鍵加一般鍵（⌃⌥D）；F1–F20 可單獨使用 |
 | 浮動膠囊 | 畫面底部中央的黑色膠囊：✕（取消）、波形（沒聲音時是點點）、✓（完成）。處理中顯示「Thinking」。不會搶走目前 App 的焦點 |
 | 取消後撤銷 | 取消後出現「轉錄已取消 ［撤銷］」約 4 秒，按撤銷會轉寫剛才的錄音 |
+| 簡體轉繁體 | 轉錄結果的簡體字自動轉成繁體（台灣字形），規則和 [OpenCC](https://github.com/BYVoid/OpenCC) 的 `s2tw` 相同，內建在 App 裡，不需要 Python 或網路；可以在設定裡關閉，語音語言設為 English 時不轉換 |
 | 插入文字 | 透過剪貼簿 + ⌘V 插入到游標位置，之後還原原本的剪貼簿內容 |
 | 沒有輸入欄位 | 焦點不在可輸入的欄位時（例如備忘錄的筆記清單）不貼上，改顯示「複製最後的轉錄」卡片 |
 | 首頁 | 口述字數、節省時間、平均口述速度、總口述時間；活躍天數與連續天數熱力圖；依 App 類別的使用情境圓餅圖 |
 | 歷史紀錄 | 保存所有轉錄文字（不存錄音），依日期分組、搜尋、隨時複製、刪除；可設定保留期限（永遠／1 年／30 天／7 天） |
 | 字典 | 自訂專有名詞；開啟「送出字典詞彙」後當作 prompt 送給語音轉文字伺服器 |
-| 設定 | 一般（快捷鍵、語言、音訊、外觀、登入時啟動、在 Dock 中顯示、權限）、服務（語音轉文字伺服器）、關於 |
+| 設定 | 一般（快捷鍵、語言、轉成繁體中文、音訊、外觀、登入時啟動、在 Dock 中顯示、權限）、服務（語音轉文字伺服器）、關於 |
 
 ## 建置與執行
 
@@ -102,6 +103,15 @@ App 會開啟引導畫面：
 cd Packages/VoicecribeCore && swift test
 ```
 
+簡轉繁的資料檔由 OpenCC 的詞典產生。要更新時（需要 Python 與網路）：
+
+```bash
+pip install opencc==1.4.2
+python3 scripts/opencc/build_s2tw.py Packages/VoicecribeCore/Sources/VoicecribeCore/Text/s2tw.txt Packages/VoicecribeCore/Tests/VoicecribeCoreTests/Resources/s2tw-golden.tsv
+```
+
+腳本會用 30,000 組隨機字串確認轉換結果和 OpenCC 一致，並重新產生測試用的對照資料。
+
 ## 設定語音轉文字（Cohere Transcribe）
 
 Cohere Transcribe 可以用 vLLM 架成 OpenAI 相容的 `POST /v1/audio/transcriptions`。以 03-2026 版為例：
@@ -146,6 +156,9 @@ Packages/VoicecribeCore/        純 Swift 核心邏輯與單元測試
   Context/                      App 類別（使用情境統計）
   Stats/                        字數、WPM、節省時間、連續天數、熱力圖、類別占比
   Store/                        JSON 儲存、歷史紀錄操作與保留期限
+  Text/                         簡轉繁（s2tw.txt 由 scripts/opencc/build_s2tw.py 從 OpenCC 詞典產生）
+scripts/opencc/                 產生簡轉繁資料的工具
+third_party/OpenCC/             OpenCC 的授權條款（Apache License 2.0）
 ```
 
 資料存放在 `~/Library/Application Support/Voicecribe/`（`settings.json`、`history.json`、`dictionary.json`）。錄音不會存檔。
@@ -156,4 +169,9 @@ Packages/VoicecribeCore/        純 Swift 核心邏輯與單元測試
 - 偵測輸入欄位採保守判斷：拿不到焦點資訊時（部分 Electron 或自繪介面的 App）仍會貼上。
 - 只有修飾鍵的快捷鍵要在 1 秒內放開才算「按一下」。
 - 「撤銷」只保留最近一次取消的錄音，而且只存在記憶體中。
+- 簡轉繁只換字形，不換用語：例如「软件」會變成「軟件」而不是「軟體」。少數字會依 OpenCC 的詞典判斷，可能和預期不同（例如「头发干了」會變成「頭髮幹了」）。
 - 尚未實作：翻譯模式、隨便問（對選取文字下指令）、字典自動學習、App 簽章與公證。
+
+## 第三方資料
+
+簡轉繁資料取自 [OpenCC](https://github.com/BYVoid/OpenCC) 的詞典，以 Apache License 2.0 授權，條款見 [third_party/OpenCC/LICENSE](third_party/OpenCC/LICENSE)。

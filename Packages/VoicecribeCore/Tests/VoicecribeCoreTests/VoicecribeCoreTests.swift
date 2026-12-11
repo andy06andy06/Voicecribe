@@ -110,6 +110,7 @@ final class JSONStoreTests: XCTestCase {
         XCTAssertEqual(settings.sttModel, "my-model")
         XCTAssertEqual(settings.dictationHotkeys, [.fn])
         XCTAssertTrue(settings.sttUseMock)
+        XCTAssertTrue(settings.convertToTraditional)
     }
 
     func testHistoryEntryDecodesLegacyFormat() throws {
@@ -156,6 +157,7 @@ final class SettingsMigrationTests: XCTestCase {
         settings.historyRetention = .thirtyDays
         settings.appearance = .dark
         settings.microphoneDeviceUID = "mic-1"
+        settings.convertToTraditional = false
         let data = try JSONEncoder().encode(settings)
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: data), settings)
     }
@@ -357,5 +359,77 @@ final class TranscribeHTTPProviderTests: XCTestCase {
         XCTAssertEqual(try TranscribeHTTPProvider.parseResponse(data: Data(#"{"text":""}"#.utf8)), "")
         XCTAssertEqual(try TranscribeHTTPProvider.parseResponse(data: Data("plain text".utf8)), "plain text")
         XCTAssertThrowsError(try TranscribeHTTPProvider.parseResponse(data: Data(#"{"error":"x"}"#.utf8)))
+    }
+}
+
+final class ChineseConverterTests: XCTestCase {
+    private func converter() throws -> ChineseConverter {
+        try ChineseConverter.simplifiedToTaiwan()
+    }
+
+    func testConvertsSimplifiedToTaiwanStandard() throws {
+        let c = try converter()
+        XCTAssertEqual(c.convert("软件的视频信息"), "軟件的視頻信息")
+        XCTAssertEqual(c.convert("我们今天下午开会"), "我們今天下午開會")
+        XCTAssertEqual(c.convert("里面的头发"), "裡面的頭髮")
+        XCTAssertEqual(c.convert("鉴别"), "鑑別")
+        XCTAssertEqual(c.convert("栋梁"), "棟梁")
+        XCTAssertEqual(c.convert("张栋梁"), "張棟樑")
+    }
+
+    func testLeavesOtherTextUnchanged() throws {
+        let c = try converter()
+        for text in ["", "Hello, world! 123", "已經是繁體中文了。", "emoji 😀 不受影響", "e\u{301}"] {
+            XCTAssertEqual(Array(c.convert(text).unicodeScalars), Array(text.unicodeScalars))
+        }
+    }
+
+    func testNormalizesCompatibilityIdeographs() throws {
+        XCTAssertEqual(Array(try converter().convert("\u{F900}").unicodeScalars), Array("\u{8C48}".unicodeScalars))
+    }
+
+    /// 和 OpenCC 1.4.2 的 s2tw 逐筆比對（資料由 scripts/opencc/build_s2tw.py 產生）。
+    /// 比的是 Unicode scalar，不受 Swift 字串的等價規則影響。
+    func testMatchesOpenCC() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "s2tw-golden", withExtension: "tsv"))
+        let lines = try String(contentsOf: url, encoding: .utf8)
+            .split(separator: "\n")
+            .filter { !$0.hasPrefix("#") }
+        XCTAssertGreaterThan(lines.count, 400)
+        let c = try converter()
+        for line in lines {
+            let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
+            XCTAssertEqual(parts.count, 2)
+            XCTAssertEqual(Array(c.convert(String(parts[0])).unicodeScalars), Array(parts[1].unicodeScalars), "輸入：\(parts[0])")
+        }
+    }
+
+    func testParseRejectsDataBeforeSection() {
+        XCTAssertThrowsError(try ChineseConverter.parse("a\tb\n"))
+    }
+
+    func testParsedTablesFollowOpenCCRules() throws {
+        let data = """
+        [normalize]
+        [phrases]
+        干净\t乾淨
+        [characters]
+        干\t幹
+        净\t淨
+        [variants]
+        淨\t净
+        """
+        // 「干净」整段用詞組；後面落單的「干」用單字表；台灣字形表會套用在每一段的結果上。
+        XCTAssertEqual(try ChineseConverter.parse(data).convert("干净干"), "乾净幹")
+    }
+
+    func testEnglishLanguageSkipsConversion() {
+        var settings = AppSettings()
+        XCTAssertTrue(settings.shouldConvertToTraditional)
+        settings.language = .en
+        XCTAssertFalse(settings.shouldConvertToTraditional)
+        settings.language = .auto
+        settings.convertToTraditional = false
+        XCTAssertFalse(settings.shouldConvertToTraditional)
     }
 }
