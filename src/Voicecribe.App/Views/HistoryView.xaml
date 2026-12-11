@@ -5,7 +5,7 @@
     <UserControl.Resources>
         <DataTemplate DataType="{x:Type local:HistoryHeader}">
             <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" FontWeight="SemiBold"
-                       Margin="4,18,0,6" />
+                       Margin="12,18,0,6" />
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:HistoryRow}">
             <!-- 這一列本身不能按，所以滑鼠移上去時不改底色，只淡入右邊的按鈕 -->
