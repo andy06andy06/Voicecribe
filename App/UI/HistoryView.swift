@@ -152,7 +152,7 @@ struct HistoryView: View {
     }
 }
 
-/// 一筆紀錄：時間＋文字；滑鼠移上去時顯示複製與更多操作。
+/// 一筆紀錄：時間＋文字；滑鼠移上去時淡入複製與更多操作的按鈕，這一列的大小與背景都不變。
 struct HistoryRow: View {
     @EnvironmentObject var state: AppState
     @Environment(\.coordinator) private var coordinator
@@ -168,18 +168,10 @@ struct HistoryRow: View {
                 .frame(width: 64, alignment: .leading)
                 .padding(.top, 2)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(entry.text)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                if hovering, let app = entry.appName {
-                    Text(app)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(entry.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
                 Button {
@@ -212,7 +204,6 @@ struct HistoryRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.primary.opacity(hovering ? 0.04 : 0))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)

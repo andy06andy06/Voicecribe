@@ -40,7 +40,7 @@ struct SettingsView: View {
                     .padding(.bottom, 10)
                 ForEach(SettingsTab.allCases) { item in
                     SettingsTabButton(tab: item, isSelected: tab == item, highlight: tabHighlight) {
-                        withAnimation(Motion.quick) { tab = item }
+                        tab = item
                     }
                 }
                 Spacer()
@@ -52,17 +52,15 @@ struct SettingsView: View {
             Divider()
 
             ZStack(alignment: .topTrailing) {
-                ZStack {
+                // 換分頁時內容直接切換，不做動畫。
+                Group {
                     switch tab {
                     case .general: GeneralSettingsPane()
                     case .services: ServicesSettingsPane()
                     case .about: AboutSettingsPane()
                     }
                 }
-                .id(tab)
-                .transition(.opacity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(Motion.standard, value: tab)
 
                 Button {
                     dismiss()
@@ -116,6 +114,7 @@ private struct SettingsTabButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
+        .animation(Motion.quick, value: isSelected)
     }
 }
 

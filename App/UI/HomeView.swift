@@ -67,7 +67,7 @@ struct StatCard: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(hoverable: true)
+        .card()
     }
 }
 
@@ -101,7 +101,7 @@ struct DurationStatCard: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(hoverable: true)
+        .card()
     }
 }
 

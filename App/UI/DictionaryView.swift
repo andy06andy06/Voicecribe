@@ -135,7 +135,7 @@ private struct TermCard: View {
         .frame(height: 38)
         .background(
             RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
-                .fill(Color.primary.opacity(hovering ? 0.07 : 0.04))
+                .fill(Color.primary.opacity(0.04))
                 .overlay(
                     RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
                         .strokeBorder(Color.primary.opacity(Metrics.hairline))

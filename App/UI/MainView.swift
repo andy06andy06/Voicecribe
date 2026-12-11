@@ -41,14 +41,10 @@ struct MainView: View {
                 HStack(spacing: 0) {
                     Sidebar(selection: $selection, showSettings: $showSettings)
                         .frame(width: 210)
-                    ZStack(alignment: .topLeading) {
-                        detail
-                            .id(selection)
-                            .transition(.asymmetric(insertion: Motion.reveal, removal: .opacity))
-                    }
-                    .padding(.top, 24) // 標題列的高度
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .animation(Motion.standard, value: selection)
+                    // 換頁時內容直接切換，不做動畫。
+                    detail
+                        .padding(.top, 24) // 標題列的高度
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .ignoresSafeArea(.container, edges: .top)
                 .transition(.opacity)
@@ -97,7 +93,7 @@ private struct Sidebar: View {
 
             ForEach(SidebarItem.allCases) { item in
                 SidebarButton(item: item, isSelected: selection == item, highlight: selectionHighlight) {
-                    withAnimation(Motion.quick) { selection = item }
+                    selection = item
                 }
             }
 
@@ -131,7 +127,7 @@ private struct Sidebar: View {
     }
 }
 
-/// 側欄項目。選取的背景用 matchedGeometryEffect，換頁時會滑到新的項目。
+/// 側欄項目。選取的背景用 matchedGeometryEffect，換頁時會滑到新的項目（只有這個背景有動畫，頁面本身沒有）。
 private struct SidebarButton: View {
     let item: SidebarItem
     let isSelected: Bool
@@ -225,29 +221,23 @@ private struct PermissionWarning: View {
     }
 }
 
-/// 灰色圓角卡片（首頁、歷史紀錄、字典共用）。hoverable 時滑鼠移上去背景會微亮。
+/// 灰色圓角卡片（首頁、歷史紀錄、字典共用）。卡片本身不能按，所以沒有滑鼠移入的效果。
 struct CardBackground: ViewModifier {
     var padding: CGFloat = 16
-    var hoverable = false
-    @State private var hovering = false
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .background(
                 RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
-                    .fill(Color.primary.opacity(hoverable && hovering ? Metrics.cardFillHover : Metrics.cardFill))
+                    .fill(Color.primary.opacity(Metrics.cardFill))
             )
-            .onHover { inside in
-                if hoverable { hovering = inside }
-            }
-            .animation(Motion.hover, value: hovering)
     }
 }
 
 extension View {
-    func card(padding: CGFloat = 16, hoverable: Bool = false) -> some View {
-        modifier(CardBackground(padding: padding, hoverable: hoverable))
+    func card(padding: CGFloat = 16) -> some View {
+        modifier(CardBackground(padding: padding))
     }
 }
 
@@ -260,7 +250,6 @@ enum Metrics {
     /// 按鈕、側欄項目、字典詞彙等小元件。
     static let controlRadius: CGFloat = 8
     static let cardFill: Double = 0.06
-    static let cardFillHover: Double = 0.085
     static let hairline: Double = 0.08
     /// 浮動膠囊外圍留給陰影的空間。
     static let overlayInset: CGFloat = 10
