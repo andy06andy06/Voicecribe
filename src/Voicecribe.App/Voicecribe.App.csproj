@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\Voicecribe.ico" />
+    <Resource Include="Assets\Voicecribe.png" />
   </ItemGroup>
 
 </Project>

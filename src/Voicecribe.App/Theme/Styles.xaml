@@ -185,7 +185,8 @@
                                        Margin="{TemplateBinding Padding}" Padding="2,0,0,0"
                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                        IsHitTestVisible="False" Visibility="Collapsed" />
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                            <!-- TextBox 會自己把 Padding 套在文字上，這裡不要再加一次 -->
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="0"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           Focusable="False" HorizontalScrollBarVisibility="Hidden"
                                           VerticalScrollBarVisibility="Hidden" />
@@ -222,7 +223,7 @@
                     <Border x:Name="Border" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False" />
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="0" Focusable="False" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">

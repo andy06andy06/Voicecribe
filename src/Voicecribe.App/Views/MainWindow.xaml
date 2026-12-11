@@ -15,7 +15,7 @@
         <Border Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,1,0">
             <DockPanel Margin="14,18,14,14" LastChildFill="False">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,22">
-                    <Image Source="pack://application:,,,/Voicecribe;component/Assets/Voicecribe.ico" Width="26" Height="26" />
+                    <Image RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Voicecribe;component/Assets/Voicecribe.png" Width="26" Height="26" />
                     <TextBlock Text="Voicecribe" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
 

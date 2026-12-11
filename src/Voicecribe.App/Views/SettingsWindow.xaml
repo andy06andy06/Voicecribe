@@ -215,7 +215,7 @@
                 <!-- 關於 -->
                 <StackPanel x:Name="AboutPanel" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
-                        <Image Source="pack://application:,,,/Voicecribe;component/Assets/Voicecribe.ico" Width="56" Height="56" />
+                        <Image RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Voicecribe;component/Assets/Voicecribe.png" Width="56" Height="56" />
                         <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="Voicecribe" FontSize="22" FontWeight="SemiBold" />
                             <TextBlock x:Name="VersionText" Style="{StaticResource Secondary}" />

@@ -157,6 +157,24 @@ public static class SmokeTest
                 var box = new TextBox { Tag = "placeholder" };
                 box.Measure(new Size(200, 40));
             });
+            // 最後才真的顯示視窗：確認 Show 與訊息迴圈正常（CI 的工作階段不一定有桌面，卡住會由看門狗回報）
+            Step("顯示主視窗", () =>
+            {
+                Trace("show");
+                s.Main.Show();
+                Trace("shown");
+                Pump(TimeSpan.FromMilliseconds(500));
+                Trace("pumped");
+                s.Main.Hide();
+            });
+            Step("顯示浮動膠囊", () =>
+            {
+                s.Overlay.ShowListening();
+                Trace("overlay shown");
+                Pump(TimeSpan.FromMilliseconds(300));
+                s.Overlay.HideOverlay();
+                Trace("overlay hidden");
+            });
             Step("關閉視窗", () => s.CloseAllWindows());
         }
         finally

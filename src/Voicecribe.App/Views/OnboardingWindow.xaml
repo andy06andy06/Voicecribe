@@ -17,7 +17,7 @@
         <Grid>
             <!-- 第 1 步：麥克風 -->
             <StackPanel x:Name="Step1">
-                <Image Source="pack://application:,,,/Voicecribe;component/Assets/Voicecribe.ico" Width="56" Height="56" HorizontalAlignment="Left" />
+                <Image RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Voicecribe;component/Assets/Voicecribe.png" Width="56" Height="56" HorizontalAlignment="Left" />
                 <TextBlock Text="說話，不要打字" Style="{StaticResource PageTitle}" Margin="0,16,0,0" />
                 <TextBlock x:Name="IntroText" Style="{StaticResource Secondary}" FontSize="14" Margin="0,8,0,0" />
 
