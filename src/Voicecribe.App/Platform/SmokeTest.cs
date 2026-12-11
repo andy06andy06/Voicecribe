@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -24,19 +25,46 @@ public static class SmokeTest
         var report = new List<string>();
         int failures = 0;
         Directory.CreateDirectory(outputDirectory);
+        string reportPath = Path.Combine(outputDirectory, "report.txt");
+        File.WriteAllText(reportPath, "");
+
+        // 看門狗：某一步卡住超過 60 秒就寫下是哪一步，然後結束
+        string currentStep = "啟動";
+        var lastProgress = DateTime.UtcNow;
+        var watchdog = new Thread(() =>
+        {
+            while (true)
+            {
+                Thread.Sleep(1000);
+                if (DateTime.UtcNow - lastProgress > TimeSpan.FromSeconds(60))
+                {
+                    File.AppendAllText(reportPath, $"TIMEOUT {currentStep}{Environment.NewLine}");
+                    Environment.Exit(3);
+                }
+            }
+        })
+        { IsBackground = true };
+        watchdog.Start();
 
         void Step(string name, Action action)
         {
+            currentStep = name;
+            lastProgress = DateTime.UtcNow;
+            File.AppendAllText(reportPath, $"...  {name}{Environment.NewLine}");
+            string line;
             try
             {
                 action();
-                report.Add("OK   " + name);
+                line = "OK   " + name;
             }
             catch (Exception ex)
             {
                 failures++;
-                report.Add("FAIL " + name + Environment.NewLine + ex);
+                line = "FAIL " + name + Environment.NewLine + ex;
             }
+            report.Add(line);
+            File.AppendAllText(reportPath, line + Environment.NewLine);
+            lastProgress = DateTime.UtcNow;
         }
 
         string dataDirectory = Path.Combine(Path.GetTempPath(), "voicecribe-smoke-data-" + Guid.NewGuid().ToString("N"));
@@ -52,7 +80,7 @@ public static class SmokeTest
                 var hook = new KeyboardHook(state.Settings.DictationHotkeys);
                 services = new AppServices(state, hook, overlay, new AppCoordinator(state, hook, overlay));
             });
-            if (services is null) return Finish(outputDirectory, report, failures + 1);
+            if (services is null) return Finish(reportPath, failures + 1);
             var s = services;
 
             foreach (var mode in new[] { AppearanceMode.Light, AppearanceMode.Dark })
@@ -129,13 +157,12 @@ public static class SmokeTest
         {
             try { Directory.Delete(dataDirectory, recursive: true); } catch { }
         }
-        return Finish(outputDirectory, report, failures);
+        return Finish(reportPath, failures);
     }
 
-    private static int Finish(string outputDirectory, List<string> report, int failures)
+    private static int Finish(string reportPath, int failures)
     {
-        report.Add(failures == 0 ? "PASSED" : $"FAILED ({failures})");
-        File.WriteAllLines(Path.Combine(outputDirectory, "report.txt"), report);
+        File.AppendAllText(reportPath, (failures == 0 ? "PASSED" : $"FAILED ({failures})") + Environment.NewLine);
         return failures == 0 ? 0 : 1;
     }
 

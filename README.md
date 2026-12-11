@@ -1,143 +1,122 @@
-# Voicecribe
+# Voicecribe（Windows 版）
 
-macOS 上的系統級語音輸入工具，操作方式參考 Typeless：在任何 App 裡**按一下 Fn 開始說話，再按一下 Fn 結束**，Voicecribe 會把錄音送到你本地的語音轉文字伺服器，把回傳的文字直接輸入到游標位置。
+按一下快捷鍵開始說話，再按一下，文字就會出現在游標的位置。
 
-- 語音轉文字：本地 Cohere Transcribe（用 vLLM 架設的 OpenAI 相容 API）。伺服器還沒架好前可以用 Mock。
-- AI 潤飾：由你自己的模型服務負責。Voicecribe 不另外呼叫 LLM，直接插入伺服器回傳的文字。
-- 需求：macOS 14 Sonoma 以上、Xcode 15 以上
+> 這個 branch（`claude/windows-wpf`）只放 Windows 版。macOS 版在 `main`。
+> 兩個版本的產品、服務和模型都一樣，只是執行環境不同。
+
+- 支援 Windows 10 22H2 與 Windows 11（64 位元）
+- C# .NET 8 + WPF
+- 語音轉文字：自己架設的 **Cohere Transcribe**（vLLM，OpenAI 相容 API），預設先用 Mock
+- App 本身不做 AI 潤飾，需要的話請在伺服器端處理
 
 ## 功能
 
-| 功能 | 說明 |
-| --- | --- |
-| 一鍵聽寫 | 按一下快捷鍵（預設 Fn）開始錄音，再按一下結束並轉寫；錄音或轉寫中按 Esc 取消 |
-| 自訂快捷鍵 | 可以設定多組快捷鍵：只用修飾鍵（Fn、Right Option、Fn + Left Shift）或修飾鍵加一般鍵（⌃⌥D）；F1–F20 可單獨使用 |
-| 浮動膠囊 | 畫面底部中央的黑色膠囊：✕（取消）、波形（沒聲音時是點點）、✓（完成）。處理中顯示「Thinking」。不會搶走目前 App 的焦點 |
-| 取消後撤銷 | 取消後出現「轉錄已取消 ［撤銷］」約 4 秒，按撤銷會轉寫剛才的錄音 |
-| 插入文字 | 透過剪貼簿 + ⌘V 插入到游標位置，之後還原原本的剪貼簿內容 |
-| 沒有輸入欄位 | 焦點不在可輸入的欄位時（例如備忘錄的筆記清單）不貼上，改顯示「複製最後的轉錄」卡片 |
-| 首頁 | 口述字數、節省時間、平均口述速度、總口述時間；活躍天數與連續天數熱力圖；依 App 類別的使用情境圓餅圖 |
-| 歷史紀錄 | 保存所有轉錄文字（不存錄音），依日期分組、搜尋、隨時複製、刪除；可設定保留期限（永遠／1 年／30 天／7 天） |
-| 字典 | 自訂專有名詞；開啟「送出字典詞彙」後當作 prompt 送給語音轉文字伺服器 |
-| 設定 | 一般（快捷鍵、語言、音訊、外觀、登入時啟動、在 Dock 中顯示、權限）、服務（語音轉文字伺服器）、關於 |
+- **口述**：預設快捷鍵是 **Right Alt**，按一下開始、再按一下結束；口述時按 **Esc** 取消，取消後 4 秒內可以「撤銷」
+- **浮動膠囊**：螢幕底部顯示 ✕／波形／✓，轉文字時顯示 Thinking；不會搶走目前視窗的焦點
+- **插入文字**：透過剪貼簿 + Ctrl+V 貼到游標位置，之後還原原本的剪貼簿（暫存的文字不會進入 Win+V 剪貼簿歷程）
+- **找不到輸入欄位時**：用 UI Automation 判斷焦點，確定不在輸入欄位（例如檔案總管的檔案清單）時，改顯示「複製最後的轉錄」卡片；判斷不出來時照樣貼上
+- **自訂快捷鍵**：可以設定多組，例如單按 Right Ctrl、Ctrl + Alt + D、F13
+- **首頁**：總字數、平均速度、節省時間、連續使用天數、活躍度熱力圖、使用情境圓餅圖
+- **歷史紀錄**：只存文字（不存錄音），可搜尋、複製、刪除、設定保留期限
+- **字典**：人名、術語；可選擇當作 prompt 送給語音轉文字服務
+- **設定**：麥克風、語音語言、互動聲音、語音輸入時靜音、單次口述上限、外觀（系統／淺色／深色）、登入時自動啟動、還原剪貼簿、打字速度、伺服器設定與測試連線
+- **系統匣**：關閉視窗後繼續在右下角執行；右鍵可以開始口述、複製最後的轉錄、結束
+- 介面為繁體中文；資料存在 `%APPDATA%\Voicecribe`（`settings.json`、`history.json`、`dictionary.json`）
 
-## 建置與執行
+## 下載與執行
 
-```bash
-brew install xcodegen
+### 方法一：從 GitHub Actions 下載（不用安裝任何東西）
+
+1. 打開 repo 的 **Actions** 頁面，選 **Windows build**，點最新一次成功（綠色勾勾）的執行。
+2. 在頁面下方 **Artifacts** 下載 `Voicecribe-win-x64`，解壓縮後得到 `Voicecribe.exe`。
+3. 把 `Voicecribe.exe` 放到固定的位置（例如 `C:\Users\你的名字\Apps\Voicecribe\`），再雙擊執行。
+
+### 方法二：自己編譯
+
+需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。
+
+```powershell
+git clone https://github.com/andy06andy06/Voicecribe.git
+cd Voicecribe
+git checkout claude/windows-wpf
+powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 ```
 
-```bash
-xcodegen
-```
+完成後會產生 `dist\Voicecribe.exe`（約 65 MB，內含 .NET，不需要另外安裝）。
 
-```bash
-open Voicecribe.xcodeproj
-```
+在 macOS／Linux 上也可以交叉編譯：`./scripts/publish.sh`。
 
-在 Xcode 選 `Voicecribe` scheme，按 ⌘R 執行。
+### 第一次執行會出現 SmartScreen
 
-### 固定簽章（建議，只需要做一次）
+這個 exe 沒有程式碼簽章，Windows 會顯示「Windows 已保護您的電腦」。
 
-預設用「Sign to Run Locally」，沒有 Apple 帳號也能編譯，但每次重新編譯簽章都會改變，macOS 會要求重新授權「輔助使用」。改用你的 Apple Development 憑證簽章，授權在重新編譯後仍然有效。
+1. 按 **其他資訊**
+2. 按 **仍要執行**
 
-1. 準備憑證：Xcode › Settings… › Accounts 登入 Apple ID（免費帳號也可以），選取帳號 › Manage Certificates… › ＋ › Apple Development。
-2. 在專案根目錄執行，腳本會從鑰匙圈找出 Team ID，寫入 `Config/Local.xcconfig`：
+之後就不會再出現（換成新版本的 exe 時可能會再出現一次）。
 
-   ```bash
-   ./scripts/setup-signing.sh
-   ```
+## 第一次使用
 
-   找到多個 Team 時，腳本會列出來，再用參數指定，例如 `./scripts/setup-signing.sh ABCDE12345`。
-3. 重新產生專案：
+1. 啟動後會出現引導視窗，檢查麥克風。
+   - 如果顯示被隱私設定擋住：按「開啟麥克風隱私設定」，開啟 **麥克風存取** 以及 **讓桌面應用程式存取您的麥克風**。
+2. 在「試試看」的輸入框裡按一下 **Right Alt**，說一句話，再按一下 **Right Alt**。
+   - 預設是 **Mock**：會插入一句範例文字，不會真的辨識。
+3. 之後 Voicecribe 會在系統匣（右下角，可能收在 ^ 裡面）執行。
 
-   ```bash
-   xcodegen
-   ```
+## 連接 Cohere Transcribe
 
-4. 到 系統設定 › 隱私權與安全性 › 輔助使用 移除舊的 Voicecribe，然後重設授權紀錄：
+在 **設定 → 服務**：
 
-   ```bash
-   tccutil reset Accessibility com.voicecribe.app
-   ```
+1. 關閉「使用 Mock」
+2. **伺服器位址**：例如 `http://192.168.1.20:8000`（App 會呼叫 `/v1/audio/transcriptions`；網址已經包含 `/v1` 或完整路徑也可以）
+3. **模型**：預設 `CohereLabs/cohere-transcribe-03-2026`
+4. **API Key**：伺服器有設定才需要（以 `Authorization: Bearer` 送出）
+5. 按 **測試連線**（會送 1 秒靜音）
 
-5. 按 ⌘R 執行，最後再授權一次。
+送出的請求：`POST {伺服器}/v1/audio/transcriptions`，multipart 欄位 `file`（16 kHz 單聲道 WAV）、`model`、`response_format=json`，以及選填的 `language`（`zh`／`en`）和 `prompt`（字典詞彙）。
 
-手動做法：把 `Config/Local.xcconfig.example` 複製成 `Config/Local.xcconfig`，填入 Team ID。
+伺服器需要 VPN 才能連時，請先連上 VPN。
 
-`Config/Local.xcconfig` 不會進 git。不要在 Xcode 的 Signing & Capabilities 手動改 Team，重跑 `xcodegen` 會被蓋掉。
+## 已知限制
 
-### 第一次啟動
-
-App 會開啟引導畫面：
-
-1. **麥克風**：允許錄音。
-2. **輔助使用**：系統設定 › 隱私權與安全性 › 輔助使用，打開 Voicecribe。建議先完成上面的「固定簽章」，否則重新編譯後要再授權。全域快捷鍵、Esc 取消、模擬貼上和偵測輸入欄位都需要這個權限。
-3. **🌐 鍵**：系統設定 › 鍵盤 › 「按下 🌐 鍵時」設為「不執行任何動作」。不想用 Fn 的話，可以在 設定 › 一般 › 快捷鍵 改成其他組合。
-4. 在引導頁的輸入框試一次聽寫。
-
-之後 App 只會常駐在選單列（除非開啟「在 Dock 中顯示」）。點選單列圖示 › 開啟 Voicecribe… 可以回到主視窗；設定在主視窗左下角的齒輪。
-
-### 單元測試
-
-核心邏輯放在不依賴 AppKit 的 Swift Package，可以單獨測試：
-
-```bash
-cd Packages/VoicecribeCore && swift test
-```
-
-## 設定語音轉文字（Cohere Transcribe）
-
-Cohere Transcribe 可以用 vLLM 架成 OpenAI 相容的 `POST /v1/audio/transcriptions`。以 03-2026 版為例：
-
-```bash
-vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
-```
-
-到 設定 › 服務 › 語音轉文字：
-
-1. 關閉「使用 Mock 轉寫」。
-2. 伺服器位址填 `http://<伺服器>:8000`（填到 `/v1` 也可以）。
-3. 模型名稱填 vLLM 載入的模型名稱。Transcribe 2 的正式名稱請以你實際部署的為準。
-4. 伺服器啟動時有加 `--api-key` 的話，填入 API Key。
-5. 按「測試連線」：會送出一秒靜音，確認伺服器有回應。
-
-Voicecribe 送出的 multipart 欄位：`file`（16 kHz、16-bit、單聲道 WAV）、`model`、`response_format=json`、`language`（自動偵測時不送；繁體中文送 `zh`）。開啟「送出字典詞彙」時會多送 `prompt`；模型不支援時請關閉。回應讀取 `{"text": "..."}`。
-
-App 的其他部分只依賴 `STTProvider` protocol；要換成其他後端，實作這個 protocol 即可。
+- **以系統管理員身分執行的視窗**（例如以管理員身分開的終端機）收不到一般程式送出的按鍵（Windows 的 UIPI 機制）。這時 Voicecribe 會改成把文字複製到剪貼簿，請自己按 Ctrl+V。
+- **Right Alt 與 AltGr**：在有 AltGr 的鍵盤配置（例如德文、法文）上，Right Alt 是用來輸入特殊字元的 AltGr，建議到設定把快捷鍵換成別的（例如 Right Ctrl 或 F13）。
+- 單按 Alt 或 Win 當快捷鍵時，Voicecribe 會送出一個沒有作用的按鍵，避免放開時打開選單列或開始功能表。
+- 少數 App（例如某些遊戲、遠端桌面視窗）可能攔截全域快捷鍵，或不接受 Ctrl+V。
+- 判斷焦點是否在輸入欄位用的是 UI Automation；瀏覽器裡焦點不在輸入框時通常判斷不出來，會照樣嘗試貼上。
+- exe 沒有簽章，防毒軟體可能會掃描比較久或誤判。
 
 ## 專案結構
 
 ```
-project.yml                     XcodeGen 專案設定（Info.plist、entitlements 由它產生）
-Config/Signing.xcconfig         簽章預設值；個人的 Team 放在 Config/Local.xcconfig（不進 git）
-scripts/setup-signing.sh        從鑰匙圈找出 Team ID，產生 Config/Local.xcconfig
-App/                            macOS App（AppKit + SwiftUI）
-  AppDelegate.swift             進入點、選單列、主視窗、外觀與 Dock 顯示
-  AppCoordinator.swift          聽寫狀態機：idle → recording → processing → 插入／複製卡片；取消與撤銷
-  Hotkey/HotkeyMonitor.swift    CGEventTap + HotkeyMatcher：自訂快捷鍵、Esc 取消
-  Audio/AudioRecorder.swift     AVAudioEngine 錄音，轉成 16 kHz 單聲道；列出麥克風
-  Audio/SystemAudioMuter.swift  語音輸入時把系統輸出靜音
-  Insert/TextInserter.swift     剪貼簿 + ⌘V 插入，並還原剪貼簿
-  Insert/FocusInspector.swift   用輔助使用 API 判斷焦點是不是可輸入的欄位
-  Overlay/                      底部浮動膠囊與提示卡片（NSPanel + SwiftUI）
-  Permissions/                  麥克風與輔助使用權限
-  State/AppState.swift          設定、歷史紀錄、字典（JSON 檔）
-  UI/                           首頁（熱力圖、圓餅圖）、歷史紀錄、字典、設定、快捷鍵錄製、引導
-Packages/VoicecribeCore/        純 Swift 核心邏輯與單元測試
-  Hotkey/                       HotkeyCombo、HotkeyMatcher
-  STT/                          STTProvider、Mock、Cohere Transcribe（vLLM）client
-  Context/                      App 類別（使用情境統計）
-  Stats/                        字數、WPM、節省時間、連續天數、熱力圖、類別占比
-  Store/                        JSON 儲存、歷史紀錄操作與保留期限
+Voicecribe.sln
+src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net8.0）
+  Models/  Hotkeys/  Audio/  Stt/  Stats/  Context/  Store/
+src/Voicecribe.App/           WPF App（net8.0-windows）
+  Hotkeys/   全域鍵盤 hook、快捷鍵名稱
+  Audio/     WASAPI 錄音、裝置、靜音、提示音
+  Insert/    剪貼簿貼上、UI Automation 焦點判斷
+  Overlay/   浮動膠囊與提示卡片
+  Views/     主視窗、首頁、歷史紀錄、字典、設定、引導
+  Theme/     淺色／深色主題與控制項樣式
+  Platform/  系統匣、開機啟動、紀錄檔、自我檢查
+tests/Voicecribe.Core.Tests/  xUnit
+scripts/                      發佈腳本
+.github/workflows/windows.yml 在 Windows 上編譯、測試、產生 exe
 ```
 
-資料存放在 `~/Library/Application Support/Voicecribe/`（`settings.json`、`history.json`、`dictionary.json`）。錄音不會存檔。
+## 開發
 
-## 已知限制
+```powershell
+dotnet test tests/Voicecribe.Core.Tests        # 核心測試（Windows／macOS／Linux 都可以跑）
+dotnet run --project src/Voicecribe.App         # 執行 App（Windows）
+```
 
-- 插入文字使用 ANSI 鍵盤上 V 的鍵位送出 ⌘V；使用 Dvorak 等非 QWERTY 配置時可能需要調整。
-- 偵測輸入欄位採保守判斷：拿不到焦點資訊時（部分 Electron 或自繪介面的 App）仍會貼上。
-- 只有修飾鍵的快捷鍵要在 1 秒內放開才算「按一下」。
-- 「撤銷」只保留最近一次取消的錄音，而且只存在記憶體中。
-- 尚未實作：翻譯模式、隨便問（對選取文字下指令）、字典自動學習、App 簽章與公證。
+自我檢查：`Voicecribe.exe --smoke-test <資料夾>` 會建立所有視窗、切換淺色／深色，把畫面存成 PNG，並寫出 `report.txt`（CI 會跑）。
+
+錯誤紀錄：`%APPDATA%\Voicecribe\logs\voicecribe.log`（設定 → 關於 → 開啟紀錄檔）。
+
+## 授權
+
+見 [LICENSE](LICENSE)。

@@ -34,13 +34,25 @@ jobs:
 
       - name: Smoke test (create every window, render screenshots)
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 6
         run: |
           $out = Join-Path $PWD "smoke"
-          $p = Start-Process -FilePath "dist/Voicecribe.exe" -ArgumentList "--smoke-test", "`"$out`"" -PassThru -Wait
+          $p = Start-Process -FilePath "dist/Voicecribe.exe" -ArgumentList "--smoke-test", "`"$out`"" -PassThru
+          if (-not $p.WaitForExit(240000)) { Write-Host "::error::Smoke test did not finish"; $p.Kill(); }
           if (Test-Path "$out/report.txt") { Get-Content "$out/report.txt" } else { Write-Host "report.txt missing" }
           Get-ChildItem $out | Format-Table Name, Length
-          if ($p.ExitCode -ne 0) { Write-Host "::error::Smoke test exit code $($p.ExitCode)"; exit 1 }
+          if (-not $p.HasExited -or $p.ExitCode -ne 0) { Write-Host "::error::Smoke test failed"; exit 1 }
+
+      - name: Print screenshots (base64, for remote review)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem smoke -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "PNG-BEGIN $($_.Name)"
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("B64 " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "PNG-END $($_.Name)"
+          }
 
       - uses: actions/upload-artifact@v4
         with:
