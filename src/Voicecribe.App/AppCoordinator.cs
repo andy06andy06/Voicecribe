@@ -297,6 +297,7 @@ public sealed class AppCoordinator : IDisposable
             return;
         }
 
+        string? conversionError = null;
         if (settings.ShouldConvertToTraditional)
         {
             var original = text;
@@ -309,6 +310,7 @@ public sealed class AppCoordinator : IDisposable
                 // 轉換失敗時照樣使用原本的轉錄結果，不要讓使用者的內容消失。
                 Log.Error("簡轉繁失敗，改用原本的文字", ex);
                 text = original;
+                conversionError = ex.Message;
             }
         }
 
@@ -322,6 +324,11 @@ public sealed class AppCoordinator : IDisposable
         });
 
         await DeliverAsync(text, settings);
+        if (conversionError is not null && !_overlay.IsShowingToast)
+        {
+            // 文字已經照原文送出，這裡只是讓使用者知道沒有轉成繁體。
+            _overlay.ShowToast(ToastKind.Error, "沒有轉成繁體：" + conversionError);
+        }
         SetState(DictationState.Idle);
     }
 
