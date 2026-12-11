@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         {
             DictationState.Recording => "● 口述中…",
             DictationState.Processing => "轉文字中…",
-            _ => settings.SttUseMock ? "目前使用 Mock（範例文字）" : "按一下開始，再按一下結束",
+            _ => settings.SttUseMock ? "目前使用 Mock 測試" : "按一下開始，再按一下結束",
         };
     }
 }
