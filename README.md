@@ -6,7 +6,7 @@
 > 兩個版本的產品、服務和模型都一樣，只是執行環境不同。
 
 - 支援 Windows 10 22H2 與 Windows 11（64 位元）
-- C# .NET 8 + WPF
+- C# .NET 11 + WPF
 - 語音轉文字：自己架設的 **Cohere Transcribe**（vLLM，OpenAI 相容 API），預設先用 Mock
 - App 本身不做 AI 潤飾，需要的話請在伺服器端處理
 
@@ -35,7 +35,7 @@
 
 ### 方法二：自己編譯
 
-需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。
+需要 [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)。
 
 ```powershell
 git clone https://github.com/andy06andy06/Voicecribe.git
@@ -114,10 +114,10 @@ powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 
 ```
 Voicecribe.sln
-src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net8.0）
+src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net11.0）
   Models/  Hotkeys/  Audio/  Stt/  Stats/  Context/  Store/
   Text/    簡轉繁（s2tw.txt 由 scripts/opencc/build_s2tw.py 從 OpenCC 詞典產生）
-src/Voicecribe.App/           WPF App（net8.0-windows）
+src/Voicecribe.App/           WPF App（net11.0-windows）
   Hotkeys/   全域鍵盤 hook、快捷鍵名稱
   Audio/     WASAPI 錄音、裝置、靜音、提示音
   Insert/    剪貼簿貼上、UI Automation 焦點判斷

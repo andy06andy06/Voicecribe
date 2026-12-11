@@ -14,7 +14,7 @@ dotnet publish src/Voicecribe.App/Voicecribe.App.csproj `
     -r win-x64 `
     --self-contained true `
     -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:IncludeAllContentForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true `
     -p:DebugType=None `
     -o $Output
