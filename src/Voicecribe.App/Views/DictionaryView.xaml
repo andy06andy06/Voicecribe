@@ -22,7 +22,9 @@
                 <ItemsControl x:Name="Terms" Margin="-6,0">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <UniformGrid Columns="3" VerticalAlignment="Top" Loaded="OnTermsPanelLoaded" />
+                            <!-- 欄數由 DictionaryView.UpdateColumns 依寬度算好，放在 ItemsControl.Tag -->
+                            <UniformGrid VerticalAlignment="Top"
+                                         Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}, TargetNullValue=3, FallbackValue=3}" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
