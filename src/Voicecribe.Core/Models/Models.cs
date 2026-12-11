@@ -101,6 +101,8 @@ public sealed record AppSettings
     /// <summary>是否把字典詞彙當作 prompt 傳給語音模型（模型不一定支援）。</summary>
     public bool SttSendDictionaryPrompt { get; init; }
     public TranscriptionLanguage Language { get; init; } = TranscriptionLanguage.Auto;
+    /// <summary>把轉錄結果的簡體中文轉成繁體中文（台灣字形）。語言設為 English 時不轉換。</summary>
+    public bool ConvertToTraditional { get; init; } = true;
 
     // 快捷鍵與音訊
     public List<HotkeyCombo> DictationHotkeys { get; init; } = [HotkeyCombo.RightAlt];
@@ -120,6 +122,10 @@ public sealed record AppSettings
     public double TypingWpm { get; init; } = 40;
 
     /// <summary>主要快捷鍵的顯示文字（例如「Right Alt」）。</summary>
+    /// <summary>這次轉錄是否要做簡轉繁。</summary>
+    [JsonIgnore]
+    public bool ShouldConvertToTraditional => ConvertToTraditional && Language != TranscriptionLanguage.En;
+
     [JsonIgnore]
     public string PrimaryHotkeyName => DictationHotkeys.FirstOrDefault()?.DisplayName ?? "未設定";
 
@@ -154,6 +160,7 @@ public sealed record AppSettings
             && SttApiKey == other.SttApiKey
             && SttSendDictionaryPrompt == other.SttSendDictionaryPrompt
             && Language == other.Language
+            && ConvertToTraditional == other.ConvertToTraditional
             && DictationHotkeys.SequenceEqual(other.DictationHotkeys)
             && MicrophoneDeviceId == other.MicrophoneDeviceId
             && MaxRecordingSeconds.Equals(other.MaxRecordingSeconds)

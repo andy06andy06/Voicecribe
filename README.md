@@ -15,12 +15,13 @@
 - **口述**：預設快捷鍵是 **Right Alt**，按一下開始、再按一下結束；口述時按 **Esc** 取消，取消後 4 秒內可以「撤銷」
 - **浮動膠囊**：螢幕底部顯示 ✕／波形／✓，轉文字時顯示 Thinking；不會搶走目前視窗的焦點
 - **插入文字**：透過剪貼簿 + Ctrl+V 貼到游標位置，之後還原原本的剪貼簿（暫存的文字不會進入 Win+V 剪貼簿歷程）
+- **簡體轉繁體**：轉錄結果的簡體字自動轉成繁體（台灣字形），規則和 [OpenCC](https://github.com/BYVoid/OpenCC) 的 `s2tw` 相同，內建在 App 裡，不需要 Python 或網路；可以在設定裡關閉，語音語言設為 English 時不轉換
 - **找不到輸入欄位時**：用 UI Automation 判斷焦點，確定不在輸入欄位（例如檔案總管的檔案清單）時，改顯示「複製最後的轉錄」卡片；判斷不出來時照樣貼上
 - **自訂快捷鍵**：可以設定多組，例如單按 Right Ctrl、Ctrl + Alt + D、F13
 - **首頁**：總字數、平均速度、節省時間、連續使用天數、活躍度熱力圖、使用情境圓餅圖
 - **歷史紀錄**：只存文字（不存錄音），可搜尋、複製、刪除、設定保留期限
 - **字典**：人名、術語；可選擇當作 prompt 送給語音轉文字服務
-- **設定**：麥克風、語音語言、互動聲音、語音輸入時靜音、單次口述上限、外觀（系統／淺色／深色）、登入時自動啟動、還原剪貼簿、打字速度、伺服器設定與測試連線
+- **設定**：麥克風、語音語言、轉成繁體中文、互動聲音、語音輸入時靜音、單次口述上限、外觀（系統／淺色／深色）、登入時自動啟動、還原剪貼簿、打字速度、伺服器設定與測試連線
 - **系統匣**：關閉視窗後繼續在右下角執行；右鍵可以開始口述、複製最後的轉錄、結束
 - 介面為繁體中文；資料存在 `%APPDATA%\Voicecribe`（`settings.json`、`history.json`、`dictionary.json`）
 
@@ -106,6 +107,7 @@ powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 - 單按 Alt 或 Win 當快捷鍵時，Voicecribe 會送出一個沒有作用的按鍵，避免放開時打開選單列或開始功能表。
 - 少數 App（例如某些遊戲、遠端桌面視窗）可能攔截全域快捷鍵，或不接受 Ctrl+V。
 - 判斷焦點是否在輸入欄位用的是 UI Automation；瀏覽器裡焦點不在輸入框時通常判斷不出來，會照樣嘗試貼上。
+- **簡轉繁只換字形，不換用語**：例如「软件」會變成「軟件」而不是「軟體」。少數字會依 OpenCC 的詞典判斷，可能和預期不同（例如「头发干了」會變成「頭髮幹了」）。
 - exe 沒有簽章，防毒軟體可能會掃描比較久或誤判。
 
 ## 專案結構
@@ -114,6 +116,7 @@ powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 Voicecribe.sln
 src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net8.0）
   Models/  Hotkeys/  Audio/  Stt/  Stats/  Context/  Store/
+  Text/    簡轉繁（s2tw.txt 由 scripts/opencc/build_s2tw.py 從 OpenCC 詞典產生）
 src/Voicecribe.App/           WPF App（net8.0-windows）
   Hotkeys/   全域鍵盤 hook、快捷鍵名稱
   Audio/     WASAPI 錄音、裝置、靜音、提示音
@@ -123,7 +126,8 @@ src/Voicecribe.App/           WPF App（net8.0-windows）
   Theme/     淺色／深色主題與控制項樣式
   Platform/  系統匣、開機啟動、紀錄檔、自我檢查
 tests/Voicecribe.Core.Tests/  xUnit
-scripts/                      發佈腳本
+scripts/                      發佈腳本；opencc/ 是產生簡轉繁資料的工具
+third_party/OpenCC/           OpenCC 的授權條款
 .github/workflows/windows.yml 在 Windows 上編譯、測試、產生 exe
 ```
 
@@ -134,6 +138,15 @@ dotnet test tests/Voicecribe.Core.Tests        # 核心測試（Windows／macOS�
 dotnet run --project src/Voicecribe.App         # 執行 App（Windows）
 ```
 
+更新簡轉繁資料（需要 Python 與網路）：
+
+```bash
+pip install opencc==1.4.2
+python3 scripts/opencc/build_s2tw.py src/Voicecribe.Core/Text/s2tw.txt tests/Voicecribe.Core.Tests/Data/s2tw-golden.tsv
+```
+
+腳本會用 30,000 組隨機字串確認轉換結果和 OpenCC 一致，並重新產生測試用的對照資料。
+
 自我檢查：`Voicecribe.exe --smoke-test <資料夾>` 會建立所有視窗、切換淺色／深色，把畫面存成 PNG，並寫出 `report.txt`（CI 會跑）。
 
 錯誤紀錄：`%APPDATA%\Voicecribe\logs\voicecribe.log`（設定 → 關於 → 開啟紀錄檔）。
@@ -141,3 +154,5 @@ dotnet run --project src/Voicecribe.App         # 執行 App（Windows）
 ## 授權
 
 見 [LICENSE](LICENSE)。
+
+簡轉繁資料取自 [OpenCC](https://github.com/BYVoid/OpenCC) 的詞典，以 Apache License 2.0 授權，條款見 [third_party/OpenCC/LICENSE](third_party/OpenCC/LICENSE)。

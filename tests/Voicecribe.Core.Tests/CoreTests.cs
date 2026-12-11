@@ -7,6 +7,7 @@ using Voicecribe.Core.Models;
 using Voicecribe.Core.Stats;
 using Voicecribe.Core.Store;
 using Voicecribe.Core.Stt;
+using Voicecribe.Core.Text;
 using Xunit;
 
 namespace Voicecribe.Core.Tests;
@@ -291,6 +292,7 @@ public class SettingsAndStoreTests : IDisposable
         Assert.Equal("my-model", settings.SttModel);
         Assert.Equal([HotkeyCombo.RightAlt], settings.DictationHotkeys);
         Assert.True(settings.SttUseMock);
+        Assert.True(settings.ConvertToTraditional);
     }
 
     [Fact]
@@ -497,5 +499,80 @@ public class AppSettingsEqualityTests
             property.SetValue(changed, value);
             Assert.False(baseline.Equals(changed), $"{property.Name} 沒有被 Equals 比較");
         }
+    }
+}
+
+public class ChineseConverterTests
+{
+    private static readonly ChineseConverter Converter = ChineseConverter.SimplifiedToTaiwan;
+
+    [Theory]
+    [InlineData("软件的视频信息", "軟件的視頻信息")]
+    [InlineData("我们今天下午开会", "我們今天下午開會")]
+    [InlineData("里面的头发", "裡面的頭髮")]
+    [InlineData("鉴别", "鑑別")]
+    [InlineData("栋梁", "棟梁")]
+    [InlineData("张栋梁", "張棟樑")]
+    public void ConvertsSimplifiedToTaiwanStandard(string input, string expected) =>
+        Assert.Equal(expected, Converter.Convert(input));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Hello, world! 123")]
+    [InlineData("已經是繁體中文了。")]
+    [InlineData("emoji 😀 不受影響")]
+    public void LeavesOtherTextUnchanged(string input) => Assert.Equal(input, Converter.Convert(input));
+
+    [Fact]
+    public void NullBecomesEmpty() => Assert.Equal("", Converter.Convert(null));
+
+    [Fact]
+    public void LoneSurrogateDoesNotThrow() => Assert.Equal("\ud800發", Converter.Convert("\ud800发"));
+
+    [Fact]
+    public void NormalizesCompatibilityIdeographs() => Assert.Equal("豈", Converter.Convert("\uF900"));
+
+    /// <summary>和 OpenCC 1.4.2 的 s2tw 逐筆比對（資料由 scripts/opencc/build_s2tw.py 產生）。</summary>
+    [Fact]
+    public void MatchesOpenCC()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Data", "s2tw-golden.tsv");
+        var cases = File.ReadAllLines(path, Encoding.UTF8).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
+        Assert.True(cases.Count > 400);
+        foreach (var line in cases)
+        {
+            var parts = line.Split('\t');
+            Assert.Equal(parts[1], Converter.Convert(parts[0]));
+        }
+    }
+
+    [Fact]
+    public void ParseRejectsDataBeforeSection() =>
+        Assert.Throws<FormatException>(() => ChineseConverter.Parse(new StringReader("a\tb\n")));
+
+    [Fact]
+    public void ParsedTablesFollowOpenCCRules()
+    {
+        var data = """
+            [normalize]
+            [phrases]
+            干净	乾淨
+            [characters]
+            干	幹
+            净	淨
+            [variants]
+            淨	净
+            """;
+        var converter = ChineseConverter.Parse(new StringReader(data));
+        // 「干净」整段用詞組；後面落單的「干」用單字表；台灣字形表會套用在每一段的結果上。
+        Assert.Equal("乾净幹", converter.Convert("干净干"));
+    }
+
+    [Fact]
+    public void EnglishLanguageSkipsConversion()
+    {
+        Assert.True(new AppSettings().ShouldConvertToTraditional);
+        Assert.False((new AppSettings() with { Language = TranscriptionLanguage.En }).ShouldConvertToTraditional);
+        Assert.False((new AppSettings() with { ConvertToTraditional = false }).ShouldConvertToTraditional);
     }
 }

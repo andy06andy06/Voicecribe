@@ -8,6 +8,7 @@ using Voicecribe.App.Overlay;
 using Voicecribe.Core.Audio;
 using Voicecribe.Core.Models;
 using Voicecribe.Core.Stt;
+using Voicecribe.Core.Text;
 
 namespace Voicecribe.App;
 
@@ -294,6 +295,21 @@ public sealed class AppCoordinator : IDisposable
             SetState(DictationState.Idle);
             _overlay.ShowToast(ToastKind.Info, "沒有辨識到任何文字。");
             return;
+        }
+
+        if (settings.ShouldConvertToTraditional)
+        {
+            var original = text;
+            try
+            {
+                text = await Task.Run(() => ChineseConverter.SimplifiedToTaiwan.Convert(original));
+            }
+            catch (Exception ex)
+            {
+                // 轉換失敗時照樣使用原本的轉錄結果，不要讓使用者的內容消失。
+                Log.Error("簡轉繁失敗，改用原本的文字", ex);
+                text = original;
+            }
         }
 
         _state.AddHistory(new HistoryEntry

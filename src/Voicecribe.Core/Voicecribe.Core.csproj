@@ -5,6 +5,10 @@
     <RootNamespace>Voicecribe.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- 簡轉繁資料（由 scripts/opencc/build_s2tw.py 產生），資源名稱是 Voicecribe.Core.Text.s2tw.txt -->
+    <EmbeddedResource Include="Text\s2tw.txt" LogicalName="Voicecribe.Core.Text.s2tw.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Voicecribe.Core.Tests" />
   </ItemGroup>
 </Project>

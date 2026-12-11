@@ -89,6 +89,8 @@ public partial class App : Application
         var hook = new KeyboardHook(state.Settings.DictationHotkeys);
         var coordinator = new AppCoordinator(state, hook, overlay);
         _services = new AppServices(state, hook, overlay, coordinator) { Quit = Quit };
+        // 在背景先載入簡轉繁資料，第一次口述時就不用等。
+        Voicecribe.Core.Text.ChineseConverter.Preload();
         _tray = new TrayIcon(_services);
         _services.Tray = _tray;
 

@@ -87,6 +87,7 @@ public partial class SettingsWindow : Window
 
         LoadMicrophones();
 
+        TraditionalToggle.IsChecked = s.ConvertToTraditional;
         SoundsToggle.IsChecked = s.InteractionSounds;
         MuteToggle.IsChecked = s.MuteWhileDictating;
         RestoreClipboardToggle.IsChecked = s.RestoreClipboard;
@@ -206,7 +207,8 @@ public partial class SettingsWindow : Window
     {
         if (_loading || sender is not CheckBox toggle) return;
         bool on = toggle.IsChecked == true;
-        if (toggle == SoundsToggle) _services.State.UpdateSettings(s => s with { InteractionSounds = on });
+        if (toggle == TraditionalToggle) _services.State.UpdateSettings(s => s with { ConvertToTraditional = on });
+        else if (toggle == SoundsToggle) _services.State.UpdateSettings(s => s with { InteractionSounds = on });
         else if (toggle == MuteToggle) _services.State.UpdateSettings(s => s with { MuteWhileDictating = on });
         else if (toggle == RestoreClipboardToggle) _services.State.UpdateSettings(s => s with { RestoreClipboard = on });
         else if (toggle == LaunchToggle) _services.State.UpdateSettings(s => s with { LaunchAtLogin = on });
