@@ -31,6 +31,8 @@ struct MainView: View {
     @Environment(\.coordinator) private var coordinator
     @State private var selection: SidebarItem = .home
     @State private var showSettings = false
+    /// 主視窗目前的大小，用來決定設定視窗的大小（不要比主視窗還大）。
+    @State private var windowSize: CGSize = .zero
 
     var body: some View {
         Group {
@@ -40,7 +42,7 @@ struct MainView: View {
             } else {
                 HStack(spacing: 0) {
                     Sidebar(selection: $selection, showSettings: $showSettings)
-                        .frame(width: 210)
+                        .frame(width: Metrics.sidebarWidth)
                     // 換頁時內容直接切換，不做動畫。
                     detail
                         .padding(.top, 24) // 標題列的高度
@@ -51,9 +53,10 @@ struct MainView: View {
             }
         }
         .animation(Motion.standard, value: state.settings.onboardingCompleted)
-        .frame(minWidth: 860, minHeight: 560)
+        .frame(minWidth: Metrics.windowMinSize.width, minHeight: Metrics.windowMinSize.height)
+        .readSize($windowSize)
         .sheet(isPresented: $showSettings) {
-            SettingsView()
+            SettingsView(availableSize: windowSize)
                 .environmentObject(state)
                 .environmentObject(permissions)
                 .environment(\.coordinator, coordinator)
@@ -253,6 +256,49 @@ enum Metrics {
     static let hairline: Double = 0.08
     /// 浮動膠囊外圍留給陰影的空間。
     static let overlayInset: CGFloat = 10
+    /// 主視窗的最小尺寸（AppKit 視窗與 SwiftUI 內容用同一組數字，避免內容被裁掉）。
+    static let windowMinSize = CGSize(width: 720, height: 500)
+    static let sidebarWidth: CGFloat = 200
+    /// 各頁內容的最大寬度；視窗再寬時置中，避免一行文字拉得太長。
+    static let pageMaxWidth: CGFloat = 1040
+    static let pageHorizontalPadding: CGFloat = 28
+    static let pageVerticalPadding: CGFloat = 24
+}
+
+extension View {
+    /// 主視窗各頁的內容區：左右留白、限制最大寬度，視窗很寬時置中。
+    func pageContent() -> some View {
+        padding(.horizontal, Metrics.pageHorizontalPadding)
+            .padding(.vertical, Metrics.pageVerticalPadding)
+            .frame(maxWidth: Metrics.pageMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+    }
+
+    /// 量出這個 view 實際拿到的寬度，寬度改變時更新（用來做響應式版面）。
+    func readWidth(_ width: Binding<CGFloat>) -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { width.wrappedValue = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, newValue in
+                        width.wrappedValue = newValue
+                    }
+            }
+        )
+    }
+
+    /// 量出這個 view 實際拿到的大小，大小改變時更新。
+    func readSize(_ size: Binding<CGSize>) -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { size.wrappedValue = proxy.size }
+                    .onChange(of: proxy.size) { _, newValue in
+                        size.wrappedValue = newValue
+                    }
+            }
+        )
+    }
 }
 
 extension Font {

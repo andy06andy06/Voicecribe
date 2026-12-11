@@ -71,9 +71,7 @@ struct HistoryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
-            .frame(maxWidth: 1000, alignment: .leading)
+            .pageContent()
             .animation(Motion.standard, value: state.history.map(\.id))
             .animation(Motion.standard, value: query)
         }
@@ -129,8 +127,9 @@ struct HistoryView: View {
                     Text("選擇在這台 Mac 上保留歷史紀錄的時間。")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
+                Spacer(minLength: 12)
                 Picker("", selection: $state.settings.historyRetention) {
                     ForEach(HistoryRetention.allCases, id: \.self) { retention in
                         Text(retention.displayName).tag(retention)
@@ -143,9 +142,10 @@ struct HistoryView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("您的資料保持私密", systemImage: "lock")
                     .font(.headline)
-                Text("轉錄內容只存在這台 Mac 上（不保存錄音），語音只會送到你設定的本地伺服器。")
+                Text("轉錄內容只存在這台 Mac 上（不保存錄音），語音只會送到你在設定裡指定的伺服器。")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()

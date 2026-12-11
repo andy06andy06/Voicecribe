@@ -71,14 +71,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 .environmentObject(permissions)
                 .environment(\.coordinator, coordinator)
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
+                contentRect: NSRect(x: 0, y: 0, width: 980, height: 660),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
             window.title = "Voicecribe"
             window.titlebarAppearsTransparent = true
-            window.minSize = NSSize(width: 760, height: 520)
+            window.contentMinSize = Metrics.windowMinSize
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: root)
             window.center()

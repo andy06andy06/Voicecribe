@@ -27,9 +27,24 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
 /// 設定：從側欄左下角的齒輪開啟的彈出視窗。左邊分頁，右邊捲動內容。
 struct SettingsView: View {
+    /// 主視窗的大小。設定視窗是附在主視窗上的 sheet，比主視窗大的話會超出視窗邊緣。
+    var availableSize: CGSize = .zero
+
     @Environment(\.dismiss) private var dismiss
     @State private var tab: SettingsTab = .general
     @Namespace private var tabHighlight
+
+    private static let preferredSize = CGSize(width: 780, height: 580)
+    private static let minimumSize = CGSize(width: 600, height: 420)
+
+    /// 理想是 780 × 580；主視窗比較小時縮小，四周留一點邊。
+    private var size: CGSize {
+        guard availableSize.width > 0, availableSize.height > 0 else { return Self.preferredSize }
+        return CGSize(
+            width: min(Self.preferredSize.width, max(Self.minimumSize.width, availableSize.width - 60)),
+            height: min(Self.preferredSize.height, max(Self.minimumSize.height, availableSize.height - 60))
+        )
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -75,7 +90,7 @@ struct SettingsView: View {
                 .padding(12)
             }
         }
-        .frame(width: 780, height: 580)
+        .frame(width: size.width, height: size.height)
     }
 }
 
@@ -206,6 +221,7 @@ private struct SettingsPane<Content: View>: View {
             VStack(alignment: .leading, spacing: 22) {
                 Text(title)
                     .font(.system(size: 24, weight: .bold))
+                    .padding(.trailing, 36) // 右上角的關閉按鈕
                 content
             }
             .padding(.horizontal, 26)
@@ -434,8 +450,9 @@ private struct ServicesSettingsPane: View {
 
     var body: some View {
         SettingsPane(title: "服務") {
-            Text("Voicecribe 把錄音送到你本機或區域網路的語音轉文字伺服器，資料不會送到雲端。")
+            Text("Voicecribe 只會把錄音送到你在下面指定的語音轉文字伺服器，錄音不會存檔。")
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             SettingsSection(title: "語音轉文字（Cohere Transcribe）") {
                 SettingsRow(title: "使用 Mock 轉寫", detail: "伺服器還沒架好時，用範例文字測試整個流程。") {
@@ -447,17 +464,17 @@ private struct ServicesSettingsPane: View {
                     SettingsRow(title: "伺服器位址", detail: "vLLM 的 OpenAI 相容 API，例如 http://localhost:8000。") {
                         TextField("", text: $state.settings.sttEndpoint, prompt: Text("http://localhost:8000"))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 260)
+                            .frame(minWidth: 180, idealWidth: 260, maxWidth: 260)
                     }
                     SettingsRow(title: "模型名稱", detail: "和 vllm serve 啟動時的模型名稱相同。") {
                         TextField("", text: $state.settings.sttModel, prompt: Text("CohereLabs/cohere-transcribe-03-2026"))
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 260)
+                            .frame(minWidth: 180, idealWidth: 260, maxWidth: 260)
                     }
                     SettingsRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
                         SecureField("", text: $state.settings.sttAPIKey)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 260)
+                            .frame(minWidth: 180, idealWidth: 260, maxWidth: 260)
                     }
                     SettingsRow(title: "送出字典詞彙", detail: "把字典詞彙當作 prompt 一起送出。模型不支援時請關閉。") {
                         Toggle("", isOn: $state.settings.sttSendDictionaryPrompt)

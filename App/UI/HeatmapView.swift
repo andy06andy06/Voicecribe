@@ -2,17 +2,28 @@ import SwiftUI
 import VoicecribeCore
 
 /// 每日使用熱力圖：7 列（週日到週六）× N 週，可以用左右箭頭往前後翻。
+/// 顯示的週數依可用寬度決定，視窗變窄時減少週數，不會超出卡片。
 struct HeatmapView: View {
     let entries: [HistoryEntry]
 
-    /// 一次顯示的週數。
-    var visibleWeeks = 30
     /// 往前翻了幾頁（0 = 最新）。
     @State private var page = 0
     @State private var hovered: HeatmapDay?
+    @State private var width: CGFloat = 0
 
     private let cell: CGFloat = 14
     private let gap: CGFloat = 4
+    private let labelWidth: CGFloat = 12
+    private let minWeeks = 8
+    /// 最多顯示一年。
+    private let maxWeeks = 53
+
+    /// 一次顯示的週數：星期標籤後面能放幾欄就放幾欄。還沒量到寬度時先用 26 週。
+    private var visibleWeeks: Int {
+        guard width > 0 else { return 26 }
+        let fit = Int(((width - labelWidth) / (cell + gap)).rounded(.down))
+        return min(max(fit, minWeeks), maxWeeks)
+    }
     private static let weekdayLabels = ["S", "M", "T", "W", "T", "F", "S"]
     private static let monthNames = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
 
@@ -28,6 +39,21 @@ struct HeatmapView: View {
 
     var body: some View {
         let weeks = self.weeks
+        VStack(alignment: .leading, spacing: 0) {
+            // 用零高度的透明列量出可用寬度。量內容本身的話，內容太寬時量到的會是內容的寬度，週數就不會變少。
+            Color.clear
+                .frame(height: 0)
+                .frame(maxWidth: .infinity)
+                .readWidth($width)
+            grid(weeks)
+        }
+        .onChange(of: visibleWeeks) { _, _ in
+            // 週數改變時，原本的頁碼對應到的日期也會變，回到最新的一頁比較不會混亂。
+            page = 0
+        }
+    }
+
+    private func grid(_ weeks: [HeatmapWeek]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: gap) {
                 // 星期標籤
@@ -36,7 +62,7 @@ struct HeatmapView: View {
                         Text(Self.weekdayLabels[i])
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 12, height: cell)
+                            .frame(width: labelWidth, height: cell)
                     }
                 }
                 ForEach(weeks) { week in
@@ -53,7 +79,7 @@ struct HeatmapView: View {
 
             // 月份標籤：在每個月的第一週下方標示
             HStack(spacing: gap) {
-                Color.clear.frame(width: 12, height: 12)
+                Color.clear.frame(width: labelWidth, height: 12)
                 ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
                     Text(monthLabel(for: week, index: index, in: weeks))
                         .font(.system(size: 9))
@@ -75,10 +101,11 @@ struct HeatmapView: View {
                     Text("\(Formatters.fullDate.string(from: hovered.date))：\(hovered.words) 字")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                         .transition(.opacity)
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
                 Text("較少").font(.caption2).foregroundStyle(.secondary)
                 ForEach(1...4, id: \.self) { level in

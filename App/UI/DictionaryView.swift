@@ -1,7 +1,7 @@
 import SwiftUI
 import VoicecribeCore
 
-/// 字典：三欄詞彙卡片，右上角「新增單字」與搜尋；滑鼠移到卡片上可編輯或刪除。
+/// 字典：詞彙卡片（欄數依視窗寬度自動調整），右上角「新增單字」與搜尋；滑鼠移到卡片上可編輯或刪除。
 struct DictionaryView: View {
     @EnvironmentObject var state: AppState
     @State private var showAdd = false
@@ -37,6 +37,7 @@ struct DictionaryView: View {
 
                 Text("加入人名、公司或產品名稱、專業術語。在 設定 › 服務 開啟「送出字典詞彙」後，會提供給語音轉文字伺服器參考。")
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if showSearch {
                     TextField("搜尋字典", text: $query)
@@ -61,7 +62,7 @@ struct DictionaryView: View {
                         .padding(.top, 40)
                         .transition(.opacity)
                 } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
                         ForEach(filtered) { term in
                             TermCard(term: term, onEdit: { editing = term })
                                 .transition(Motion.pop)
@@ -69,9 +70,7 @@ struct DictionaryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
-            .frame(maxWidth: 1000, alignment: .leading)
+            .pageContent()
             .animation(Motion.standard, value: filtered.map(\.id))
             .animation(Motion.standard, value: state.dictionary.isEmpty)
         }

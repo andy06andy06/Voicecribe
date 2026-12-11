@@ -2,46 +2,90 @@ import SwiftUI
 import VoicecribeCore
 
 /// 首頁：「說話，不要打字」、4 張統計卡、使用熱力圖、App 類別圓餅圖，右側顯示快捷鍵。
+/// 視窗窄的時候，快捷鍵移到標題下方，統計卡改成兩欄。
 struct HomeView: View {
     @EnvironmentObject var state: AppState
+    @State private var width: CGFloat = 0
+
+    /// 快捷鍵欄的寬度與間距。
+    private let sideColumnWidth: CGFloat = 200
+    private let columnSpacing: CGFloat = 24
+
+    /// 內容區（扣掉左右留白）的寬度。
+    private var contentWidth: CGFloat {
+        min(width, Metrics.pageMaxWidth) - Metrics.pageHorizontalPadding * 2
+    }
+
+    /// 寬度不夠放右側欄時，改成上下排列。量到寬度之前先用寬版。
+    private var isCompact: Bool {
+        width > 0 && contentWidth < 640
+    }
+
+    /// 主要欄位的寬度，用來決定統計卡要排幾欄。
+    private var mainColumnWidth: CGFloat {
+        isCompact ? contentWidth : contentWidth - sideColumnWidth - columnSpacing
+    }
 
     var body: some View {
-        let stats = state.stats
         ScrollView {
-            HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("說話，不要打字")
-                        .font(.pageTitle)
-                        .padding(.bottom, 8)
-
-                    Text("洞察")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                        StatCard(value: Formatters.compact(stats.totalWords), unit: "字", title: "口述字數")
-                        DurationStatCard(seconds: stats.timeSaved, title: "節省時間")
-                        StatCard(value: "\(Int(stats.averageWPM.rounded()))", unit: "每分鐘字數", title: "平均口述速度")
-                        DurationStatCard(seconds: stats.totalDuration, title: "總口述時間")
+            Group {
+                if isCompact {
+                    VStack(alignment: .leading, spacing: 16) {
+                        title
+                        ShortcutsCard(compact: true)
+                        mainColumn
                     }
+                } else {
+                    HStack(alignment: .top, spacing: columnSpacing) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            title
+                            mainColumn
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                    HeatmapCard(stats: stats)
-
-                    CategoryCard()
-
-                    if state.settings.sttUseMock {
-                        Label("目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 串接 Cohere Transcribe 2。", systemImage: "info.circle")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        ShortcutsCard(compact: false)
+                            .frame(width: sideColumnWidth)
+                            .padding(.top, 60)
                     }
                 }
-                .frame(maxWidth: 820, alignment: .leading)
-
-                ShortcutsColumn()
-                    .frame(width: 190)
             }
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
+            .pageContent()
+        }
+        .readWidth($width)
+    }
+
+    private var title: some View {
+        Text("說話，不要打字")
+            .font(.pageTitle)
+            .padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private var mainColumn: some View {
+        let stats = state.stats
+        // 夠寬時 4 張卡排一列，否則 2 × 2。
+        let columnCount = mainColumnWidth >= 640 ? 4 : 2
+
+        Text("洞察")
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(.secondary)
+
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columnCount), spacing: 14) {
+            StatCard(value: Formatters.compact(stats.totalWords), unit: "字", title: "口述字數")
+            DurationStatCard(seconds: stats.timeSaved, title: "節省時間")
+            StatCard(value: "\(Int(stats.averageWPM.rounded()))", unit: "每分鐘字數", title: "平均口述速度")
+            DurationStatCard(seconds: stats.totalDuration, title: "總口述時間")
+        }
+
+        HeatmapCard(stats: stats)
+
+        CategoryCard()
+
+        if state.settings.sttUseMock {
+            Label("目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 連接語音轉文字伺服器。", systemImage: "info.circle")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -61,6 +105,8 @@ struct StatCard: View {
                 Text(unit)
                     .font(.system(size: 12, weight: .semibold))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .animation(Motion.standard, value: value)
             Text(title)
                 .font(.callout)
@@ -95,6 +141,8 @@ struct DurationStatCard: View {
                         .font(.system(size: 12, weight: .semibold))
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .animation(Motion.standard, value: Int(seconds.rounded()))
             Text(title)
                 .font(.callout)
@@ -166,7 +214,7 @@ private struct CategoryCard: View {
                     .transition(.opacity)
             } else {
                 CategoryPieView(shares: shares)
-                    .frame(height: 200)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(.opacity)
             }
         }
@@ -175,12 +223,34 @@ private struct CategoryCard: View {
     }
 }
 
-/// 右側欄：目前的口述快捷鍵與使用提示。
-private struct ShortcutsColumn: View {
+/// 目前的口述快捷鍵與使用提示。寬版放在右側欄，窄版放在標題下方（橫向排列）。
+private struct ShortcutsCard: View {
     @EnvironmentObject var state: AppState
+    let compact: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        Group {
+            if compact {
+                HStack(alignment: .center, spacing: 16) {
+                    keys
+                    Divider().frame(height: 28)
+                    hint
+                    Spacer(minLength: 0)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    keys
+                    Divider().padding(.vertical, 4)
+                    hint
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
+    }
+
+    private var keys: some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text("口述")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -188,15 +258,15 @@ private struct ShortcutsColumn: View {
                 HStack(spacing: 4) {
                     ForEach(combo.parts, id: \.self) { KeyCap(label: $0) }
                 }
+                .fixedSize()
             }
-            Divider().padding(.vertical, 4)
-            Text("按一下開始說話，再按一下就會把文字輸入到游標位置。錄音中按 Esc 可以取消。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
-        .padding(.top, 60)
+    }
+
+    private var hint: some View {
+        Text("按一下開始說話，再按一下就會把文字輸入到游標位置。錄音中按 Esc 可以取消。")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
