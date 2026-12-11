@@ -280,6 +280,36 @@ public static class SmokeTest
                 Trace($"after undo: state {s.Coordinator.State}, history {s.State.History.Count} (expect +2), text = \"{box.Text}\"");
                 window.Close();
             });
+            Step("系統匣圖示", () =>
+            {
+                using var tray = new TrayIcon(s);
+                Pump(TimeSpan.FromMilliseconds(200));
+            });
+            Step("登入時自動啟動", () =>
+            {
+                bool before = LaunchAtLogin.IsEnabled();
+                LaunchAtLogin.Apply(true);
+                bool on = LaunchAtLogin.IsEnabled();
+                LaunchAtLogin.Apply(before);
+                Trace($"enabled after apply(true) = {on}, restored = {LaunchAtLogin.IsEnabled() == before}");
+                if (!on) throw new InvalidOperationException("沒有寫入 Run 機碼");
+            });
+            Step("確認對話框", () =>
+            {
+                // 對話框是 modal：用計時器截圖後關掉
+                var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(400) };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    var dialog = Application.Current.Windows.OfType<Window>().LastOrDefault(w => w.IsVisible && w.Title == "刪除全部紀錄");
+                    if (dialog is null) return;
+                    try { Capture(dialog, Path.Combine(outputDirectory, "dialog-confirm-dark.png")); }
+                    finally { dialog.Close(); }
+                };
+                timer.Start();
+                bool result = Dialogs.Confirm(null, "刪除全部紀錄", "所有歷史紀錄都會被刪除，而且無法復原。", "全部刪除");
+                Trace("dialog closed, result = " + result + " (expect False)");
+            });
             Step("關閉視窗", () => s.CloseAllWindows());
         }
         finally
@@ -347,7 +377,9 @@ public static class SmokeTest
         Size size;
         if (show)
         {
-            size = new Size(double.IsNaN(window.Width) ? 900 : window.Width, double.IsNaN(window.Height) ? 600 : window.Height);
+            size = window.IsVisible && element.ActualWidth > 0
+                ? new Size(element.ActualWidth + element.Margin.Left + element.Margin.Right, element.ActualHeight + element.Margin.Top + element.Margin.Bottom)
+                : new Size(double.IsNaN(window.Width) ? 900 : window.Width, double.IsNaN(window.Height) ? 600 : window.Height);
             // 固定大小，避免之後的排版用沒有大小的視窗重新量測
             element.Width = Math.Max(1, size.Width - element.Margin.Left - element.Margin.Right);
             element.Height = Math.Max(1, size.Height - element.Margin.Top - element.Margin.Bottom);
