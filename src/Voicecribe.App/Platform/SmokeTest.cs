@@ -26,6 +26,7 @@ public static class SmokeTest
         int failures = 0;
         Directory.CreateDirectory(outputDirectory);
         string reportPath = Path.Combine(outputDirectory, "report.txt");
+        _reportPath = reportPath;
         File.WriteAllText(reportPath, "");
 
         // 看門狗：某一步卡住超過 60 秒就寫下是哪一步，然後結束
@@ -91,7 +92,11 @@ public static class SmokeTest
                 {
                     Step($"主視窗 {page} ({suffix})", () =>
                     {
-                        s.Main.ShowPage(page);
+                        Trace("main window");
+                        var main = s.Main;
+                        Trace("main window created");
+                        main.ShowPage(page);
+                        Trace("page " + page);
                         Capture(s.Main, Path.Combine(outputDirectory, $"main-{page}-{suffix}.png"));
                     });
                 }
@@ -100,6 +105,7 @@ public static class SmokeTest
                     Step($"設定 {tab} ({suffix})", () =>
                     {
                         var window = new SettingsWindow(s);
+                        Trace("settings created");
                         window.ShowTab(tab);
                         Capture(window, Path.Combine(outputDirectory, $"settings-{tab}-{suffix}.png"));
                         window.Close();
@@ -201,51 +207,61 @@ public static class SmokeTest
             state.AddTerm(term);
     }
 
+    private static string? _reportPath;
+    private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+
+    private static void Trace(string message)
+    {
+        if (_reportPath is not null)
+            File.AppendAllText(_reportPath, $"       {Clock.ElapsedMilliseconds,7} ms  {message}{Environment.NewLine}");
+    }
+
+    /// <summary>不顯示視窗，直接量測、排版內容再畫成 PNG（CI 的工作階段可能沒有桌面）。</summary>
     private static void Capture(Window window, string path, bool show = true)
     {
-        if (show)
-        {
-            window.ShowActivated = false;
-            window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.Left = 0;
-            window.Top = 0;
-            window.Show();
-        }
-        Pump(TimeSpan.FromMilliseconds(150));
-        window.UpdateLayout();
-
+        Trace("capture start " + Path.GetFileName(path));
         var element = (FrameworkElement)window.Content;
-        double width = Math.Max(1, show ? window.ActualWidth : element.ActualWidth + element.Margin.Left + element.Margin.Right);
-        double height = Math.Max(1, show ? window.ActualHeight : element.ActualHeight + element.Margin.Top + element.Margin.Bottom);
-        Visual target = show ? element : window;
+        Size size;
         if (show)
         {
-            width = element.ActualWidth;
-            height = element.ActualHeight;
+            size = new Size(double.IsNaN(window.Width) ? 900 : window.Width, double.IsNaN(window.Height) ? 600 : window.Height);
+            element.Measure(size);
+            element.Arrange(new Rect(size));
         }
+        else
+        {
+            // 浮動膠囊：依內容大小
+            element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var desired = element.DesiredSize;
+            element.Arrange(new Rect(desired));
+            size = new Size(Math.Max(1, desired.Width), Math.Max(1, desired.Height));
+        }
+        Trace("measured");
+        element.UpdateLayout();
+        Trace("layout done");
 
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
             var background = show ? window.Background : new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80));
-            context.DrawRectangle(background ?? Brushes.White, null, new Rect(0, 0, width, height));
-            context.DrawRectangle(new VisualBrush(target) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
-                null, new Rect(0, 0, width, height));
+            context.DrawRectangle(background ?? Brushes.White, null, new Rect(size));
+            context.DrawRectangle(new VisualBrush(element) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
+                null, new Rect(size));
         }
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(width), (int)Math.Ceiling(height), 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height), 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
+        Trace("rendered");
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(path);
         encoder.Save(stream);
-
-        if (show) window.Hide();
+        Trace("saved");
     }
 
     private static void Pump(TimeSpan duration)
     {
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = duration };
+        var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = duration };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
