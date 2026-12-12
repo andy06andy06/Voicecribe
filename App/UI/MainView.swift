@@ -84,9 +84,13 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 15, weight: .bold))
+            HStack(spacing: 8) {
+                // App 圖示（Assets 裡裁掉邊距的版本，AppIcon 本身有 macOS 規定的留白與陰影，放在這裡會顯得太小）
+                Image("AppLogo")
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
                 Text("Voicecribe")
                     .font(.system(size: 19, weight: .bold))
             }
