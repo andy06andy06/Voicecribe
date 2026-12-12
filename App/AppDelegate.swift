@@ -85,6 +85,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             window.contentView = NSHostingView(rootView: root)
             window.center()
             window.setFrameAutosaveName("VoicecribeMainWindow")
+            // 舊版存下的視窗可能比現在的最小寬度窄，還原後放大到最小尺寸。
+            let minFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: Metrics.windowMinSize))
+            if window.frame.width < minFrame.width || window.frame.height < minFrame.height {
+                var frame = window.frame
+                frame.size.width = max(frame.width, minFrame.width)
+                frame.size.height = max(frame.height, minFrame.height)
+                window.setFrame(frame, display: false)
+            }
             window.delegate = self
             mainWindow = window
         }

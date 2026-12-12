@@ -270,13 +270,19 @@ enum Metrics {
     static let hairline: Double = 0.08
     /// 浮動膠囊外圍留給陰影的空間。
     static let overlayInset: CGFloat = 10
-    /// 主視窗的最小尺寸（AppKit 視窗與 SwiftUI 內容用同一組數字，避免內容被裁掉）。
-    static let windowMinSize = CGSize(width: 720, height: 500)
     static let sidebarWidth: CGFloat = 200
     /// 各頁內容的最大寬度；視窗再寬時置中，避免一行文字拉得太長。
     static let pageMaxWidth: CGFloat = 1040
     static let pageHorizontalPadding: CGFloat = 28
     static let pageVerticalPadding: CGFloat = 24
+    /// 首頁維持「左邊統計＋右邊快捷鍵欄」所需的最小內容寬度。
+    static let homeWideContentWidth: CGFloat = 640
+    /// 主視窗的最小尺寸（AppKit 視窗與 SwiftUI 內容用同一組數字，避免內容被裁掉）。
+    /// 寬度剛好讓首頁維持兩欄版面，不再往下縮成上下排列。
+    static let windowMinSize = CGSize(
+        width: sidebarWidth + homeWideContentWidth + pageHorizontalPadding * 2,
+        height: 500
+    )
 }
 
 /// 主視窗內容區（視窗寬度扣掉側欄）的寬度，由 MainView 從視窗大小算出來往下傳。

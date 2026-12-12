@@ -21,7 +21,7 @@ struct HomeView: View {
 
     /// 寬度不夠放右側欄時，改成上下排列。量到寬度之前先用寬版。
     private var isCompact: Bool {
-        width > 0 && contentWidth < 640
+        width > 0 && contentWidth < Metrics.homeWideContentWidth
     }
 
     /// 主要欄位的寬度，用來決定統計卡要排幾欄。
