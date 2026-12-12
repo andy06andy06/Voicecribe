@@ -140,11 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let hotkeyName = state.settings.primaryHotkeyName
         let toggleTitle: String
         switch state.phase {
-        case .idle: toggleTitle = "開始聽寫（按一下 \(hotkeyName)）"
-        case .recording: toggleTitle = "結束聽寫（再按一下 \(hotkeyName)）"
+        case .idle: toggleTitle = "開始聽寫"
+        case .recording: toggleTitle = "結束聽寫"
         case .processing: toggleTitle = "轉寫中…"
         }
         let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(toggleDictation), keyEquivalent: "")
@@ -160,11 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         menu.addItem(.separator())
 
-        if let last = state.history.first {
-            let preview = last.text.replacingOccurrences(of: "\n", with: " ")
-            let header = NSMenuItem(title: "最近一次：\(preview.prefix(28))\(preview.count > 28 ? "…" : "")", action: nil, keyEquivalent: "")
-            header.isEnabled = false
-            menu.addItem(header)
+        if !state.history.isEmpty {
             let copy = NSMenuItem(title: "複製最近一次結果", action: #selector(copyLast), keyEquivalent: "")
             copy.target = self
             menu.addItem(copy)
