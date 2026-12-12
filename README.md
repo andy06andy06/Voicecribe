@@ -45,15 +45,26 @@ Voicecribe 是 Windows 的語音輸入工具。在任何 App 裡，例如記事�
 
 ## 安裝
 
-Voicecribe 目前要從原始碼打包成執行檔。整個過程只需要在 PowerShell 執行幾個指令，不需要會寫程式。
+有兩種安裝方式：
 
-> 如果你拿到的是別人已經打包好的 `Voicecribe.exe`，可以直接跳到[步驟 4](#4-放到固定位置並執行)。
+- **[下載執行檔](#方法一下載執行檔)**：最簡單，不需要安裝任何開發工具。
+- **[從原始碼打包](#方法二從原始碼打包)**：需要 Git 與 .NET 8 SDK。
 
-### 1. 準備工具（只需要做一次）
+### 方法一：下載執行檔
+
+1. 到 [Releases](https://github.com/andy06andy06/Voicecribe/releases) 下載最新版的 `Voicecribe-版本-win-x64.exe`。
+2. 照下面的[放到固定位置並執行](#4-放到固定位置並執行)放好並執行。建議把檔名改成 `Voicecribe.exe`，之後更新時直接覆蓋，「登入時自動啟動」才不會失效。
+3. 第一次執行會出現 SmartScreen，見[第一次執行會出現 SmartScreen](#第一次執行會出現-smartscreen)。
+
+### 方法二：從原始碼打包
+
+整個過程只需要在 PowerShell 執行幾個指令，不需要會寫程式。
+
+#### 1. 準備工具（只需要做一次）
 
 安裝 [Git](https://git-scm.com/download/win) 和 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。安裝完後，**重新開啟** PowerShell。
 
-### 2. 下載原始碼
+#### 2. 下載原始碼
 
 ```powershell
 git clone -b claude/windows-wpf https://github.com/andy06andy06/Voicecribe.git $HOME\Developer\Voicecribe
@@ -63,7 +74,7 @@ git clone -b claude/windows-wpf https://github.com/andy06andy06/Voicecribe.git $
 cd $HOME\Developer\Voicecribe
 ```
 
-### 3. 打包
+#### 3. 打包
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
@@ -71,7 +82,7 @@ powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 
 完成後會產生 `dist\Voicecribe.exe`。
 
-### 4. 放到固定位置並執行
+#### 4. 放到固定位置並執行
 
 1. 把 `Voicecribe.exe` 放到一個之後不會移動的資料夾，例如 `%LOCALAPPDATA%\Programs\Voicecribe\`。
    「登入時自動啟動」會記住 exe 的位置，之後再移動的話，自動啟動就會失效。
@@ -162,7 +173,9 @@ vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
 ## 更新到新版本
 
 1. 系統匣圖示按右鍵 › **結束 Voicecribe**。
-2. 下載新的原始碼並重新打包：
+2. 取得新版的 exe：
+   - **用下載執行檔安裝的**：到 [Releases](https://github.com/andy06andy06/Voicecribe/releases) 下載新版，改名成 `Voicecribe.exe`。
+   - **從原始碼打包的**：下載新的原始碼並重新打包：
 
    ```powershell
    cd $HOME\Developer\Voicecribe
@@ -176,7 +189,7 @@ vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
    powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
    ```
 
-3. 用新的 `dist\Voicecribe.exe` 覆蓋原本放的那一個（位置要相同），再執行。
+3. 用新的 `Voicecribe.exe` 覆蓋原本放的那一個（位置要相同），再執行。
 
 你的歷史紀錄、字典和設定都會保留。
 

@@ -36,9 +36,20 @@ powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 1. 還原套件、執行測試
 2. 打包 `Voicecribe.exe`
 3. 執行自我檢查（見下方），並把截圖輸出到記錄裡
-4. 上傳 `Voicecribe-win-x64` artifact
+4. 把 exe 附加到 GitHub Release（只在 push 到這個 branch 時）
+5. 上傳 `Voicecribe-win-x64` artifact
 
 有 repo 存取權限的人，可以到 **Actions › Windows build** 最新一次成功的執行，從 **Artifacts** 下載 exe。
+
+### 發佈到 GitHub Release
+
+版本號在 `Directory.Build.props` 的 `<Version>`。push 到 `claude/windows-wpf` 時，如果已經有 `v<Version>` 這個 Release，而且裡面還沒有 `Voicecribe-<Version>-win-x64.exe`，就會自動附加上去；Release 不存在或檔案已經在，就略過，不會覆蓋。
+
+Mac 和 Windows 共用同一個 Release。發佈新版的順序：
+
+1. 兩邊都把版本號改成新版本（Windows：`Directory.Build.props`；Mac：`main` 的 `project.yml`）。
+2. 在 Mac 上打包 DMG，建立 Release `v<版本>` 並附上 DMG。
+3. push `claude/windows-wpf`（或在 Release 建立後再 push 一次），exe 會自動附加。
 
 ## 自我檢查
 

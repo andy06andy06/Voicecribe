@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # 需要寫入權限，才能把 exe 附加到 GitHub Release（見最後的「附加到 Release」）
+  contents: write
 
 jobs:
   build:
@@ -42,6 +43,35 @@ jobs:
           if (Test-Path "$out/report.txt") { Get-Content "$out/report.txt" } else { Write-Host "report.txt missing" }
           Get-ChildItem $out | Format-Table Name, Length
           if (-not $p.HasExited -or $p.ExitCode -ne 0) { Write-Host "::error::Smoke test failed"; exit 1 }
+
+      # 把 exe 附加到 GitHub Release：版本號取自 Directory.Build.props（例如 0.1.0 → Release v0.1.0）。
+      # Release 還沒建立、或已經有這個檔案時略過（不覆蓋已發佈的檔案）。
+      # 發佈新版：先改 Version，再建立 Release（Mac 版的 DMG 也放同一個），然後 push 這個 branch。
+      - name: Attach exe to GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/windows-wpf'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if (-not $version) { Write-Host "::error::Directory.Build.props 裡找不到 Version"; exit 1 }
+          $tag = "v$version"
+          $name = "Voicecribe-$version-win-x64.exe"
+          $assets = gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name' 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::notice::Release $tag 還沒建立，略過附加 $name"
+            $global:LASTEXITCODE = 0
+            exit 0
+          }
+          if ($assets -contains $name) {
+            Write-Host "::notice::Release $tag 已經有 $name，不覆蓋"
+            exit 0
+          }
+          Copy-Item dist/Voicecribe.exe $name
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          gh release upload $tag $name --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "::notice::已附加 $name 到 Release $tag（SHA-256：$hash）"
 
       - name: Print screenshots (base64, for remote review)
         if: always()
