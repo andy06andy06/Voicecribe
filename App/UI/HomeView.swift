@@ -11,6 +11,8 @@ struct HomeView: View {
     /// 快捷鍵欄的寬度與間距。
     private let sideColumnWidth: CGFloat = 200
     private let columnSpacing: CGFloat = 24
+    /// 熱力圖卡片的內距（用來算熱力圖可用的寬度）。
+    private let heatmapCardPadding: CGFloat = 18
 
     /// 內容區（扣掉左右留白）的寬度。
     private var contentWidth: CGFloat {
@@ -50,6 +52,8 @@ struct HomeView: View {
                     }
                 }
             }
+            // 內容寬度固定為算出來的可用寬度：裡面就算有東西太寬，也不會把整排卡片撐出視窗。
+            .frame(width: width > 0 ? max(0, contentWidth) : nil, alignment: .topLeading)
             .pageContent()
         }
     }
@@ -77,7 +81,7 @@ struct HomeView: View {
             DurationStatCard(seconds: stats.totalDuration, title: "總口述時間")
         }
 
-        HeatmapCard(stats: stats)
+        HeatmapCard(stats: stats, availableWidth: mainColumnWidth - heatmapCardPadding * 2)
 
         CategoryCard()
 
@@ -156,6 +160,8 @@ struct DurationStatCard: View {
 private struct HeatmapCard: View {
     @EnvironmentObject var state: AppState
     let stats: DictationStats
+    /// 卡片內可以放熱力圖的寬度；0 代表不知道（熱力圖自己量）。
+    var availableWidth: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -164,7 +170,7 @@ private struct HeatmapCard: View {
                 StreakNumber(value: stats.streakDays, title: "目前連續天數")
                 StreakNumber(value: stats.longestStreak, title: "最長連續天數")
             }
-            HeatmapView(entries: state.history)
+            HeatmapView(entries: state.history, availableWidth: max(0, availableWidth))
         }
         .card(padding: 18)
     }

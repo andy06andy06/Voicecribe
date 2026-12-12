@@ -5,6 +5,9 @@ import VoicecribeCore
 /// 顯示的週數依可用寬度決定，視窗變窄時減少週數，不會超出卡片。
 struct HeatmapView: View {
     let entries: [HistoryEntry]
+    /// 呼叫端算好的可用寬度（由視窗寬度推算）。有給就用它決定週數，不依賴量測，
+    /// 避免還沒量到寬度時先用預設週數把卡片撐寬。0 代表沒給，改用量測的寬度。
+    var availableWidth: CGFloat = 0
 
     /// 往前翻了幾頁（0 = 最新）。
     @State private var page = 0
@@ -18,8 +21,9 @@ struct HeatmapView: View {
     /// 最多顯示一年。
     private let maxWeeks = 53
 
-    /// 一次顯示的週數：星期標籤後面能放幾欄就放幾欄。還沒量到寬度時先用 26 週。
+    /// 一次顯示的週數：星期標籤後面能放幾欄就放幾欄。不知道寬度時先用 26 週。
     private var visibleWeeks: Int {
+        let width = availableWidth > 0 ? availableWidth : self.width
         guard width > 0 else { return 26 }
         let fit = Int(((width - labelWidth) / (cell + gap)).rounded(.down))
         return min(max(fit, minWeeks), maxWeeks)
