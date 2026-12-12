@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using Voicecribe.App.Native;
 using Voicecribe.App.Platform;
 using Voicecribe.App.Theme;
 
@@ -19,6 +21,7 @@ public partial class MainWindow : Window
         _services = services;
         InitializeComponent();
         ThemeManager.Attach(this);
+        SourceInitialized += (_, _) => HideCaptionText();
         _boundsPath = Path.Combine(_services.State.DataDirectory, "window.json");
         WindowPlacement.Restore(this, _boundsPath, restorePosition: true);
         _ = new SelectionIndicator(NavGroup, NavHighlight, [NavHome, NavHistory, NavDictionary]);
@@ -27,6 +30,30 @@ public partial class MainWindow : Window
         _services.Coordinator.StateChanged += _ => UpdateHints();
         UpdateHints();
         ShowPage("home");
+    }
+
+    /// <summary>
+    /// 標題列不畫「Voicecribe」文字（圖示與按鈕照舊）。
+    /// Title 仍保留，工作列、Alt+Tab 與工作管理員照常顯示名稱。
+    /// </summary>
+    private void HideCaptionText()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var options = new NativeMethods.WTA_OPTIONS
+        {
+            dwFlags = NativeMethods.WTNCA_NODRAWCAPTION,
+            dwMask = NativeMethods.WTNCA_NODRAWCAPTION,
+        };
+        try
+        {
+            NativeMethods.SetWindowThemeAttribute(hwnd, NativeMethods.WTA_NONCLIENT, ref options,
+                (uint)System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.WTA_OPTIONS>());
+        }
+        catch
+        {
+            // 失敗只是照常顯示標題，不影響使用。
+        }
     }
 
     /// <summary>關閉視窗時只是隱藏，App 繼續在系統匣執行。</summary>

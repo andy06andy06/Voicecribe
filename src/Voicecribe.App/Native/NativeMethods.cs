@@ -225,4 +225,18 @@ internal static class NativeMethods
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    // ---- 標題列不畫文字 ----
+    public const int WTA_NONCLIENT = 1;
+    public const uint WTNCA_NODRAWCAPTION = 0x1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WTA_OPTIONS
+    {
+        public uint dwFlags;
+        public uint dwMask;
+    }
+
+    [DllImport("uxtheme.dll")]
+    public static extern int SetWindowThemeAttribute(IntPtr hwnd, int eAttribute, ref WTA_OPTIONS pvAttribute, uint cbAttribute);
 }
