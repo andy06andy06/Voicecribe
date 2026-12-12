@@ -113,7 +113,7 @@ private struct Sidebar: View {
                     .font(.system(size: 19, weight: .bold))
             }
             .padding(.horizontal, 10)
-            .padding(.top, 34) // 讓出紅黃綠燈的位置
+            .padding(.top, 46) // 讓出紅黃綠燈的位置（側欄從視窗最上緣開始）
             .padding(.bottom, 14)
 
             ForEach(SidebarItem.allCases) { item in
@@ -143,22 +143,35 @@ private struct Sidebar: View {
                 Spacer()
             }
             .padding(.horizontal, 6)
-            .padding(.bottom, 10)
+            .padding(.bottom, 14)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // 圓角側欄：和視窗邊緣留 10 點，浮在聚焦背景上。
+        // 側欄貼齊視窗的上、左、下緣：左邊兩個角由視窗本身的圓角裁切，只有右邊兩個角是側欄自己的圓角。
+        // 這樣紅黃綠燈落在側欄裡面，不會壓到側欄的邊框。
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(palette.sidebar)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(palette.sidebarBorder)
+            UnevenRoundedRectangle(
+                topLeadingRadius: 0,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 16,
+                topTrailingRadius: 16,
+                style: .continuous
+            )
+            .fill(palette.sidebar)
+            .overlay(
+                // 邊框只要右邊那一側：上、左、下三邊往外推 1 點，落在視窗外面被裁掉
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 0,
+                    bottomLeadingRadius: 0,
+                    bottomTrailingRadius: 16,
+                    topTrailingRadius: 16,
+                    style: .continuous
                 )
+                .strokeBorder(palette.sidebarBorder)
+                .padding(EdgeInsets(top: -1, leading: -1, bottom: -1, trailing: 0))
+            )
+            .ignoresSafeArea()
         )
-        .padding(.top, 10)
-        .padding(.leading, 10)
-        .padding(.bottom, 10)
         .animation(Motion.standard, value: permissions.allGranted)
     }
 }

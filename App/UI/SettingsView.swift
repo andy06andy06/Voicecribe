@@ -34,10 +34,10 @@ struct SettingsView: View {
     @State private var tab: SettingsTab = .general
     @Namespace private var tabHighlight
 
-    private static let preferredSize = CGSize(width: 780, height: 580)
-    private static let minimumSize = CGSize(width: 600, height: 420)
+    private static let preferredSize = CGSize(width: 840, height: 640)
+    private static let minimumSize = CGSize(width: 640, height: 440)
 
-    /// 理想是 780 × 580；主視窗比較小時縮小，四周留一點邊。
+    /// 理想是 840 × 640；主視窗比較小時縮小，四周留一點邊。
     private var size: CGSize {
         guard availableSize.width > 0, availableSize.height > 0 else { return Self.preferredSize }
         return CGSize(
@@ -50,9 +50,9 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("設定")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 18, weight: .bold))
                     .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 12)
                 ForEach(SettingsTab.allCases) { item in
                     SettingsTabButton(tab: item, isSelected: tab == item, highlight: tabHighlight) {
                         tab = item
@@ -60,8 +60,8 @@ struct SettingsView: View {
                 }
                 Spacer()
             }
-            .padding(14)
-            .frame(width: 170)
+            .padding(16)
+            .frame(width: 190)
             .background(Color.primary.opacity(0.03))
 
             Divider()
@@ -90,8 +90,22 @@ struct SettingsView: View {
                 .padding(12)
             }
         }
+        // 設定裡的內文一律 14 點（系統預設 13 點）
+        .font(.system(size: SettingsFont.body))
         .frame(width: size.width, height: size.height)
     }
+}
+
+/// 設定頁的字級。
+enum SettingsFont {
+    /// 一般文字、每列的標題。
+    static let body: CGFloat = 14
+    /// 每列標題下面的說明。
+    static let detail: CGFloat = 12
+    /// 區塊標題（例如「快捷鍵」「音訊」）。
+    static let section: CGFloat = 15
+    /// 每頁最上面的大標題。
+    static let pane: CGFloat = 26
 }
 
 // MARK: - 共用版面
@@ -107,9 +121,10 @@ private struct SettingsTabButton: View {
     var body: some View {
         Button(action: action) {
             Label(tab.title, systemImage: tab.icon)
+                .font(.system(size: SettingsFont.body))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
                 .background {
                     ZStack {
                         if hovering && !isSelected {
@@ -161,9 +176,9 @@ private struct SettingsSection<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.headline)
+                .font(.system(size: SettingsFont.section, weight: .semibold))
             VStack(alignment: .leading, spacing: 0) {
                 content
             }
@@ -188,12 +203,12 @@ private struct SettingsRow<Control: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                     if let detail {
                         Text(detail)
-                            .font(.caption)
+                            .font(.system(size: SettingsFont.detail))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .transition(Motion.reveal)
@@ -205,10 +220,10 @@ private struct SettingsRow<Control: View>: View {
                 control
                     .layoutPriority(1)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             if showDivider {
-                Divider().padding(.leading, 14)
+                Divider().padding(.leading, 16)
             }
         }
     }
@@ -220,15 +235,15 @@ private struct SettingsPane<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 30) {
                 Text(title)
-                    .font(.system(size: 24, weight: .bold))
+                    .font(.system(size: SettingsFont.pane, weight: .bold))
                     .padding(.trailing, 36) // 右上角的關閉按鈕
                 content
             }
-            .padding(.horizontal, 26)
-            .padding(.top, 22)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 30)
+            .padding(.top, 26)
+            .padding(.bottom, 32)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -248,12 +263,12 @@ private struct GeneralSettingsPane: View {
     var body: some View {
         SettingsPane(title: "一般") {
             SettingsSection(title: "快捷鍵") {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text("口述")
                             Text("按一下開始錄音，再按一下結束並轉寫。錄音或轉寫中按 Esc 可取消。")
-                                .font(.caption)
+                                .font(.system(size: SettingsFont.detail))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -266,18 +281,18 @@ private struct GeneralSettingsPane: View {
                     if usesFn {
                         HStack(alignment: .top) {
                             Text("使用 Fn 時，請到「系統設定 › 鍵盤」把「按下 🌐 鍵時」設為「不執行任何動作」，避免和輸入法切換衝突。")
-                                .font(.caption)
+                                .font(.system(size: SettingsFont.detail))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 12)
                             Button("開啟鍵盤設定") { PermissionsModel.openKeyboardSettings() }
-                                .controlSize(.small)
                                 .layoutPriority(1)
                         }
                         .transition(Motion.reveal)
                     }
                 }
-                .padding(14)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
                 .animation(Motion.standard, value: usesFn)
             }
 
@@ -389,14 +404,13 @@ private struct GeneralSettingsPane: View {
                 SettingsSection(title: "最近的錯誤") {
                     HStack(alignment: .top) {
                         Text(error)
-                            .font(.caption)
+                            .font(.system(size: SettingsFont.detail))
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 12)
                         Button("清除") { state.lastError = nil }
-                            .controlSize(.small)
                     }
-                    .padding(14)
+                    .padding(16)
                 }
                 .transition(Motion.reveal)
             }
@@ -421,7 +435,6 @@ private struct PermissionStatus: View {
                     .transition(.opacity)
             } else {
                 Button("前往授權", action: action)
-                    .controlSize(.small)
                     .transition(.opacity)
             }
         }
@@ -529,10 +542,10 @@ private struct TestRow: View {
     let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(detail)
-                    .font(.caption)
+                    .font(.system(size: SettingsFont.detail))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
@@ -547,15 +560,15 @@ private struct TestRow: View {
             }
             if let result {
                 Text(result)
-                    .font(.caption)
+                    .font(.system(size: SettingsFont.detail))
                     .textSelection(.enabled)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(Motion.reveal)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .animation(Motion.standard, value: testing)
         .animation(Motion.standard, value: result)
     }
@@ -574,13 +587,13 @@ private struct AboutSettingsPane: View {
 
     var body: some View {
         SettingsPane(title: "關於") {
-            HStack(spacing: 14) {
+            HStack(spacing: 16) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 56, height: 56)
+                    .frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Voicecribe")
-                        .font(.title2.weight(.semibold))
+                        .font(.system(size: 22, weight: .semibold))
                     Text("版本 \(version)")
                         .foregroundStyle(.secondary)
                 }
@@ -595,7 +608,7 @@ private struct AboutSettingsPane: View {
             }
 
             Text("設定、歷史紀錄與字典都以 JSON 檔存在這個資料夾。錄音不會存檔。")
-                .font(.caption)
+                .font(.system(size: SettingsFont.detail))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
