@@ -33,8 +33,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 標題列不畫「Voicecribe」文字（圖示與按鈕照舊）。
-    /// Title 仍保留，工作列、Alt+Tab 與工作管理員照常顯示名稱。
+    /// 標題列不畫「Voicecribe」文字與左上角的小圖示（右側按鈕照舊）。
+    /// Title 與 Icon 仍保留，工作列、Alt+Tab 與工作管理員照常顯示名稱和圖示。
     /// </summary>
     private void HideCaptionText()
     {
@@ -42,8 +42,8 @@ public partial class MainWindow : Window
         if (hwnd == IntPtr.Zero) return;
         var options = new NativeMethods.WTA_OPTIONS
         {
-            dwFlags = NativeMethods.WTNCA_NODRAWCAPTION,
-            dwMask = NativeMethods.WTNCA_NODRAWCAPTION,
+            dwFlags = NativeMethods.WTNCA_NODRAWCAPTION | NativeMethods.WTNCA_NODRAWICON,
+            dwMask = NativeMethods.WTNCA_NODRAWCAPTION | NativeMethods.WTNCA_NODRAWICON,
         };
         try
         {

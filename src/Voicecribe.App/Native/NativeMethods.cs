@@ -226,9 +226,10 @@ internal static class NativeMethods
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    // ---- 標題列不畫文字 ----
+    // ---- 標題列不畫文字與圖示 ----
     public const int WTA_NONCLIENT = 1;
     public const uint WTNCA_NODRAWCAPTION = 0x1;
+    public const uint WTNCA_NODRAWICON = 0x2;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct WTA_OPTIONS
