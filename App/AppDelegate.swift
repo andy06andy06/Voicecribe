@@ -37,11 +37,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         installStatusItem()
         coordinator.start()
 
-        state.$phase
-            .receive(on: RunLoop.main)
-            .sink { [weak self] phase in self?.updateStatusIcon(phase) }
-            .store(in: &cancellables)
-
         state.$settings
             .map { ($0.appearance, $0.showInDock) }
             .removeDuplicates { $0 == $1 }
@@ -128,22 +123,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func installStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        updateStatusIcon(.idle)
+        // 和 App 圖示相同的主體（四條音波＋三條文字線），單色樣板圖：跟著選單列深淺自動變黑或變白。
+        // 不管錄音中或轉寫中都用同一個圖示。
+        statusItem.button?.image = Self.statusBarImage()
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
     }
 
-    private func updateStatusIcon(_ phase: DictationPhase) {
-        let symbol: String
-        switch phase {
-        case .idle: symbol = "waveform"
-        case .recording: symbol = "waveform.circle.fill"
-        case .processing: symbol = "ellipsis.circle"
+    /// 選單列圖示：App 圖示主體的單色版本，畫成向量，任何解析度都清楚。
+    private static func statusBarImage() -> NSImage {
+        // 圖示原始座標：512 × 512 的圖示中，主體在 (110, 150) 起、292 × 210 的範圍
+        let glyph = CGRect(x: 110, y: 150, width: 292, height: 210)
+        let size = NSSize(width: 22, height: 16)
+        let image = NSImage(size: size, flipped: true) { bounds in
+            let scale = min(bounds.width / glyph.width, bounds.height / glyph.height)
+            let offsetX = (bounds.width - glyph.width * scale) / 2
+            let offsetY = (bounds.height - glyph.height * scale) / 2
+            let bars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                // 音波
+                (117, 226, 21, 60), (153, 185, 21, 141), (190, 155, 21, 200), (227, 201, 21, 110),
+                // 文字線
+                (280, 196, 116, 21), (280, 245, 96, 21), (280, 294, 65, 21),
+            ]
+            NSColor.black.setFill()
+            for (x, y, w, h) in bars {
+                let rect = CGRect(
+                    x: offsetX + (x - glyph.minX) * scale,
+                    y: offsetY + (y - glyph.minY) * scale,
+                    width: w * scale,
+                    height: h * scale
+                )
+                let radius = 10.5 * scale
+                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            }
+            return true
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Voicecribe")
-        image?.isTemplate = true
-        statusItem?.button?.image = image
+        image.isTemplate = true
+        image.accessibilityDescription = "Voicecribe"
+        return image
     }
 
     /// 每次打開選單時重建，讓項目反映目前狀態。
