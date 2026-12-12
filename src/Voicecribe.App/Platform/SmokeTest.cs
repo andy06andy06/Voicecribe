@@ -104,6 +104,22 @@ public static class SmokeTest
                         Capture(s.Main, Path.Combine(outputDirectory, $"main-{page}-{suffix}.png"));
                     });
                 }
+                // 幾個中間寬度：確認每個切換點前後都不會跑版（只拍淺色，深色排版一樣）
+                if (mode == AppearanceMode.Light)
+                {
+                    foreach (int width in new[] { 820, 900, 1000, 1300 })
+                    {
+                        foreach (var page in new[] { "home", "history", "dictionary" })
+                        {
+                            Step($"主視窗寬 {width} {page}", () =>
+                            {
+                                s.Main.ShowPage(page);
+                                Capture(s.Main, Path.Combine(outputDirectory, $"main-{page}-w{width}.png"),
+                                    at: new Size(width, 720));
+                            });
+                        }
+                    }
+                }
                 // 最小視窗大小：確認窄版排版（統計卡兩欄、圖表上下排列）不會跑版
                 foreach (var page in new[] { "home", "history", "dictionary" })
                 {
