@@ -1,5 +1,6 @@
-# 產生單一檔案的 Voicecribe.exe（win-x64，內含 .NET 執行環境，不需要另外安裝 .NET）。
+﻿# 產生單一檔案的 Voicecribe.exe（win-x64，內含 .NET 執行環境，不需要另外安裝 .NET）。
 # 用法（在 repo 根目錄）：  powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
+# 這個檔案要存成 UTF-8 with BOM：沒有 BOM 時 Windows PowerShell 5.1 會用系統碼頁讀取，中文字串會讓腳本解析失敗。
 param(
     [string]$Output = "dist",
     [string]$Configuration = "Release"
