@@ -29,6 +29,7 @@ struct MainView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var permissions: PermissionsModel
     @Environment(\.coordinator) private var coordinator
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarItem = .home
     @State private var showSettings = false
     /// 主視窗目前的大小，用來決定設定視窗的大小（不要比主視窗還大）。
@@ -63,6 +64,12 @@ struct MainView: View {
             .onAppear { windowSize = proxy.size }
             .onChange(of: proxy.size) { _, newValue in windowSize = newValue }
         }
+        // 聚焦式背景：中間（內容區）最深，往四周慢慢變淺。整個主視窗（首頁、歷史紀錄、字典）共用。
+        .background(
+            Palette(scheme: colorScheme)
+                .focusBackground(center: UnitPoint(x: 0.58, y: 0.45))
+                .ignoresSafeArea()
+        )
         .animation(Motion.standard, value: state.settings.onboardingCompleted)
         .frame(minWidth: Metrics.windowMinSize.width, minHeight: Metrics.windowMinSize.height)
         .sheet(isPresented: $showSettings) {
@@ -91,21 +98,22 @@ private struct Sidebar: View {
     @Binding var selection: SidebarItem
     @Binding var showSettings: Bool
     @Namespace private var selectionHighlight
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: Palette { Palette(scheme: colorScheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                // App 圖示（Assets 裡裁掉邊距的版本，AppIcon 本身有 macOS 規定的留白與陰影，放在這裡會顯得太小）
-                Image("AppLogo")
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 24, height: 24)
+            HStack(spacing: 9) {
+                // App 圖示去掉深色底之後的主體（四條音波＋三條文字線）
+                AppGlyph()
+                    .frame(width: 30, height: 22)
                     .accessibilityHidden(true)
                 Text("Voicecribe")
                     .font(.system(size: 19, weight: .bold))
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 40)
+            .padding(.horizontal, 10)
+            .padding(.top, 34) // 讓出紅黃綠燈的位置
             .padding(.bottom, 14)
 
             ForEach(SidebarItem.allCases) { item in
@@ -137,9 +145,20 @@ private struct Sidebar: View {
             .padding(.horizontal, 6)
             .padding(.bottom, 10)
         }
-        .padding(.horizontal, 10)
-        .frame(maxHeight: .infinity)
-        .background(Color.primary.opacity(0.04))
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // 圓角側欄：和視窗邊緣留 10 點，浮在聚焦背景上。
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(palette.sidebar)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(palette.sidebarBorder)
+                )
+        )
+        .padding(.top, 10)
+        .padding(.leading, 10)
+        .padding(.bottom, 10)
         .animation(Motion.standard, value: permissions.allGranted)
     }
 }

@@ -8,6 +8,8 @@ struct HeatmapView: View {
     /// 呼叫端算好的可用寬度（由視窗寬度推算）。有給就用它決定週數，不依賴量測，
     /// 避免還沒量到寬度時先用預設週數把卡片撐寬。0 代表沒給，改用量測的寬度。
     var availableWidth: CGFloat = 0
+    /// 是否顯示翻頁箭頭與滑鼠移入時的說明（產生分享圖片時關掉）。
+    var showsControls = true
 
     /// 往前翻了幾頁（0 = 最新）。
     @State private var page = 0
@@ -94,14 +96,18 @@ struct HeatmapView: View {
             }
 
             HStack(spacing: 6) {
-                Button { withAnimation(Motion.standard) { page += 1 } } label: { Image(systemName: "chevron.left") }
-                    .buttonStyle(.borderless)
-                    .disabled(!canGoBack)
-                Button { withAnimation(Motion.standard) { page = max(0, page - 1) } } label: { Image(systemName: "chevron.right") }
-                    .buttonStyle(.borderless)
-                    .disabled(page == 0)
+                if showsControls {
+                    Button { withAnimation(Motion.standard) { page += 1 } } label: { Image(systemName: "chevron.left") }
+                        .buttonStyle(.borderless)
+                        .disabled(!canGoBack)
+                        .help("較早")
+                    Button { withAnimation(Motion.standard) { page = max(0, page - 1) } } label: { Image(systemName: "chevron.right") }
+                        .buttonStyle(.borderless)
+                        .disabled(page == 0)
+                        .help("較晚")
+                }
 
-                if let hovered {
+                if showsControls, let hovered {
                     Text("\(Formatters.fullDate.string(from: hovered.date))：\(hovered.words) 字")
                         .font(.caption)
                         .foregroundStyle(.secondary)

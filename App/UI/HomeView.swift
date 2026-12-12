@@ -1,130 +1,436 @@
+import Charts
 import SwiftUI
 import VoicecribeCore
 
-/// 首頁：「說話，不要打字」、4 張統計卡、使用熱力圖、App 類別圓餅圖，右側顯示快捷鍵。
-/// 視窗窄的時候，快捷鍵移到標題下方，統計卡改成兩欄。
+/// 首頁：大標題＋分享按鈕、主視覺大卡（累計字數＋開始口述的提示）、三張統計卡、活躍度熱力圖與使用情境。
+/// 主視窗的最小寬度（Metrics.windowMinSize）剛好放得下這個版面，所以不再切換成上下排列。
 struct HomeView: View {
     @EnvironmentObject var state: AppState
     /// 內容區的寬度（MainView 從視窗大小算出來的），用來決定版面。
     @Environment(\.pageWidth) private var width
 
-    /// 快捷鍵欄的寬度與間距。
-    private let sideColumnWidth: CGFloat = 200
-    private let columnSpacing: CGFloat = 24
-    /// 熱力圖卡片的內距（用來算熱力圖可用的寬度）。
-    private let heatmapCardPadding: CGFloat = 18
-
-    /// 內容區（扣掉左右留白）的寬度。
+    /// 內容區（扣掉左右留白）的寬度。量到寬度之前先用最小寬度。
     private var contentWidth: CGFloat {
-        min(width, Metrics.pageMaxWidth) - Metrics.pageHorizontalPadding * 2
-    }
-
-    /// 寬度不夠放右側欄時，改成上下排列。量到寬度之前先用寬版。
-    private var isCompact: Bool {
-        width > 0 && contentWidth < Metrics.homeWideContentWidth
-    }
-
-    /// 主要欄位的寬度，用來決定統計卡要排幾欄。
-    private var mainColumnWidth: CGFloat {
-        isCompact ? contentWidth : contentWidth - sideColumnWidth - columnSpacing
+        guard width > 0 else { return Metrics.homeWideContentWidth }
+        return max(0, min(width, Metrics.pageMaxWidth) - Metrics.pageHorizontalPadding * 2)
     }
 
     var body: some View {
         ScrollView {
-            Group {
-                if isCompact {
-                    VStack(alignment: .leading, spacing: 16) {
-                        title
-                        ShortcutsCard(compact: true)
-                        mainColumn
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: columnSpacing) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            title
-                            mainColumn
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .center, spacing: 16) {
+                    Text("說話，不要打字")
+                        .font(.system(size: 44, weight: .heavy))
+                        .tracking(-1)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 12)
+                    ShareButton()
+                }
 
-                        ShortcutsCard(compact: false)
-                            .frame(width: sideColumnWidth)
-                            .padding(.top, 60)
-                    }
+                HomeDashboard(contentWidth: contentWidth, exporting: false)
+
+                if state.settings.sttUseMock {
+                    Label("目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 連接語音轉文字伺服器。", systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             // 內容寬度固定為算出來的可用寬度：裡面就算有東西太寬，也不會把整排卡片撐出視窗。
-            .frame(width: width > 0 ? max(0, contentWidth) : nil, alignment: .topLeading)
+            .frame(width: width > 0 ? contentWidth : nil, alignment: .topLeading)
             .pageContent()
         }
     }
+}
 
-    private var title: some View {
-        Text("說話，不要打字")
-            .font(.pageTitle)
-            .padding(.bottom, 8)
+/// 首頁的儀表板內容。首頁與分享圖片共用；exporting 時不放按鈕、音波不動。
+struct HomeDashboard: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.colorScheme) private var scheme
+    let contentWidth: CGFloat
+    let exporting: Bool
+
+    static let spacing: CGFloat = 16
+
+    var body: some View {
+        let stats = state.stats
+        let palette = Palette(scheme: scheme)
+        let heatmapWidth = ((contentWidth - Self.spacing) * 0.6).rounded(.down)
+
+        VStack(alignment: .leading, spacing: 20) {
+            HeroCard(stats: stats, palette: palette, animated: !exporting)
+
+            HStack(alignment: .top, spacing: Self.spacing) {
+                SpeedCard(stats: stats, typingWPM: state.settings.typingWPM, palette: palette)
+                DurationCard(stats: stats, typingWPM: state.settings.typingWPM)
+                StreakCard(stats: stats, history: state.history, palette: palette)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            HStack(alignment: .top, spacing: Self.spacing) {
+                ActivityCard(availableWidth: heatmapWidth - ActivityCard.padding * 2, exporting: exporting)
+                    .frame(width: heatmapWidth)
+                ContextCard(palette: palette)
+                    .frame(maxWidth: .infinity)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+// MARK: - 主視覺大卡
+
+private struct HeroCard: View {
+    @EnvironmentObject var state: AppState
+    let stats: DictationStats
+    let palette: Palette
+    let animated: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 0) {
+            // 左：累計字數與節省的時間
+            VStack(alignment: .leading, spacing: 6) {
+                Text("到目前為止，你用說的寫了")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(Formatters.number(stats.totalWords))
+                        .font(.system(size: 72, weight: .bold))
+                        .tracking(-2)
+                        .contentTransition(.numericText())
+                        .animation(Motion.standard, value: stats.totalWords)
+                    Text("字")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        savedBadge
+                        savedNote
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        savedBadge
+                        savedNote
+                    }
+                }
+                .padding(.top, 14)
+            }
+            .padding(.horizontal, 30)
+            .padding(.vertical, 28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+
+            // 右：開始口述的提示
+            VStack(alignment: .leading, spacing: 16) {
+                Text("在任何 App 裡")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { pressLine }
+                    VStack(alignment: .leading, spacing: 8) { pressLine }
+                }
+                WaveformBars(color: palette.accent, animated: animated)
+                    .frame(height: 28)
+                (Text("說完再按一下，文字會出現在游標的位置。錄音中按 ") + Text("Esc").bold() + Text(" 取消。"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 30)
+            .padding(.vertical, 28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(palette.heroAside)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(palette.heroBorder).frame(width: 1)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(palette.hero)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(palette.heroBorder)
+        )
+    }
+
+    private var savedBadge: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "timer")
+                .font(.system(size: 15, weight: .semibold))
+            Text("省下 \(Formatters.duration(stats.timeSaved))")
+                .font(.system(size: 16, weight: .semibold))
+        }
+        .foregroundStyle(palette.badgeText)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(palette.badgeFill))
+        .fixedSize()
+    }
+
+    private var savedNote: some View {
+        Text("和用鍵盤打同樣的字相比")
+            .font(.system(size: 15))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
-    private var mainColumn: some View {
-        let stats = state.stats
-        // 夠寬時 4 張卡排一列，否則 2 × 2。
-        let columnCount = mainColumnWidth >= 640 ? 4 : 2
-
-        Text("洞察")
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(.secondary)
-
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columnCount), spacing: 14) {
-            StatCard(value: Formatters.compact(stats.totalWords), unit: "字", title: "口述字數")
-            DurationStatCard(seconds: stats.timeSaved, title: "節省時間")
-            StatCard(value: "\(Int(stats.averageWPM.rounded()))", unit: "每分鐘字數", title: "平均口述速度")
-            DurationStatCard(seconds: stats.totalDuration, title: "總口述時間")
+    private var pressLine: some View {
+        Text("按一下")
+            .font(.system(size: 22, weight: .semibold))
+            .fixedSize()
+        HStack(spacing: 6) {
+            ForEach(Array(primaryKeys.enumerated()), id: \.offset) { _, key in
+                BigKeyCap(label: key, palette: palette)
+            }
         }
+        .fixedSize()
+        Text("開始說話")
+            .font(.system(size: 22, weight: .semibold))
+            .fixedSize()
+    }
 
-        HeatmapCard(stats: stats, availableWidth: mainColumnWidth - heatmapCardPadding * 2)
-
-        CategoryCard()
-
-        if state.settings.sttUseMock {
-            Label("目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 連接語音轉文字伺服器。", systemImage: "info.circle")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+    private var primaryKeys: [String] {
+        state.settings.dictationHotkeys.first?.parts ?? ["—"]
     }
 }
 
-/// 例如「20.8K 字」＋「口述字數」。
-struct StatCard: View {
-    var value: String
-    var unit: String
-    var title: String
+/// 主視覺大卡裡的大顆按鍵。
+private struct BigKeyCap: View {
+    let label: String
+    let palette: Palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(size: 24, weight: .bold))
-                    .contentTransition(.numericText())
-                Text(unit)
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .animation(Motion.standard, value: value)
-            Text(title)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        Text(label)
+            .font(.system(size: 20, weight: .bold))
+            .padding(.horizontal, 16)
+            .frame(minWidth: 56, minHeight: 48)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(palette.keyFill)
+                    .shadow(color: palette.keyShadow, radius: 0, x: 0, y: 3)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(palette.keyBorder)
+            )
     }
 }
 
-/// 例如「9 小時 31 分鐘」：數字大、單位小。
-struct DurationStatCard: View {
-    var seconds: TimeInterval
-    var title: String
+/// 一排會上下伸縮的音波。系統開啟「減少動態效果」或產生圖片時停住不動。
+struct WaveformBars: View {
+    let color: Color
+    var animated = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// 每條的最大高度（點），由左到右。
+    static let heights: [CGFloat] = [6, 10, 16, 22, 14, 8, 12, 20, 26, 18, 10, 6, 9, 15, 24, 28, 20, 12, 8, 14, 22, 16, 10, 7, 12, 18, 9, 6]
+
+    var body: some View {
+        if animated && !reduceMotion {
+            TimelineView(.animation) { context in
+                bars(time: context.date.timeIntervalSinceReferenceDate)
+            }
+        } else {
+            bars(time: nil)
+        }
+    }
+
+    private func bars(time: TimeInterval?) -> some View {
+        HStack(alignment: .center, spacing: 3) {
+            ForEach(Array(Self.heights.enumerated()), id: \.offset) { index, height in
+                Capsule()
+                    .fill(color.opacity(0.45 + 0.55 * height / 28))
+                    .frame(width: 4, height: height * scale(index: index, time: time))
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    /// 0.3～1 之間來回；每條的速度與起點錯開，看起來像在收音。
+    private func scale(index: Int, time: TimeInterval?) -> CGFloat {
+        guard let time else { return 1 }
+        let period = 0.8 + Double(index % 5) * 0.13
+        let phase = Double(index) * 0.09
+        let wave = (sin((time + phase) / period * 2 * .pi) + 1) / 2
+        return CGFloat(0.3 + 0.7 * wave)
+    }
+}
+
+// MARK: - 三張統計卡
+
+private struct SpeedCard: View {
+    let stats: DictationStats
+    let typingWPM: Double
+    let palette: Palette
+
+    private var ratio: Double {
+        guard typingWPM > 0 else { return 0 }
+        return stats.averageWPM / typingWPM
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardLabel("平均口述速度")
+            BigValue(value: "\(Int(stats.averageWPM.rounded()))", unit: "字／分鐘")
+                .padding(.top, 8)
+            VStack(spacing: 6) {
+                bar(label: "口述", fraction: stats.averageWPM > 0 ? min(1, ratio) : 0, color: palette.accent)
+                bar(label: "打字", fraction: stats.averageWPM > 0 ? (ratio >= 1 ? 1 / ratio : 1) : 0, color: palette.muted)
+            }
+            .padding(.top, 12)
+            CardNote(note)
+                .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(padding: 18)
+    }
+
+    private var note: String {
+        guard stats.averageWPM > 0 else { return "開始口述後，這裡會和打字速度比較。" }
+        if ratio >= 1.05 { return String(format: "約打字的 %.1f 倍快", ratio) }
+        return "和打字差不多快"
+    }
+
+    private func bar(label: String, fraction: Double, color: Color) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, alignment: .leading)
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(color)
+                    .frame(width: max(0, proxy.size.width * fraction))
+            }
+            .frame(height: 6)
+        }
+    }
+}
+
+private struct DurationCard: View {
+    let stats: DictationStats
+    let typingWPM: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardLabel("總口述時間")
+            DurationValue(seconds: stats.totalDuration)
+                .padding(.top, 8)
+            CardNote(note)
+                .padding(.top, 12)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(padding: 18)
+    }
+
+    private var note: String {
+        guard stats.totalWords > 0, typingWPM > 0 else { return "還沒有口述紀錄。" }
+        let typing = Double(stats.totalWords) / typingWPM * 60
+        return "說 \(Formatters.duration(stats.totalDuration))，抵得上打字 \(Formatters.duration(typing))。"
+    }
+}
+
+private struct StreakCard: View {
+    let stats: DictationStats
+    let history: [HistoryEntry]
+    let palette: Palette
+
+    private static let weekdayNames = ["日", "一", "二", "三", "四", "五", "六"]
+
+    /// 最近 7 天（最後一格是今天），每天有沒有口述。
+    private var lastSevenDays: [(label: String, active: Bool)] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let activeDays = Set(history.map { calendar.startOfDay(for: $0.date) })
+        return (0..<7).reversed().compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let weekday = calendar.component(.weekday, from: day) - 1
+            return (Self.weekdayNames[weekday], activeDays.contains(day))
+        }
+    }
+
+    var body: some View {
+        let days = lastSevenDays
+        VStack(alignment: .leading, spacing: 0) {
+            CardLabel("連續使用")
+            BigValue(value: "\(stats.streakDays)", unit: "天")
+                .padding(.top, 8)
+            HStack(spacing: 5) {
+                ForEach(Array(days.enumerated()), id: \.offset) { _, day in
+                    VStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(day.active ? palette.accent : palette.empty)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(maxWidth: 22)
+                        Text(day.label)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.top, 12)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("最近 7 天有口述的天數：\(days.filter(\.active).count) 天")
+            CardNote("最長連續 \(stats.longestStreak) 天 · 共 \(stats.activeDays) 個活躍日")
+                .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(padding: 18)
+    }
+}
+
+private struct CardLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+    }
+}
+
+private struct CardNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 大數字＋小單位，例如「138 字／分鐘」。
+private struct BigValue: View {
+    let value: String
+    let unit: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(value)
+                .font(.system(size: 30, weight: .bold))
+                .contentTransition(.numericText())
+                .animation(Motion.standard, value: value)
+            Text(unit)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+}
+
+/// 時間：數字大、單位小，例如「3 小時 27 分鐘」。
+private struct DurationValue: View {
+    let seconds: TimeInterval
 
     private var parts: [(String, String)] {
         let total = Int(seconds.rounded())
@@ -135,144 +441,137 @@ struct DurationStatCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                    Text(part.0)
-                        .font(.system(size: 24, weight: .bold))
-                        .contentTransition(.numericText())
-                    Text(part.1)
-                        .font(.system(size: 12, weight: .semibold))
-                }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                Text(part.0)
+                    .font(.system(size: 30, weight: .bold))
+                    .contentTransition(.numericText())
+                Text(part.1)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .animation(Motion.standard, value: Int(seconds.rounded()))
-            Text(title)
-                .font(.callout)
-                .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .animation(Motion.standard, value: Int(seconds.rounded()))
     }
 }
 
-private struct HeatmapCard: View {
+// MARK: - 活躍度與使用情境
+
+private struct ActivityCard: View {
     @EnvironmentObject var state: AppState
-    let stats: DictationStats
-    /// 卡片內可以放熱力圖的寬度；0 代表不知道（熱力圖自己量）。
-    var availableWidth: CGFloat = 0
+    static let padding: CGFloat = 20
+    /// 卡片內可以放熱力圖的寬度。
+    let availableWidth: CGFloat
+    let exporting: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                StreakNumber(value: stats.activeDays, title: "活躍天數")
-                StreakNumber(value: stats.streakDays, title: "目前連續天數")
-                StreakNumber(value: stats.longestStreak, title: "最長連續天數")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("活躍度")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("每天口述的字數")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
             }
-            HeatmapView(entries: state.history, availableWidth: max(0, availableWidth))
+            HeatmapView(entries: state.history, availableWidth: max(0, availableWidth), showsControls: !exporting)
         }
-        .card(padding: 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(padding: Self.padding)
     }
 }
 
-private struct StreakNumber: View {
-    let value: Int
-    let title: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(value)")
-                    .font(.system(size: 24, weight: .bold))
-                    .contentTransition(.numericText(value: Double(value)))
-                    .animation(Motion.standard, value: value)
-                Text("天")
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            Text(title)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct CategoryCard: View {
+private struct ContextCard: View {
     @EnvironmentObject var state: AppState
+    let palette: Palette
 
     var body: some View {
         let shares = StatsCalculator.categoryBreakdown(entries: state.history)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: "chart.pie")
-                    .foregroundStyle(.secondary)
+        let total = shares.reduce(0) { $0 + $1.words }
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("使用情境")
-                    .font(.headline)
-            }
-            Text("依你聽寫時所在的 App 類別，統計口述字數的比例。")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            if shares.isEmpty {
-                Text("還沒有資料。開始聽寫後這裡會顯示你最常在哪些地方用說的打字。")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("依口述時所在的 App 統計字數")
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 20)
-                    .transition(.opacity)
-            } else {
-                CategoryPieView(shares: shares)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        }
-        .animation(Motion.standard, value: shares.isEmpty)
-        .card(padding: 18)
-    }
-}
-
-/// 目前的口述快捷鍵與使用提示。寬版放在右側欄，窄版放在標題下方（橫向排列）。
-private struct ShortcutsCard: View {
-    @EnvironmentObject var state: AppState
-    let compact: Bool
-
-    var body: some View {
-        Group {
-            if compact {
+            if shares.isEmpty {
+                Text("還沒有資料。開始口述後，這裡會顯示你最常在哪些 App 裡用說的。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
                 HStack(alignment: .center, spacing: 16) {
-                    keys
-                    Divider().frame(height: 28)
-                    hint
-                    Spacer(minLength: 0)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    keys
-                    Divider().padding(.vertical, 4)
-                    hint
+                    donut(shares: shares, total: total)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(shares.prefix(5)) { share in
+                            legendRow(share)
+                        }
+                        if shares.count == 1 {
+                            Text("在更多 App 裡口述，這裡會顯示各類別的比例。")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(padding: 20)
     }
 
-    private var keys: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("口述")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            ForEach(state.settings.dictationHotkeys, id: \.self) { combo in
-                HStack(spacing: 4) {
-                    ForEach(combo.parts, id: \.self) { KeyCap(label: $0) }
-                }
-                .fixedSize()
-            }
+    private func donut(shares: [CategoryShare], total: Int) -> some View {
+        Chart(shares) { share in
+            SectorMark(
+                angle: .value("字數", share.words),
+                innerRadius: .ratio(0.72),
+                angularInset: shares.count > 1 ? 1.5 : 0
+            )
+            .foregroundStyle(CategoryPieView.color(for: share.category))
         }
+        .chartLegend(.hidden)
+        .frame(width: 96, height: 96)
+        .overlay {
+            VStack(spacing: 0) {
+                Text(Formatters.compact(total))
+                    .font(.system(size: 17, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text("字")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 56)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(shares.map { "\($0.category.displayName) \(Int(($0.fraction * 100).rounded()))%" }.joined(separator: "，"))
     }
 
-    private var hint: some View {
-        Text("按一下開始說話，再按一下就會把文字輸入到游標位置。錄音中按 Esc 可以取消。")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+    private func legendRow(_ share: CategoryShare) -> some View {
+        let color = CategoryPieView.color(for: share.category)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(share.category.displayName)
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(Int((share.fraction * 100).rounded()))%")
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(palette.empty)
+                    Capsule().fill(color).frame(width: proxy.size.width * share.fraction)
+                }
+            }
+            .frame(height: 5)
+        }
     }
 }
