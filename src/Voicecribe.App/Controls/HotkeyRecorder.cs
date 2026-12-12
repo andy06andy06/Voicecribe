@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Voicecribe.App.Hotkeys;
 using Voicecribe.App.Theme;
 using Voicecribe.Core.Hotkeys;
@@ -234,7 +233,7 @@ public sealed class HotkeyRecorder : StackPanel
             Padding = new Thickness(4, 3, 4, 3),
             Margin = new Thickness(0, 0, 0, 8),
             MinHeight = 40,
-            Cursor = Cursors.Hand,
+            Cursor = System.Windows.Input.Cursors.Hand,
             Child = grid,
             ToolTip = recording ? "按 Esc 或再按一下取消" : "按一下重新錄製這組快捷鍵",
         };
