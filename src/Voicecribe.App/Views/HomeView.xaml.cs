@@ -22,8 +22,12 @@ public partial class HomeView : UserControl
     private int _pageOffset; // 0 = 最近幾週，1 = 再往前一頁…
     /// <summary>頁面寬度低於這個值時，統計卡改成兩欄。</summary>
     private const double TwoColumnStatsBelow = 640;
-    /// <summary>頁面寬度低於這個值時，活躍度和使用情境改成上下排列。</summary>
-    private const double StackChartsBelow = 760;
+    /// <summary>頁面寬度低於這個值時，活躍度和使用情境改成上下排列。主視窗的最小寬度依這個值計算。</summary>
+    public const double StackChartsBelow = 760;
+    /// <summary>頁面左右留白（和 XAML 的 Page Margin 一致）。</summary>
+    public const double PageHorizontalMargin = 28;
+    /// <summary>頁面捲軸的寬度（Styles.xaml 的 ScrollBar Width）。</summary>
+    public const double ScrollBarWidth = 8;
     private const double CardGap = 12;
     private bool? _compactStats;
     private bool? _stackedCharts;

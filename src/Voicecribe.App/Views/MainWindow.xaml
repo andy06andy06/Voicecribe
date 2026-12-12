@@ -1,7 +1,7 @@
 <Window x:Class="Voicecribe.App.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Voicecribe" Width="1060" Height="720" MinWidth="760" MinHeight="540"
+        Title="Voicecribe" Width="1060" Height="720" MinWidth="1040" MinHeight="540"
         Icon="pack://application:,,,/Voicecribe;component/Assets/Voicecribe.ico"
         WindowStartupLocation="CenterScreen"
         Style="{StaticResource AppWindow}">

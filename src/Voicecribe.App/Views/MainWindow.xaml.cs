@@ -22,6 +22,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         ThemeManager.Attach(this);
         SourceInitialized += (_, _) => HideCaptionText();
+        Loaded += (_, _) => ApplyMinWidth();
         _boundsPath = Path.Combine(_services.State.DataDirectory, "window.json");
         WindowPlacement.Restore(this, _boundsPath, restorePosition: true);
         _ = new SelectionIndicator(NavGroup, NavHighlight, [NavHome, NavHistory, NavDictionary]);
@@ -30,6 +31,23 @@ public partial class MainWindow : Window
         _services.Coordinator.StateChanged += _ => UpdateHints();
         UpdateHints();
         ShowPage("home");
+    }
+
+    /// <summary>側欄寬度（和 XAML 的第一欄一致）。</summary>
+    private const double SidebarWidth = 200;
+
+    /// <summary>
+    /// 最小寬度剛好讓首頁維持最寬的版面（統計卡 4 欄、活躍度與使用情境並排），縮到最窄版面也不變。
+    /// 視窗外框的寬度依系統而不同，所以用實際量到的外框寬度來算。
+    /// </summary>
+    private void ApplyMinWidth()
+    {
+        if (Content is not FrameworkElement content || content.ActualWidth <= 0) return;
+        var frame = Math.Max(0, ActualWidth - content.ActualWidth);
+        var needed = SidebarWidth + HomeView.PageHorizontalMargin * 2 + HomeView.ScrollBarWidth
+                     + HomeView.StackChartsBelow + frame;
+        MinWidth = Math.Ceiling(needed);
+        if (Width < MinWidth) Width = MinWidth;
     }
 
     /// <summary>
