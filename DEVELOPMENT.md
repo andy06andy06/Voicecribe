@@ -62,6 +62,25 @@ open Voicecribe.xcodeproj
 
 只想編譯、不安裝：`./scripts/build-app.sh --no-install`。
 
+## 發佈下載用的安裝檔
+
+`./scripts/package-dmg.sh` 會產生 `dist/Voicecribe-<版本>.dmg`，給沒有 Xcode 的人下載安裝：
+
+1. 編譯 Release 版，同時包含 Apple 晶片與 Intel（`ARCHS="arm64 x86_64"`）。中間檔放在 `~/Library/Caches/Voicecribe/DerivedData-Release`。
+2. 一律用本機簽章（ad-hoc）。指令列設定會蓋過 `Config/Local.xcconfig`，所以不會把你的 Apple Development 憑證（裡面有你的名字）簽進去。
+3. 檢查 `s2tw.txt`、架構與簽章，再用 `hdiutil` 做成 DMG，裡面附「應用程式」資料夾的捷徑。
+4. 印出 SHA-256 與發佈到 GitHub Releases 的步驟。
+
+發佈流程：
+
+1. 改 `project.yml` 的 `CFBundleShortVersionString`（例如 0.1.0 → 0.2.0），commit 並 push。
+2. 執行 `./scripts/package-dmg.sh`。
+3. 到 GitHub › Releases › Draft a new release，tag 填 `v<版本>`，附上 DMG，發佈。
+
+`dist/` 不會進 git。
+
+沒有 Apple Developer Program（Developer ID ＋公證）時，下載的 App 第一次打開會被 Gatekeeper 擋下，而且本機簽章每次編譯都不同，使用者每次更新後都要重新授權「輔助使用」。README 的「下載安裝」與「更新到新版本」有寫給使用者的步驟。
+
 ## 單元測試
 
 核心邏輯放在不依賴 AppKit 的 Swift Package，可以單獨測試：
@@ -107,6 +126,7 @@ Config/Signing.xcconfig         簽章預設值；個人的 Team 放在 Config/L
 Design/AppIcon.svg              App 圖示的原始向量檔
 scripts/setup-signing.sh        從鑰匙圈找出 Team ID，產生 Config/Local.xcconfig
 scripts/build-app.sh            不用打開 Xcode 的打包與安裝腳本
+scripts/package-dmg.sh          打包給別人下載的 DMG（本機簽章、Apple 晶片＋Intel）
 scripts/opencc/                 產生簡轉繁資料的工具
 App/                            macOS App（AppKit + SwiftUI）
   AppDelegate.swift             進入點、選單列、主視窗、外觀與 Dock 顯示

@@ -17,3 +17,6 @@ Package.resolved
 
 # macOS
 .DS_Store
+
+# 打包給別人下載的安裝檔（scripts/package-dmg.sh）
+dist/
