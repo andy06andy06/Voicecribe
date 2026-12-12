@@ -38,7 +38,7 @@ Voicecribe 是 Windows 的語音輸入工具。在任何 App 裡，例如記事�
 | 項目 | 需求 |
 | --- | --- |
 | Windows | **Windows 10 22H2 或 Windows 11**（64 位元） |
-| 打包工具 | [Git](https://git-scm.com/download/win)、[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（只有打包時需要，執行 App 不需要） |
+| 打包工具 | [Git](https://git-scm.com/download/win)、[.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)（只有打包時需要，執行 App 不需要） |
 | 磁碟空間 | 執行檔約 65 MB |
 | 語音轉文字伺服器 | 一台可以連線的 Cohere Transcribe 伺服器，詳見[連接語音轉文字伺服器](#連接語音轉文字伺服器) |
 | 權限 | 麥克風（Windows 隱私設定裡要允許桌面應用程式使用麥克風） |
@@ -62,7 +62,7 @@ Voicecribe 是 Windows 的語音輸入工具。在任何 App 裡，例如記事�
 
 #### 1. 準備工具（只需要做一次）
 
-安裝 [Git](https://git-scm.com/download/win) 和 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。安裝完後，**重新開啟** PowerShell。
+安裝 [Git](https://git-scm.com/download/win) 和 [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)。安裝完後，**重新開啟** PowerShell。
 
 #### 2. 下載原始碼
 

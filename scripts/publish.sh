@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在 macOS／Linux 上交叉編譯 Windows 版的單一 exe（需要 .NET 8 SDK）。
+# 在 macOS／Linux 上交叉編譯 Windows 版的單一 exe（需要 .NET 11 SDK）。
 # 用法（在 repo 根目錄）：  ./scripts/publish.sh [輸出資料夾]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ dotnet publish src/Voicecribe.App/Voicecribe.App.csproj \
     -r win-x64 \
     --self-contained true \
     -p:PublishSingleFile=true \
-    -p:IncludeNativeLibrariesForSelfExtract=true \
+    -p:IncludeAllContentForSelfExtract=true \
     -p:EnableCompressionInSingleFile=true \
     -p:DebugType=None \
     -o "$OUTPUT"

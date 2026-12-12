@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Voicecribe.App</RootNamespace>
@@ -13,7 +13,9 @@
     <SatelliteResourceLanguages>zh-Hant;en</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- WPF 用 app.manifest 設定 PerMonitorV2；WinForms 只拿來做系統匣圖示 -->
-    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- 發佈用 IncludeAllContentForSelfExtract 避開 .NET 11 單一檔案載入 WPF 當掉的問題；.NET 修好後改回預設並拿掉這行 -->
+    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
   </PropertyGroup>
 
   <!-- WPF 和 WinForms 有很多同名型別，不要自動 using WinForms／System.Drawing。 -->

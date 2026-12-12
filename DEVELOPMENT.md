@@ -6,7 +6,7 @@
 
 ## 開發環境
 
-- C# .NET 8 + WPF（`global.json` 指定 .NET 8 SDK）
+- C# .NET 11 + WPF（`global.json` 指定 .NET 11 SDK）
 - 執行 App 需要 Windows；核心邏輯（`Voicecribe.Core`）與測試在 Windows、macOS、Linux 都可以跑
 - 套件只用 NAudio（MIT）
 
@@ -111,10 +111,10 @@ Voicecribe 呼叫 OpenAI 相容的 `POST {伺服器}/v1/audio/transcriptions`（
 ```
 Voicecribe.sln
 design/AppIcon.svg            App 圖示的原始向量檔
-src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net8.0）
+src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net11.0）
   Models/  Hotkeys/  Audio/  Stt/  Stats/  Context/  Store/
   Text/    簡轉繁（ChineseConverter、s2tw.txt）
-src/Voicecribe.App/           WPF App（net8.0-windows）
+src/Voicecribe.App/           WPF App（net11.0-windows）
   Assets/    App 圖示（.ico、.png）
   Hotkeys/   全域鍵盤 hook、快捷鍵名稱
   Audio/     WASAPI 錄音、裝置、靜音、提示音

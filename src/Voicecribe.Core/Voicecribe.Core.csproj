@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- 不依賴 Windows 的核心邏輯，可以在任何平台跑單元測試。 -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>Voicecribe.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
