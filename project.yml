@@ -57,6 +57,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.voicecribe.app
         PRODUCT_NAME: Voicecribe
         ENABLE_HARDENED_RUNTIME: true
+        # 只支援 Apple 晶片，不編譯 Intel 版
+        ARCHS: arm64
         # 沒有 Config/Local.xcconfig 時為「Sign to Run Locally」；有的話用 Apple Development 和你的 Team。
         # 不要在 Xcode 的 Signing & Capabilities 手動改，重跑 xcodegen 會被蓋掉。
         CODE_SIGN_STYLE: Automatic

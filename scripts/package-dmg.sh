@@ -8,7 +8,7 @@
 #   - 不會把你的名字或 Team 寫進簽章；
 #   - 沒有 Apple Developer Program（Developer ID ＋公證），用哪種簽章在別人的 Mac 上都一樣會被
 #     Gatekeeper 擋一次，使用者要照 README 的「下載安裝」步驟打開。
-# 架構：同時包含 Apple 晶片（arm64）與 Intel（x86_64）。
+# 架構：只有 Apple 晶片（arm64），不支援 Intel Mac。
 #
 # 需要：Xcode（要安裝，但不用打開）、XcodeGen（brew install xcodegen）。
 # 版本號在 project.yml 的 CFBundleShortVersionString；每次發佈新版前先改這個數字。
@@ -58,7 +58,7 @@ fi
 step "產生 Xcode 專案"
 xcodegen generate --quiet
 
-step "編譯 Release 版（Apple 晶片＋Intel，本機簽章）"
+step "編譯 Release 版（Apple 晶片，本機簽章）"
 rm -rf "$DERIVED/Build/Products/Release"
 # 指令列的設定會蓋過 Config/Local.xcconfig，所以就算你設定過固定簽章，這裡也是本機簽章。
 xcodebuild \
@@ -68,7 +68,7 @@ xcodebuild \
     -destination 'generic/platform=macOS' \
     -derivedDataPath "$DERIVED" \
     -quiet \
-    ARCHS="arm64 x86_64" \
+    ARCHS=arm64 \
     ONLY_ACTIVE_ARCH=NO \
     CODE_SIGN_STYLE=Manual \
     CODE_SIGN_IDENTITY="-" \
@@ -92,8 +92,8 @@ echo "簡轉繁資料：OK"
 step "檢查架構"
 ARCHS_FOUND="$(lipo -archs "$BUILT_APP/Contents/MacOS/Voicecribe")"
 echo "架構：$ARCHS_FOUND"
-if [[ "$ARCHS_FOUND" != *arm64* || "$ARCHS_FOUND" != *x86_64* ]]; then
-    echo "錯誤：應該同時包含 arm64 與 x86_64。" >&2
+if [[ "$ARCHS_FOUND" != "arm64" ]]; then
+    echo "錯誤：應該只有 arm64（Apple 晶片）。" >&2
     exit 1
 fi
 

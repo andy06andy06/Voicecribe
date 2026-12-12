@@ -37,7 +37,7 @@ Voicecribe 是 macOS 的語音輸入工具。在任何 App 裡，例如備忘錄
 | 項目 | 需求 |
 | --- | --- |
 | macOS | **macOS 14 Sonoma 以上** |
-| Mac | Apple 晶片（M 系列）或 Intel。Intel Mac 沒有實際測試過 |
+| Mac | Apple 晶片（M 系列）。不支援 Intel Mac |
 | Xcode | 從原始碼打包才需要：**Xcode 15 以上**（要安裝，但平常不用打開） |
 | 其他工具 | 從原始碼打包才需要：[Homebrew](https://brew.sh/)、XcodeGen |
 | Apple ID | 從原始碼打包時建議準備一個（免費的就可以），用來固定 App 的簽章 |
