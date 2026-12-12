@@ -156,6 +156,7 @@ public sealed class HomeDashboard : StackPanel
         hint.Inlines.Add(new Run("說完再按一下，文字會出現在游標的位置。錄音中按 "));
         hint.Inlines.Add(new Run("Esc") { FontWeight = FontWeights.Bold });
         hint.Inlines.Add(new Run(" 取消。"));
+        hint.TextWrapping = TextWrapping.Wrap;
         hint.LineHeight = 20;
         hint.Margin = new Thickness(0, 16, 0, 0);
         right.Children.Add(hint);
