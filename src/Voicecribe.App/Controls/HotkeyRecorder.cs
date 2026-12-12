@@ -1,15 +1,22 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Voicecribe.App.Hotkeys;
 using Voicecribe.App.Theme;
 using Voicecribe.Core.Hotkeys;
 
 namespace Voicecribe.App.Controls;
 
-/// <summary>顯示與錄製口述快捷鍵（可以有多組）。錄製時暫時接管全域鍵盤 hook。</summary>
+/// <summary>
+/// 顯示與錄製口述快捷鍵（可以有多組）。每組一個框（按鍵膠囊＋✕），框下方是「再加一個」。
+/// 按一下框：錄到的按鍵取代這一組；按「再加一個」：錄到的按鍵新增一組。
+/// 錄製時暫時接管全域鍵盤 hook；按 Esc 或再按一下同一個框取消。
+/// </summary>
 public sealed class HotkeyRecorder : StackPanel
 {
     private const int VK_ESCAPE = 0x1B;
+    /// <summary>錄製目標：新增一組。</summary>
+    private const int AddTarget = -1;
 
     private readonly KeyboardHook _hook;
     private readonly AppState _state;
@@ -20,20 +27,20 @@ public sealed class HotkeyRecorder : StackPanel
     private readonly HashSet<ModifierKey> _peak = [];
     /// <summary>上次畫出來的快捷鍵，用來找出新加入的那一組做出現動畫。</summary>
     private List<HotkeyCombo>? _shown;
-    private bool _recording;
+    /// <summary>null = 沒在錄製；AddTarget = 新增；其他 = 取代第幾組。</summary>
+    private int? _target;
+    /// <summary>錄製中那個框裡的提示文字。</summary>
+    private TextBlock? _prompt;
 
     public HotkeyRecorder(KeyboardHook hook, AppState state)
     {
         _hook = hook;
         _state = state;
 
-        _addButton = new Button { Content = "＋ 新增快捷鍵", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
-        _addButton.Click += (_, _) =>
-        {
-            if (_recording) StopRecording();
-            else StartRecording();
-        };
-        var reset = new Button { Content = "還原預設（Right Alt）", Margin = new Thickness(12, 8, 0, 0) };
+        _addButton = new Button { Content = "再加一個", MinWidth = 96, HorizontalAlignment = HorizontalAlignment.Left };
+        _addButton.Click += (_, _) => ToggleRecording(AddTarget);
+
+        var reset = new Button { Content = "還原預設", Margin = new Thickness(12, 0, 0, 0), ToolTip = "還原成 Right Alt" };
         reset.SetResourceReference(StyleProperty, "LinkButton");
         reset.VerticalAlignment = VerticalAlignment.Center;
         reset.Click += (_, _) =>
@@ -46,7 +53,7 @@ public sealed class HotkeyRecorder : StackPanel
         _message = new TextBlock { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
         Children.Add(_rows);
-        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { _addButton, reset } });
+        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0), Children = { _addButton, reset } });
         Children.Add(_message);
 
         _state.SettingsChanged += (_, _) => Rebuild();
@@ -56,26 +63,40 @@ public sealed class HotkeyRecorder : StackPanel
 
     public void StopRecording()
     {
-        if (!_recording) return;
-        _recording = false;
+        if (_target is null) return;
+        _target = null;
         _hook.CaptureHandler = null;
         _hook.ResetMatcher();
-        _addButton.Content = "＋ 新增快捷鍵";
+        Rebuild();
     }
 
-    private void StartRecording()
+    /// <summary>按同一個目標一次開始、再一次取消；錄製中按別的目標就改錄那一個。</summary>
+    private void ToggleRecording(int target)
+    {
+        if (_target == target)
+        {
+            StopRecording();
+            ShowMessage(null);
+        }
+        else
+        {
+            StartRecording(target);
+        }
+    }
+
+    private void StartRecording(int target)
     {
         _held.Clear();
         _peak.Clear();
-        _recording = true;
+        _target = target;
         _hook.CaptureHandler = OnKey;
-        _addButton.Content = "請按下快捷鍵…（Esc 取消）";
-        ShowMessage("可以單按一個修飾鍵（例如 Right Alt、Right Ctrl），或用修飾鍵加一個按鍵（例如 Ctrl + Alt + D）。", isError: false);
+        Rebuild();
+        ShowMessage("可以單按一個修飾鍵（例如 Right Alt、Right Ctrl），或用修飾鍵加一個按鍵（例如 Ctrl + Alt + D）。按 Esc 取消。", isError: false);
     }
 
     private void OnKey(int vk, bool down)
     {
-        if (!_recording) return;
+        if (_target is null) return;
         var modifier = ModifierKeys.FromVirtualKey(vk);
         if (modifier is { } m)
         {
@@ -84,6 +105,7 @@ public sealed class HotkeyRecorder : StackPanel
                 if (_held.Count == 0) _peak.Clear();
                 _held.Add(m);
                 _peak.Add(m);
+                UpdatePrompt();
             }
             else
             {
@@ -104,8 +126,15 @@ public sealed class HotkeyRecorder : StackPanel
         Finish(new HotkeyCombo(_held, vk, KeyNames.For(vk)));
     }
 
+    private void UpdatePrompt()
+    {
+        if (_prompt is null) return;
+        _prompt.Text = _peak.Count == 0 ? "請按下快捷鍵…" : new HotkeyCombo(_peak).DisplayName + " …";
+    }
+
     private void Finish(HotkeyCombo combo)
     {
+        var target = _target;
         StopRecording();
         if (!combo.IsAcceptable)
         {
@@ -113,13 +142,28 @@ public sealed class HotkeyRecorder : StackPanel
             return;
         }
         var current = _state.Settings.DictationHotkeys;
-        if (current.Contains(combo))
+        var replacing = target is int i && i >= 0 && i < current.Count ? i : (int?)null;
+        if (current.Where((_, index) => index != replacing).Contains(combo))
         {
             ShowMessage($"已經有「{combo.DisplayName}」了。", isError: true);
             return;
         }
-        _state.UpdateSettings(s => s with { DictationHotkeys = [.. s.DictationHotkeys, combo] });
-        ShowMessage($"已加入「{combo.DisplayName}」。", isError: false);
+        if (replacing is int r)
+        {
+            _state.UpdateSettings(s =>
+            {
+                var list = s.DictationHotkeys.ToList();
+                if (r < list.Count) list[r] = combo;
+                else list.Add(combo);
+                return s with { DictationHotkeys = list };
+            });
+            ShowMessage($"已改成「{combo.DisplayName}」。", isError: false);
+        }
+        else
+        {
+            _state.UpdateSettings(s => s with { DictationHotkeys = [.. s.DictationHotkeys, combo] });
+            ShowMessage($"已加入「{combo.DisplayName}」。", isError: false);
+        }
     }
 
     private void ShowMessage(string? text, bool isError = false)
@@ -133,33 +177,110 @@ public sealed class HotkeyRecorder : StackPanel
     private void Rebuild()
     {
         _rows.Children.Clear();
+        _prompt = null;
         var hotkeys = _state.Settings.DictationHotkeys;
         var previous = _shown;
         _shown = [.. hotkeys];
-        foreach (var hotkey in hotkeys)
+        for (var index = 0; index < hotkeys.Count; index++)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
+            var hotkey = hotkeys[index];
+            var box = BuildBox(index, hotkey, canDelete: hotkeys.Count > 1 && _target is null);
+            _rows.Children.Add(box);
+            if (previous is not null && !previous.Contains(hotkey)) Motion.Pop(box);
+        }
+        if (_target == AddTarget)
+        {
+            var box = BuildBox(AddTarget, null, canDelete: false);
+            _rows.Children.Add(box);
+            Motion.Pop(box);
+        }
+        _addButton.Content = _target == AddTarget ? "取消" : "再加一個";
+    }
+
+    /// <summary>一組快捷鍵的框：按鍵膠囊在左，✕ 在右；整個框可以按，按下去開始錄製。</summary>
+    private Border BuildBox(int index, HotkeyCombo? hotkey, bool canDelete)
+    {
+        var recording = _target == index;
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        if (recording || hotkey is null)
+        {
+            _prompt = new TextBlock { Text = "請按下快捷鍵…", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            _prompt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            grid.Children.Add(_prompt);
+            UpdatePrompt();
+        }
+        else
+        {
+            var keys = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             foreach (var part in hotkey.Parts)
             {
                 var text = new TextBlock { Text = part, FontSize = 13, FontWeight = FontWeights.SemiBold };
                 text.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-                var pill = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0), BorderThickness = new Thickness(1), Child = text };
+                var pill = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 2, 6, 2), BorderThickness = new Thickness(1), Child = text };
                 pill.SetResourceReference(Border.BackgroundProperty, "SidebarBg");
                 pill.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
-                row.Children.Add(pill);
+                keys.Children.Add(pill);
             }
-            var remove = new Button { Content = "", ToolTip = "移除", FontSize = 10, IsEnabled = hotkeys.Count > 1 };
+            grid.Children.Add(keys);
+        }
+
+        var box = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(recording ? 1.5 : 1),
+            Padding = new Thickness(4, 3, 4, 3),
+            Margin = new Thickness(0, 0, 0, 8),
+            MinHeight = 40,
+            Cursor = Cursors.Hand,
+            Child = grid,
+            ToolTip = recording ? "按 Esc 或再按一下取消" : "按一下重新錄製這組快捷鍵",
+        };
+        box.SetResourceReference(Border.BorderBrushProperty, recording ? "Accent" : "InputBorder");
+        box.SetResourceReference(Border.BackgroundProperty, recording ? "HoverBg" : "InputBg");
+
+        if (canDelete && hotkey is not null && !recording)
+        {
+            var remove = new Button { Content = "", ToolTip = "移除這組快捷鍵", FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
             remove.SetResourceReference(StyleProperty, "IconButton");
+            Grid.SetColumn(remove, 1);
             var target = hotkey;
-            remove.Click += (_, _) =>
+            remove.Click += (_, e) =>
             {
+                e.Handled = true;
                 remove.IsEnabled = false;
-                Motion.CollapseAway(row, () =>
+                Motion.CollapseAway(box, () =>
                     _state.UpdateSettings(s => s with { DictationHotkeys = s.DictationHotkeys.Where(h => !h.Equals(target)).ToList() }));
             };
-            row.Children.Add(remove);
-            _rows.Children.Add(row);
-            if (previous is not null && !previous.Contains(hotkey)) Motion.Pop(row);
+            grid.Children.Add(remove);
         }
+
+        if (!recording)
+        {
+            box.MouseEnter += (_, _) => box.SetResourceReference(Border.BackgroundProperty, "HoverBg");
+            box.MouseLeave += (_, _) => box.SetResourceReference(Border.BackgroundProperty, "InputBg");
+        }
+        box.MouseLeftButtonUp += (_, e) =>
+        {
+            // 按 ✕ 時不要同時開始錄製
+            if (e.OriginalSource is DependencyObject source && FindAncestor<Button>(source) is not null) return;
+            e.Handled = true;
+            ToggleRecording(index);
+        };
+        return box;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
+    {
+        while (node is not null)
+        {
+            if (node is T match) return match;
+            node = node is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+        return null;
     }
 }
