@@ -77,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 defer: false
             )
             window.title = "Voicecribe"
+            // 標題列不顯示名稱；title 仍保留給「視窗」選單與 Mission Control 使用。
+            window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.contentMinSize = Metrics.windowMinSize
             window.isReleasedWhenClosed = false
