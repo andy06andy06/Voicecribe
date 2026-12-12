@@ -2,54 +2,70 @@ import AppKit
 import SwiftUI
 import VoicecribeCore
 
-/// 快捷鍵設定：每組快捷鍵顯示成按鍵膠囊，旁邊有 ✕；最後是「再加一個」。
+/// 快捷鍵設定：每組快捷鍵一個框（按鍵膠囊＋✕），框下方是「再加一個」。
+///
+/// - 按一下框：開始錄製，錄到的按鍵取代這一組。
+/// - 按「再加一個」：開始錄製，錄到的按鍵新增為一組。
 ///
 /// 錄製方式：
 /// - 只按修飾鍵（例如 Fn、Right Option、Fn + Left Shift）：全部放開時，以「按過的修飾鍵」完成錄製。
 /// - 修飾鍵加一般鍵（例如 ⌃⌥D）：按下一般鍵時完成錄製。
-/// - 單獨按 Esc：取消錄製。
+/// - 單獨按 Esc，或再按一下錄製中的框：取消錄製。
 /// 錄製期間會暫停全域快捷鍵，避免觸發聽寫。
 struct HotkeyRecorderView: View {
     @Binding var combos: [HotkeyCombo]
     @Environment(\.coordinator) private var coordinator
 
-    @State private var recording = false
+    /// 錄製的目標：取代第幾組，或新增一組。
+    private enum Target: Equatable {
+        case replace(Int)
+        case add
+    }
+
+    @State private var target: Target?
     @State private var monitor: Any?
     @State private var held: Set<ModifierKey> = []
     @State private var peak: Set<ModifierKey> = []
     @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            FlowRow(spacing: 8) {
-                ForEach(combos, id: \.self) { combo in
-                    ComboChip(
-                        combo: combo,
-                        canDelete: combos.count > 1,
-                        onDelete: { combos.removeAll { $0 == combo } }
-                    )
-                    .transition(Motion.pop)
-                }
-                if recording {
-                    Text(peak.isEmpty ? "請按下新的快捷鍵…（Esc 取消）" : currentPreview)
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
-                                .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        )
-                    Button("取消") { stopRecording() }
-                        .buttonStyle(.borderless)
-                } else {
-                    Button {
-                        startRecording()
-                    } label: {
-                        Label("再加一個", systemImage: "plus")
-                    }
-                    .buttonStyle(.borderless)
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(combos.enumerated()), id: \.element) { item in
+                ComboBox(
+                    combo: item.element,
+                    isRecording: target == .replace(item.offset),
+                    prompt: prompt,
+                    canDelete: combos.count > 1 && target == nil,
+                    onTap: { toggleRecording(.replace(item.offset)) },
+                    onDelete: { combos.removeAll { $0 == item.element } }
+                )
+                .transition(Motion.pop)
             }
+            if target == .add {
+                ComboBox(
+                    combo: nil,
+                    isRecording: true,
+                    prompt: prompt,
+                    canDelete: false,
+                    onTap: { stopRecording() },
+                    onDelete: {}
+                )
+                .transition(Motion.pop)
+            }
+            Button {
+                toggleRecording(.add)
+            } label: {
+                Text(target == .add ? "取消" : "再加一個")
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.15))
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             if let message {
                 Text(message)
                     .font(.caption)
@@ -59,9 +75,14 @@ struct HotkeyRecorderView: View {
             }
         }
         .animation(Motion.standard, value: combos)
-        .animation(Motion.quick, value: recording)
+        .animation(Motion.quick, value: target)
         .animation(Motion.standard, value: message)
         .onDisappear { stopRecording() }
+    }
+
+    /// 錄製中框裡顯示的文字。
+    private var prompt: String {
+        peak.isEmpty ? "請按下快捷鍵…" : currentPreview
     }
 
     private var currentPreview: String {
@@ -70,12 +91,21 @@ struct HotkeyRecorderView: View {
 
     // MARK: - 錄製
 
-    private func startRecording() {
-        guard monitor == nil else { return }
+    /// 按同一個目標一次開始、再一次取消；錄製中按別的目標就改錄那一個。
+    private func toggleRecording(_ newTarget: Target) {
+        if target == newTarget {
+            stopRecording()
+        } else {
+            startRecording(newTarget)
+        }
+    }
+
+    private func startRecording(_ newTarget: Target) {
         message = nil
         held = []
         peak = []
-        recording = true
+        target = newTarget
+        guard monitor == nil else { return }
         coordinator?.setHotkeysPaused(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
             handle(event)
@@ -86,11 +116,11 @@ struct HotkeyRecorderView: View {
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }
-        monitor = nil
-        if recording {
+        if monitor != nil || target != nil {
             coordinator?.setHotkeysPaused(false)
         }
-        recording = false
+        monitor = nil
+        target = nil
         held = []
         peak = []
     }
@@ -130,10 +160,21 @@ struct HotkeyRecorderView: View {
     }
 
     private func finish(_ combo: HotkeyCombo) {
+        let replacing: Int?
+        if case .replace(let index) = target, combos.indices.contains(index) {
+            replacing = index
+        } else {
+            replacing = nil
+        }
+        let others = combos.enumerated().filter { $0.offset != replacing }.map(\.element)
+
         if !combo.isAcceptable {
             message = "「\(combo.displayName)」無法當快捷鍵：一般按鍵需要搭配修飾鍵（Fn、⌃、⌥、⇧、⌘），F1–F20 除外。"
-        } else if combos.contains(combo) {
+        } else if others.contains(combo) {
             message = "「\(combo.displayName)」已經在清單裡了。"
+        } else if let replacing {
+            combos[replacing] = combo
+            message = nil
         } else {
             combos.append(combo)
             message = nil
@@ -180,32 +221,65 @@ struct HotkeyRecorderView: View {
     ]
 }
 
-/// 一組快捷鍵：每個按鍵一個 KeyCap，最後是 ✕。
-private struct ComboChip: View {
-    let combo: HotkeyCombo
+/// 一組快捷鍵的框：按鍵膠囊在左，✕ 在右；整個框可以按，按下去開始錄製。
+/// combo 為 nil 時是「再加一個」的錄製框。
+private struct ComboBox: View {
+    let combo: HotkeyCombo?
+    let isRecording: Bool
+    let prompt: String
     let canDelete: Bool
+    let onTap: () -> Void
     let onDelete: () -> Void
 
+    @State private var hovering = false
+
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(combo.parts.enumerated()), id: \.offset) { item in
-                KeyCap(label: item.element)
+        HStack(spacing: 8) {
+            if isRecording {
+                Text(prompt)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else if let combo {
+                FlowRow(spacing: 4) {
+                    ForEach(Array(combo.parts.enumerated()), id: \.offset) { item in
+                        KeyCap(label: item.element)
+                    }
+                }
             }
-            Button(action: onDelete) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
+            Spacer(minLength: 0)
+            if canDelete && !isRecording {
+                Button(action: onDelete) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("移除這組快捷鍵")
             }
-            .buttonStyle(.borderless)
-            .disabled(!canDelete)
-            .help(canDelete ? "移除這組快捷鍵" : "至少要保留一組快捷鍵")
         }
-        .padding(.leading, 4)
-        .padding(.trailing, 8)
-        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
+                .fill(Color.primary.opacity(hovering || isRecording ? 0.06 : 0.03))
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                .strokeBorder(
+                    isRecording ? Color.accentColor : Color.primary.opacity(0.15),
+                    style: StrokeStyle(lineWidth: isRecording ? 1.5 : 1)
+                )
+        )
+        .contentShape(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous))
+        .onTapGesture(perform: onTap)
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .help(isRecording ? "按 Esc 或再按一下取消" : "按一下重新錄製這組快捷鍵")
     }
 }
 

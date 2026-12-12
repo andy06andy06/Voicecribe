@@ -249,7 +249,7 @@ private struct GeneralSettingsPane: View {
         SettingsPane(title: "一般") {
             SettingsSection(title: "快捷鍵") {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top) {
+                    HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("口述")
                             Text("按一下開始錄音，再按一下結束並轉寫。錄音或轉寫中按 Esc 可取消。")
@@ -257,9 +257,12 @@ private struct GeneralSettingsPane: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Spacer(minLength: 0)
+                        Spacer(minLength: 12)
+                        // 視窗變窄時先讓說明文字換行，快捷鍵欄維持固定寬度
+                        HotkeyRecorderView(combos: $state.settings.dictationHotkeys)
+                            .frame(width: 240)
+                            .layoutPriority(1)
                     }
-                    HotkeyRecorderView(combos: $state.settings.dictationHotkeys)
                     if usesFn {
                         HStack(alignment: .top) {
                             Text("使用 Fn 時，請到「系統設定 › 鍵盤」把「按下 🌐 鍵時」設為「不執行任何動作」，避免和輸入法切換衝突。")
