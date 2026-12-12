@@ -20,6 +20,9 @@ public static class ThemeManager
 
     public static bool IsDark { get; private set; }
 
+    /// <summary>新建一份淺色或深色的顏色字典（分享圖片固定用深色，放在圖片的根元素上）。</summary>
+    public static ResourceDictionary CreateColors(bool dark) => new() { Source = dark ? DarkUri : LightUri };
+
     public static event Action? Changed;
 
     public static void Initialize(AppearanceMode mode)

@@ -27,9 +27,6 @@ public partial class MainWindow : Window
         WindowPlacement.Restore(this, _boundsPath, restorePosition: true);
         _ = new SelectionIndicator(NavGroup, NavHighlight, [NavHome, NavHistory, NavDictionary]);
 
-        _services.State.SettingsChanged += (_, _) => UpdateHints();
-        _services.Coordinator.StateChanged += _ => UpdateHints();
-        UpdateHints();
         ShowPage("home");
     }
 
@@ -37,7 +34,7 @@ public partial class MainWindow : Window
     private const double SidebarWidth = 200;
 
     /// <summary>
-    /// 最小寬度剛好讓首頁維持最寬的版面（統計卡 4 欄、活躍度與使用情境並排），縮到最窄版面也不變。
+    /// 最小寬度剛好放得下首頁的版面（主視覺卡左右兩半、三張統計卡、活躍度與使用情境並排）。
     /// 視窗外框的寬度依系統而不同，所以用實際量到的外框寬度來算。
     /// </summary>
     private void ApplyMinWidth()
@@ -45,7 +42,7 @@ public partial class MainWindow : Window
         if (Content is not FrameworkElement content || content.ActualWidth <= 0) return;
         var frame = Math.Max(0, ActualWidth - content.ActualWidth);
         var needed = SidebarWidth + HomeView.PageHorizontalMargin * 2 + HomeView.ScrollBarWidth
-                     + HomeView.StackChartsBelow + frame;
+                     + HomeView.MinContentWidth + frame;
         MinWidth = Math.Ceiling(needed);
         if (Width < MinWidth) Width = MinWidth;
     }
@@ -130,16 +127,4 @@ public partial class MainWindow : Window
     }
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => _services.ShowSettings(this);
-
-    private void UpdateHints()
-    {
-        var settings = _services.State.Settings;
-        HotkeyHint.Text = string.Join("\n", settings.DictationHotkeys.Select(h => h.DisplayName));
-        StatusHint.Text = _services.Coordinator.State switch
-        {
-            DictationState.Recording => "● 口述中…",
-            DictationState.Processing => "轉文字中…",
-            _ => settings.SttUseMock ? "目前使用 Mock 測試" : "按一下開始，再按一下結束",
-        };
-    }
 }

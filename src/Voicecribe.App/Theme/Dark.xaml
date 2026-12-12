@@ -38,4 +38,33 @@
     <SolidColorBrush x:Key="ChartGap" Color="#1E1E1E" />
     <SolidColorBrush x:Key="TooltipBg" Color="#EFEFEF" />
     <SolidColorBrush x:Key="TooltipText" Color="#191919" />
+    <!-- 主視窗（版本 A）：聚焦式背景、圓角側欄、首頁主視覺卡 -->
+    <RadialGradientBrush x:Key="FocusBg" Center="0.58,0.45" GradientOrigin="0.58,0.45" RadiusX="0.75" RadiusY="0.7">
+        <GradientStop Color="#18181A" Offset="0" />
+        <GradientStop Color="#1B1B1D" Offset="0.55" />
+        <GradientStop Color="#252528" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="FocusBgCentered" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.75" RadiusY="0.7">
+        <GradientStop Color="#18181A" Offset="0" />
+        <GradientStop Color="#1B1B1D" Offset="0.55" />
+        <GradientStop Color="#252528" Offset="1" />
+    </RadialGradientBrush>
+    <SolidColorBrush x:Key="SidebarPanelBg" Color="#202022" />
+    <SolidColorBrush x:Key="SidebarPanelBorder" Color="#0FFFFFFF" />
+    <SolidColorBrush x:Key="HeroBg" Color="#24262C" />
+    <SolidColorBrush x:Key="HeroAsideBg" Color="#2B2F39" />
+    <SolidColorBrush x:Key="HeroBorder" Color="#12FFFFFF" />
+    <SolidColorBrush x:Key="HeroAccent" Color="#4F8CFF" />
+    <SolidColorBrush x:Key="BadgeBg" Color="#294F8CFF" />
+    <SolidColorBrush x:Key="BadgeText" Color="#A9C6FF" />
+    <SolidColorBrush x:Key="KeyCapBg" Color="#3A3F4B" />
+    <SolidColorBrush x:Key="KeyCapBorder" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="KeyCapShadow" Color="#1D2027" />
+    <SolidColorBrush x:Key="EmptyBar" Color="#303034" />
+    <SolidColorBrush x:Key="MutedBar" Color="#5A5A60" />
+    <SolidColorBrush x:Key="GlyphLine1" Color="#F2F2F2" />
+    <SolidColorBrush x:Key="GlyphLine2" Color="#C8C8C8" />
+    <SolidColorBrush x:Key="GlyphLine3" Color="#9A9A9A" />
+    <SolidColorBrush x:Key="PopupBg" Color="#26262A" />
+    <SolidColorBrush x:Key="PopupBorder" Color="#1AFFFFFF" />
 </ResourceDictionary>

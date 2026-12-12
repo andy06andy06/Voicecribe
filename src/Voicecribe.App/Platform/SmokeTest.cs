@@ -160,6 +160,17 @@ public static class SmokeTest
                 });
             }
 
+            // 分享圖片：不管目前主題，一律是深色
+            foreach (var mode in new[] { AppearanceMode.Light, AppearanceMode.Dark })
+            {
+                Step($"分享圖片（App 為 {mode}）", () =>
+                {
+                    ThemeManager.Apply(mode);
+                    var image = ShareImage.Render(s);
+                    ShareImage.SavePng(image, Path.Combine(outputDirectory, $"share-image-from-{mode.ToString().ToLowerInvariant()}.png"));
+                    Trace($"share image {image.PixelWidth}x{image.PixelHeight}");
+                });
+            }
             Step("浮動膠囊：口述中", () =>
             {
                 s.Overlay.ShowListening();

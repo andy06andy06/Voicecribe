@@ -114,7 +114,7 @@ design/AppIcon.svg            App 圖示的原始向量檔
 src/Voicecribe.Core/          不依賴 Windows 的核心邏輯（net11.0）
   Models/  Hotkeys/  Audio/  Stt/  Stats/  Context/  Store/
   Text/    簡轉繁（ChineseConverter、s2tw.txt）
-src/Voicecribe.App/           WPF App（net11.0-windows）
+src/Voicecribe.App/           WPF App（net11.0-windows10.0.19041.0）
   Assets/    App 圖示（.ico、.png）
   Hotkeys/   全域鍵盤 hook、快捷鍵名稱
   Audio/     WASAPI 錄音、裝置、靜音、提示音
