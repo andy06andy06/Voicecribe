@@ -5,7 +5,8 @@ import VoicecribeCore
 /// 視窗窄的時候，快捷鍵移到標題下方，統計卡改成兩欄。
 struct HomeView: View {
     @EnvironmentObject var state: AppState
-    @State private var width: CGFloat = 0
+    /// 內容區的寬度（MainView 從視窗大小算出來的），用來決定版面。
+    @Environment(\.pageWidth) private var width
 
     /// 快捷鍵欄的寬度與間距。
     private let sideColumnWidth: CGFloat = 200
@@ -51,7 +52,6 @@ struct HomeView: View {
             }
             .pageContent()
         }
-        .readWidth($width)
     }
 
     private var title: some View {

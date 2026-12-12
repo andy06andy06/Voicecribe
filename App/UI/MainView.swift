@@ -35,26 +35,36 @@ struct MainView: View {
     @State private var windowSize: CGSize = .zero
 
     var body: some View {
-        Group {
-            if !state.settings.onboardingCompleted {
-                OnboardingView()
+        // 用最外層的 GeometryReader 量視窗本身的大小：它的大小只由視窗決定，不會被裡面的內容撐大。
+        // 之前在內容裡量寬度，內容比視窗寬時量到的也是內容的寬度，版面就一直停在寬版，多出來的部分被置中裁掉。
+        GeometryReader { proxy in
+            let detailWidth = max(0, proxy.size.width - Metrics.sidebarWidth)
+            Group {
+                if !state.settings.onboardingCompleted {
+                    OnboardingView()
+                        .transition(.opacity)
+                } else {
+                    HStack(spacing: 0) {
+                        Sidebar(selection: $selection, showSettings: $showSettings)
+                            .frame(width: Metrics.sidebarWidth)
+                        // 換頁時內容直接切換，不做動畫。
+                        // 內容區固定為「視窗寬度 − 側欄」：裡面就算有東西太寬，也只會在這裡被裁掉，不會把側欄擠出視窗。
+                        detail
+                            .environment(\.pageWidth, detailWidth)
+                            .padding(.top, 24) // 標題列的高度
+                            .frame(width: detailWidth, alignment: .topLeading)
+                            .frame(maxHeight: .infinity, alignment: .topLeading)
+                            .clipped()
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
                     .transition(.opacity)
-            } else {
-                HStack(spacing: 0) {
-                    Sidebar(selection: $selection, showSettings: $showSettings)
-                        .frame(width: Metrics.sidebarWidth)
-                    // 換頁時內容直接切換，不做動畫。
-                    detail
-                        .padding(.top, 24) // 標題列的高度
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .ignoresSafeArea(.container, edges: .top)
-                .transition(.opacity)
             }
+            .onAppear { windowSize = proxy.size }
+            .onChange(of: proxy.size) { _, newValue in windowSize = newValue }
         }
         .animation(Motion.standard, value: state.settings.onboardingCompleted)
         .frame(minWidth: Metrics.windowMinSize.width, minHeight: Metrics.windowMinSize.height)
-        .readSize($windowSize)
         .sheet(isPresented: $showSettings) {
             SettingsView(availableSize: windowSize)
                 .environmentObject(state)
@@ -267,6 +277,19 @@ enum Metrics {
     static let pageMaxWidth: CGFloat = 1040
     static let pageHorizontalPadding: CGFloat = 28
     static let pageVerticalPadding: CGFloat = 24
+}
+
+/// 主視窗內容區（視窗寬度扣掉側欄）的寬度，由 MainView 從視窗大小算出來往下傳。
+/// 各頁用它決定版面，不要量自己的寬度：內容太寬時，量到的會是內容的寬度而不是視窗的寬度。
+private struct PageWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var pageWidth: CGFloat {
+        get { self[PageWidthKey.self] }
+        set { self[PageWidthKey.self] = newValue }
+    }
 }
 
 extension View {
