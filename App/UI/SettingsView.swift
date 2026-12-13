@@ -297,7 +297,9 @@ private struct GeneralSettingsPane: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: SettingsFont.controlWidth)
+                    // macOS 的下拉選單不會撐滿外框，只用自己需要的寬度；固定成自然寬度後靠右，右緣才會對齊卡片
+                    .fixedSize()
+                    .frame(maxWidth: SettingsFont.controlWidth, alignment: .trailing)
                 }
                 SettingsRow(
                     title: "轉成繁體中文",
@@ -319,7 +321,9 @@ private struct GeneralSettingsPane: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: SettingsFont.controlWidth)
+                    // macOS 的下拉選單不會撐滿外框，只用自己需要的寬度；固定成自然寬度後靠右，右緣才會對齊卡片
+                    .fixedSize()
+                    .frame(maxWidth: SettingsFont.controlWidth, alignment: .trailing)
                 }
                 SettingsRow(title: "互動聲音", detail: "開始與結束錄音時播放提示音。") {
                     Toggle("", isOn: $state.settings.interactionSounds)
