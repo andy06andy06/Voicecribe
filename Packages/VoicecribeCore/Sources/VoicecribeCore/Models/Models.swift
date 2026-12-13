@@ -159,6 +159,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     // 一般
     public var appearance: AppearanceMode = .system
     public var showInDock: Bool = false
+    /// 在選單列（螢幕右上角）顯示 Voicecribe 圖示。
+    public var showInMenuBar: Bool = true
     public var restoreClipboard: Bool = true
     public var launchAtLogin: Bool = false
     public var onboardingCompleted: Bool = false
@@ -181,7 +183,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case sttUseMock, sttEndpoint, sttModel, sttAPIKey, sttSendDictionaryPrompt, language, convertToTraditional
         case dictationHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
-        case appearance, showInDock, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
+        case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
     }
 
     public init(from decoder: Decoder) throws {
@@ -213,6 +215,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         muteWhileDictating = value(.muteWhileDictating, d.muteWhileDictating)
         appearance = value(.appearance, d.appearance)
         showInDock = value(.showInDock, d.showInDock)
+        showInMenuBar = value(.showInMenuBar, d.showInMenuBar)
         restoreClipboard = value(.restoreClipboard, d.restoreClipboard)
         launchAtLogin = value(.launchAtLogin, d.launchAtLogin)
         onboardingCompleted = value(.onboardingCompleted, d.onboardingCompleted)
@@ -236,6 +239,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(muteWhileDictating, forKey: .muteWhileDictating)
         try c.encode(appearance, forKey: .appearance)
         try c.encode(showInDock, forKey: .showInDock)
+        try c.encode(showInMenuBar, forKey: .showInMenuBar)
         try c.encode(restoreClipboard, forKey: .restoreClipboard)
         try c.encode(launchAtLogin, forKey: .launchAtLogin)
         try c.encode(onboardingCompleted, forKey: .onboardingCompleted)

@@ -362,6 +362,16 @@ private struct GeneralSettingsPane: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                 }
+                SettingsRow(
+                    title: "在選單列顯示",
+                    detail: !state.settings.showInMenuBar && !state.settings.showInDock
+                        ? "選單列和 Dock 都不顯示時，要打開視窗請從「應用程式」或 Spotlight 再開一次 Voicecribe。快捷鍵照常可用。"
+                        : "在螢幕右上角的選單列顯示 Voicecribe 圖示。"
+                ) {
+                    Toggle("", isOn: $state.settings.showInMenuBar)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
                 SettingsRow(title: "還原剪貼簿", detail: "插入文字後把剪貼簿恢復成原本的內容。") {
                     Toggle("", isOn: $state.settings.restoreClipboard)
                         .labelsHidden()

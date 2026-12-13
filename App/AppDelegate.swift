@@ -47,6 +47,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
             .store(in: &cancellables)
 
+        // 「在選單列顯示」：關閉時隱藏選單列圖示。Dock 也關閉時，從 Finder 或 Spotlight 再開一次 App 就會打開主視窗。
+        state.$settings
+            .map(\.showInMenuBar)
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] visible in
+                self?.statusItem.isVisible = visible
+            }
+            .store(in: &cancellables)
+
         if !state.settings.onboardingCompleted || !permissions.allGranted {
             showMainWindow()
         }
