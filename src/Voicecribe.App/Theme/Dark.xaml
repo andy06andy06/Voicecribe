@@ -67,4 +67,10 @@
     <SolidColorBrush x:Key="GlyphLine3" Color="#9A9A9A" />
     <SolidColorBrush x:Key="PopupBg" Color="#26262A" />
     <SolidColorBrush x:Key="PopupBorder" Color="#1AFFFFFF" />
+    <!-- 設定：外觀的三個圖示按鈕、進階設定的子項目 -->
+    <SolidColorBrush x:Key="SegmentBg" Color="#2A2A2D" />
+    <SolidColorBrush x:Key="SegmentSelected" Color="#4A4A4F" />
+    <SolidColorBrush x:Key="SubRowBg" Color="#191919" />
+    <SolidColorBrush x:Key="SubRowLine" Color="#3C3C40" />
+    <SolidColorBrush x:Key="HintBg" Color="#0DFFFFFF" />
 </ResourceDictionary>

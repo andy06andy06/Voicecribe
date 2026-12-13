@@ -7,7 +7,8 @@ using Voicecribe.Core.Hotkeys;
 namespace Voicecribe.App.Controls;
 
 /// <summary>
-/// 顯示與錄製口述快捷鍵（可以有多組）。每組一個框（按鍵膠囊＋✕），框下方是「再加一個」。
+/// 顯示與錄製口述快捷鍵（可以有多組）。每組一個框（按鍵膠囊＋✕），框的右邊是「再加一個」。
+/// 在框上按右鍵可以還原成預設的 Right Alt。
 /// 按一下框：錄到的按鍵取代這一組；按「再加一個」：錄到的按鍵新增一組。
 /// 錄製時暫時接管全域鍵盤 hook；按 Esc 或再按一下同一個框取消。
 /// </summary>
@@ -16,6 +17,10 @@ public sealed class HotkeyRecorder : StackPanel
     private const int VK_ESCAPE = 0x1B;
     /// <summary>錄製目標：新增一組。</summary>
     private const int AddTarget = -1;
+    /// <summary>快捷鍵框的寬度。</summary>
+    public const double BoxWidth = 165;
+    /// <summary>快捷鍵框的高度。</summary>
+    private const double BoxHeight = 36;
 
     private readonly KeyboardHook _hook;
     private readonly AppState _state;
@@ -36,23 +41,43 @@ public sealed class HotkeyRecorder : StackPanel
         _hook = hook;
         _state = state;
 
-        _addButton = new Button { Content = "再加一個", MinWidth = 96, HorizontalAlignment = HorizontalAlignment.Left };
+        _addButton = new Button
+        {
+            Content = "再加一個",
+            Height = BoxHeight,
+            Padding = new Thickness(14, 0, 14, 0),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         _addButton.Click += (_, _) => ToggleRecording(AddTarget);
 
-        var reset = new Button { Content = "還原預設", Margin = new Thickness(12, 0, 0, 0), ToolTip = "還原成 Right Alt" };
-        reset.SetResourceReference(StyleProperty, "LinkButton");
-        reset.VerticalAlignment = VerticalAlignment.Center;
+        var reset = new MenuItem { Header = "還原成 Right Alt" };
         reset.Click += (_, _) =>
         {
             StopRecording();
             _state.UpdateSettings(s => s with { DictationHotkeys = [HotkeyCombo.RightAlt] });
             ShowMessage(null);
         };
+        _rows.ContextMenu = new ContextMenu { Items = { reset } };
+        _rows.Width = BoxWidth;
+        _rows.VerticalAlignment = VerticalAlignment.Center;
 
-        _message = new TextBlock { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        _message = new TextBlock
+        {
+            FontSize = 12,
+            Margin = new Thickness(0, 6, 0, 0),
+            MaxWidth = 260,
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Right,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Visibility = Visibility.Collapsed,
+        };
 
-        Children.Add(_rows);
-        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0), Children = { _addButton, reset } });
+        // 快捷鍵框在左、「再加一個」在右，同一行並垂直置中
+        var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        line.Children.Add(_rows);
+        line.Children.Add(_addButton);
+        Children.Add(line);
         Children.Add(_message);
 
         _state.SettingsChanged += (_, _) => Rebuild();
@@ -184,12 +209,14 @@ public sealed class HotkeyRecorder : StackPanel
         {
             var hotkey = hotkeys[index];
             var box = BuildBox(index, hotkey, canDelete: hotkeys.Count > 1 && _target is null);
+            if (_rows.Children.Count > 0) box.Margin = new Thickness(0, 8, 0, 0);
             _rows.Children.Add(box);
             if (previous is not null && !previous.Contains(hotkey)) Motion.Pop(box);
         }
         if (_target == AddTarget)
         {
             var box = BuildBox(AddTarget, null, canDelete: false);
+            if (_rows.Children.Count > 0) box.Margin = new Thickness(0, 8, 0, 0);
             _rows.Children.Add(box);
             Motion.Pop(box);
         }
@@ -218,7 +245,7 @@ public sealed class HotkeyRecorder : StackPanel
             {
                 var text = new TextBlock { Text = part, FontSize = 13, FontWeight = FontWeights.SemiBold };
                 text.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-                var pill = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 2, 6, 2), BorderThickness = new Thickness(1), Child = text };
+                var pill = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0, 1, 6, 1), BorderThickness = new Thickness(1), Child = text };
                 pill.SetResourceReference(Border.BackgroundProperty, "SidebarBg");
                 pill.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
                 keys.Children.Add(pill);
@@ -231,11 +258,10 @@ public sealed class HotkeyRecorder : StackPanel
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(recording ? 1.5 : 1),
             Padding = new Thickness(4, 3, 4, 3),
-            Margin = new Thickness(0, 0, 0, 8),
-            MinHeight = 40,
+            MinHeight = BoxHeight,
             Cursor = System.Windows.Input.Cursors.Hand,
             Child = grid,
-            ToolTip = recording ? "按 Esc 或再按一下取消" : "按一下重新錄製這組快捷鍵",
+            ToolTip = recording ? "按 Esc 或再按一下取消" : "按一下重新錄製這組快捷鍵；按右鍵可還原預設",
         };
         box.SetResourceReference(Border.BorderBrushProperty, recording ? "Accent" : "InputBorder");
         box.SetResourceReference(Border.BackgroundProperty, recording ? "HoverBg" : "InputBg");

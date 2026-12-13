@@ -17,7 +17,6 @@ namespace Voicecribe.App.Views;
 public partial class SettingsWindow : Window
 {
     private static readonly TranscriptionLanguage[] Languages = [TranscriptionLanguage.Auto, TranscriptionLanguage.ZhTw, TranscriptionLanguage.En];
-    private static readonly AppearanceMode[] Appearances = [AppearanceMode.System, AppearanceMode.Light, AppearanceMode.Dark];
     private static readonly int[] MaxDurations = [60, 120, 300, 600, 900];
     private static readonly int[] TypingSpeeds = [20, 30, 40, 50, 60, 80, 100, 120];
 
@@ -37,7 +36,6 @@ public partial class SettingsWindow : Window
         HotkeyHost.Content = _recorder;
 
         LanguageBox.ItemsSource = Languages.Select(l => l.DisplayName()).ToList();
-        AppearanceBox.ItemsSource = Appearances.Select(a => a.DisplayName()).ToList();
         MaxDurationBox.ItemsSource = MaxDurations.Select(s => $"{s / 60} 分鐘").ToList();
 
         VersionText.Text = "版本 " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0");
@@ -52,6 +50,9 @@ public partial class SettingsWindow : Window
         Deactivated += (_, _) => _recorder.StopRecording();
         Activated += (_, _) => UpdateMicrophoneWarning();
     }
+
+    /// <summary>展開「進階設定」（測試截圖用）。</summary>
+    internal void ExpandAdvanced() => AdvancedToggle.IsChecked = true;
 
     public void ShowTab(string tab)
     {
@@ -81,7 +82,9 @@ public partial class SettingsWindow : Window
         var s = _services.State.Settings;
 
         LanguageBox.SelectedIndex = Array.IndexOf(Languages, s.Language);
-        AppearanceBox.SelectedIndex = Array.IndexOf(Appearances, s.Appearance);
+        AppearanceSystem.IsChecked = s.Appearance == AppearanceMode.System;
+        AppearanceLight.IsChecked = s.Appearance == AppearanceMode.Light;
+        AppearanceDark.IsChecked = s.Appearance == AppearanceMode.Dark;
         MaxDurationBox.SelectedIndex = NearestIndex(MaxDurations, s.MaxRecordingSeconds);
 
         var speeds = TypingSpeeds.ToList();
@@ -106,6 +109,7 @@ public partial class SettingsWindow : Window
         if (!ModelBox.IsKeyboardFocused) ModelBox.Text = s.SttModel;
         if (!ApiKeyBox.IsKeyboardFocused) ApiKeyBox.Password = s.SttApiKey;
         ServerFields.Opacity = s.SttUseMock ? 0.55 : 1;
+        AdvancedSummary.Text = s.SttModel;
         UpdateEndpointPreview();
         UpdateMicrophoneWarning();
         _loading = false;
@@ -140,11 +144,15 @@ public partial class SettingsWindow : Window
         _services.State.UpdateSettings(s => s with { Language = value });
     }
 
-    private void OnAppearanceChanged(object sender, SelectionChangedEventArgs e)
+    private void OnAppearanceChecked(object sender, RoutedEventArgs e)
     {
-        if (_loading || AppearanceBox.SelectedIndex < 0) return;
-        var value = Appearances[AppearanceBox.SelectedIndex];
-        _services.State.UpdateSettings(s => s with { Appearance = value });
+        if (_loading) return;
+        AppearanceMode? value =
+            sender == AppearanceSystem ? AppearanceMode.System
+            : sender == AppearanceLight ? AppearanceMode.Light
+            : sender == AppearanceDark ? AppearanceMode.Dark
+            : null;
+        if (value is { } mode) _services.State.UpdateSettings(s => s with { Appearance = mode });
     }
 
     private void OnMaxDurationChanged(object sender, SelectionChangedEventArgs e)
@@ -229,6 +237,17 @@ public partial class SettingsWindow : Window
 
     // ---- 服務 ----
 
+    /// <summary>「進階設定」展開或收合：子項目淡入、箭頭轉向下；收合時右邊顯示目前的模型名稱。</summary>
+    private void OnAdvancedToggled(object sender, RoutedEventArgs e)
+    {
+        if (AdvancedPanel is null) return;
+        bool open = AdvancedToggle.IsChecked == true;
+        AdvancedPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedSummary.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        AdvancedChevronRotation.Angle = open ? 90 : 0;
+        if (open && IsLoaded) Motion.Reveal(AdvancedPanel, offsetY: 4);
+    }
+
     private void OnServiceFieldLostFocus(object sender, RoutedEventArgs e) => SaveServiceFields();
 
     private void OnServiceFieldKeyDown(object sender, KeyEventArgs e)
@@ -273,6 +292,7 @@ public partial class SettingsWindow : Window
         TestButton.IsEnabled = false;
         TestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
         TestResult.Text = settings.SttUseMock ? "目前使用 Mock，不會連線…" : "連線中…";
+        TestResult.Visibility = Visibility.Visible;
         try
         {
             var provider = AppCoordinator.CreateProvider(settings);

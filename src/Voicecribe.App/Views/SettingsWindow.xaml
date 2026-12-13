@@ -33,6 +33,58 @@
             <Setter Property="Background" Value="{DynamicResource Divider}" />
             <Setter Property="Margin" Value="0,2" />
         </Style>
+        <!-- 外觀：只有圖示的按鈕，選取的那個底色變灰 -->
+        <Style x:Key="AppearanceOption" TargetType="RadioButton">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Margin" Value="1,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bg" CornerRadius="8" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource HoverBg}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SegmentSelected}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 「進階設定」：整列可以按，展開或收合子項目 -->
+        <Style x:Key="DisclosureRow" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bg" Background="Transparent" CornerRadius="6" Margin="-8,0" Padding="8,0">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource HoverBg}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="GroupTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="15" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -83,21 +135,21 @@
                     <TextBlock Text="口述" Style="{StaticResource GroupTitle}" />
                     <Border Style="{StaticResource Card}" Padding="22,8">
                         <StackPanel>
-                            <DockPanel Margin="0,18,0,18" LastChildFill="True">
-                                <!-- 右邊：每組快捷鍵一個框，框下方是「再加一個」；按一下框可以重新錄製 -->
-                                <ContentControl x:Name="HotkeyHost" DockPanel.Dock="Right" Width="260" Margin="16,0,0,0" Focusable="False" />
-                                <StackPanel VerticalAlignment="Top">
-                                    <TextBlock Text="口述快捷鍵" Style="{StaticResource RowTitle}" />
+                            <DockPanel Margin="0,16,0,16" LastChildFill="True">
+                                <!-- 右邊：快捷鍵框，右邊是「再加一個」；按一下框可以重新錄製 -->
+                                <ContentControl x:Name="HotkeyHost" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Focusable="False" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="口述" Style="{StaticResource RowTitle}" />
                                     <TextBlock Style="{StaticResource SettingsDetail}" TextWrapping="Wrap"
-                                               Text="按一下開始口述，再按一下結束；口述時按 Esc 取消。可以設定多組。" />
+                                               Text="按下以開始和停止語音輸入。" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnLanguageChanged" />
+                                <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center" SelectionChanged="OnLanguageChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="語音語言" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="自動偵測由服務判斷中文或英文。" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock Text="選「自動偵測」時由語音轉文字模型判斷。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
@@ -105,12 +157,12 @@
                                 <CheckBox x:Name="TraditionalToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="轉成繁體中文" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="把轉錄結果的簡體字轉成繁體（台灣字形）。語音語言設為 English 時不轉換。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                    <TextBlock Text="把轉錄結果的簡體字轉成繁體。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="MaxDurationBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnMaxDurationChanged" />
+                                <ComboBox x:Name="MaxDurationBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center" SelectionChanged="OnMaxDurationChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="單次口述上限" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="超過時自動結束並轉成文字。" Style="{StaticResource SettingsDetail}" />
@@ -123,7 +175,7 @@
                     <Border Style="{StaticResource Card}" Padding="22,8">
                         <StackPanel>
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="MicrophoneBox" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" MinWidth="200" MaxWidth="300"
+                                <ComboBox x:Name="MicrophoneBox" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Width="240"
                                           SelectionChanged="OnMicrophoneChanged" DropDownOpened="OnMicrophoneDropDown" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="麥克風" Style="{StaticResource RowTitle}" />
@@ -169,7 +221,7 @@
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="TypingSpeedBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnTypingSpeedChanged" />
+                                <ComboBox x:Name="TypingSpeedBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center" SelectionChanged="OnTypingSpeedChanged" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="你的打字速度" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="用來計算首頁的「節省時間」。" Style="{StaticResource SettingsDetail}" />
@@ -182,7 +234,17 @@
                     <Border Style="{StaticResource Card}" Padding="22,8">
                         <StackPanel>
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="AppearanceBox" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="200" VerticalAlignment="Center" SelectionChanged="OnAppearanceChanged" />
+                                <Border DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource SegmentBg}" CornerRadius="11" Padding="2,3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="AppearanceSystem" GroupName="Appearance" Style="{StaticResource AppearanceOption}"
+                                                     Content="&#xE7F4;" ToolTip="跟隨系統" AutomationProperties.Name="跟隨系統" Checked="OnAppearanceChecked" />
+                                        <RadioButton x:Name="AppearanceLight" GroupName="Appearance" Style="{StaticResource AppearanceOption}"
+                                                     Content="&#xE706;" ToolTip="淺色" AutomationProperties.Name="淺色" Checked="OnAppearanceChecked" />
+                                        <RadioButton x:Name="AppearanceDark" GroupName="Appearance" Style="{StaticResource AppearanceOption}"
+                                                     Content="&#xE708;" ToolTip="深色" AutomationProperties.Name="深色" Checked="OnAppearanceChecked" />
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock Text="外觀" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
@@ -205,44 +267,85 @@
                             <DockPanel Style="{StaticResource Row}">
                                 <CheckBox x:Name="MockToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="使用 Mock（測試用）" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="不連線，直接回傳範例句子。伺服器準備好之後再關掉。" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock Text="使用 Mock 轉寫" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="伺服器還沒架好時，用範例文字測試整個流程。" TextWrapping="Wrap" Style="{StaticResource SettingsDetail}" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
-                            <StackPanel x:Name="ServerFields" Margin="0,16,0,18">
-                                <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
-                                <TextBlock Style="{StaticResource SettingsDetail}" Margin="0,2,0,6"
-                                           Text="Cohere Transcribe（vLLM，OpenAI 相容 API）的位址。" />
-                                <TextBox x:Name="EndpointBox" Tag="http://localhost:8000" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
-                                <TextBlock x:Name="EndpointPreview" Style="{StaticResource SettingsCaption}" Margin="0,5,0,0" TextWrapping="Wrap" />
-
-                                <TextBlock Text="模型" Style="{StaticResource RowTitle}" Margin="0,16,0,6" />
-                                <TextBox x:Name="ModelBox" Tag="CohereLabs/cohere-transcribe-03-2026" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
-
-                                <TextBlock Text="API Key（選填）" Style="{StaticResource RowTitle}" Margin="0,16,0,6" />
-                                <PasswordBox x:Name="ApiKeyBox" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
-                                <TextBlock Text="會以 Authorization: Bearer 送出；存在本機的 settings.json。" Style="{StaticResource SettingsCaption}" Margin="0,5,0,0" />
+                            <StackPanel x:Name="ServerFields">
+                                <DockPanel Style="{StaticResource Row}">
+                                    <TextBox x:Name="EndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
+                                             Tag="http://localhost:8000" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="vLLM 的 OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
+                                        <TextBlock x:Name="EndpointPreview" Style="{StaticResource SettingsCaption}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border Style="{StaticResource DividerLine}" />
+                                <ToggleButton x:Name="AdvancedToggle" Style="{StaticResource DisclosureRow}" IsChecked="False"
+                                              Checked="OnAdvancedToggled" Unchecked="OnAdvancedToggled"
+                                              AutomationProperties.Name="進階設定">
+                                    <DockPanel Style="{StaticResource Row}">
+                                        <TextBlock x:Name="AdvancedChevron" DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}" Margin="12,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <RotateTransform x:Name="AdvancedChevronRotation" Angle="0" />
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                        <TextBlock x:Name="AdvancedSummary" DockPanel.Dock="Right" Style="{StaticResource SettingsDetail}" Margin="16,0,0,0"
+                                                   VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="模型名稱、API Key" Style="{StaticResource SettingsDetail}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </ToggleButton>
+                                <!-- 子項目：往右縮排，左邊一條細線，底色稍深；預設收合 -->
+                                <Border x:Name="AdvancedPanel" Background="{DynamicResource SubRowBg}" Margin="-22,0" Padding="52,4,22,4" Visibility="Collapsed">
+                                    <Border BorderBrush="{DynamicResource SubRowLine}" BorderThickness="2,0,0,0" Padding="14,0,0,0">
+                                        <StackPanel>
+                                            <DockPanel Style="{StaticResource Row}">
+                                                <TextBox x:Name="ModelBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
+                                                         Tag="CohereLabs/cohere-transcribe-03-2026" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="模型名稱" Style="{StaticResource RowTitle}" />
+                                                    <TextBlock Text="和 vllm serve 啟動時的模型名稱相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <DockPanel Style="{StaticResource Row}">
+                                                <PasswordBox x:Name="ApiKeyBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
+                                                             LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="API Key" Style="{StaticResource RowTitle}" />
+                                                    <TextBlock Text="選填。伺服器有設定 --api-key 時才需要。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </Border>
+                                <Border Style="{StaticResource DividerLine}" />
+                                <DockPanel Style="{StaticResource Row}">
+                                    <CheckBox x:Name="PromptToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="送出字典詞彙" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="把字典詞彙當作 prompt 一起送出。" Style="{StaticResource SettingsDetail}" />
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
-                                <CheckBox x:Name="PromptToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                                <Button x:Name="TestButton" DockPanel.Dock="Right" Margin="16,0,0,0" Content="測試連線" MinWidth="104"
+                                        VerticalAlignment="Center" Click="OnTestClick" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="送出字典詞彙" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="把字典裡的詞當作 prompt 送出，幫助辨識人名與術語。" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock Text="測試連線" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="送出一秒靜音，確認伺服器有回應。" Style="{StaticResource SettingsDetail}" />
                                 </StackPanel>
                             </DockPanel>
+                            <!-- 填滿寬度並換行，視窗變窄時訊息不會被切掉 -->
+                            <TextBlock x:Name="TestResult" Style="{StaticResource SettingsDetail}" Margin="0,0,0,12" TextWrapping="Wrap" Visibility="Collapsed" />
                         </StackPanel>
                     </Border>
-
-                    <DockPanel Margin="0,16,0,0">
-                        <Button x:Name="TestButton" DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Content="測試連線"
-                                VerticalAlignment="Top" Click="OnTestClick" />
-                        <!-- 填滿剩下的寬度並換行，視窗變窄時訊息不會被切掉 -->
-                        <TextBlock x:Name="TestResult" Style="{StaticResource SettingsDetail}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource SettingsCaption}" Margin="0,8,0,0" TextWrapping="Wrap"
-                               Text="測試會送出 1 秒的靜音音訊。App 本身不做 AI 潤飾；需要的話請在伺服器端處理。" />
                 </StackPanel>
 
                 <!-- 關於 -->

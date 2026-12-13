@@ -149,6 +149,11 @@ public static class SmokeTest
                         Trace("settings created");
                         window.ShowTab(tab);
                         Capture(window, Path.Combine(outputDirectory, $"settings-{tab}-{suffix}.png"));
+                        if (tab == "service")
+                        {
+                            window.ExpandAdvanced();
+                            Capture(window, Path.Combine(outputDirectory, $"settings-service-advanced-{suffix}.png"));
+                        }
                         window.Close();
                     });
                 }
