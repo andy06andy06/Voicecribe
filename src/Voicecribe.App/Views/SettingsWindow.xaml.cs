@@ -54,6 +54,14 @@ public partial class SettingsWindow : Window
     /// <summary>展開「進階設定」（測試截圖用）。</summary>
     internal void ExpandAdvanced() => AdvancedToggle.IsChecked = true;
 
+    /// <summary>捲到最下面（測試截圖用）。</summary>
+    internal void ScrollToEnd()
+    {
+        Scroller.UpdateLayout();
+        Scroller.ScrollToEnd();
+        Scroller.UpdateLayout();
+    }
+
     public void ShowTab(string tab)
     {
         (tab switch

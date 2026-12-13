@@ -294,7 +294,7 @@
                                             </TextBlock.RenderTransform>
                                         </TextBlock>
                                         <TextBlock x:Name="AdvancedSummary" DockPanel.Dock="Right" Style="{StaticResource SettingsDetail}" Margin="16,0,0,0"
-                                                   VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                                                   VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
                                             <TextBlock Text="模型名稱、API Key" Style="{StaticResource SettingsDetail}" />
