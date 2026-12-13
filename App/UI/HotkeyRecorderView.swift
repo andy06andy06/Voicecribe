@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import VoicecribeCore
 
-/// 快捷鍵設定：每組快捷鍵一個框（按鍵膠囊＋✕），框下方是「再加一個」。
+/// 快捷鍵設定：每組快捷鍵一個框（按鍵膠囊＋✕），框的右邊是「再加一個」。
 ///
 /// - 按一下框：開始錄製，錄到的按鍵取代這一組。
 /// - 按「再加一個」：開始錄製，錄到的按鍵新增為一組。
@@ -28,49 +28,61 @@ struct HotkeyRecorderView: View {
     @State private var peak: Set<ModifierKey> = []
     @State private var message: String?
 
+    /// 快捷鍵框的寬度。
+    static let boxWidth: CGFloat = 165
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(combos.enumerated()), id: \.element) { item in
-                ComboBox(
-                    combo: item.element,
-                    isRecording: target == .replace(item.offset),
-                    prompt: prompt,
-                    canDelete: combos.count > 1 && target == nil,
-                    onTap: { toggleRecording(.replace(item.offset)) },
-                    onDelete: { combos.removeAll { $0 == item.element } }
-                )
-                .transition(Motion.pop)
+        VStack(alignment: .trailing, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(combos.enumerated()), id: \.element) { item in
+                        ComboBox(
+                            combo: item.element,
+                            isRecording: target == .replace(item.offset),
+                            prompt: prompt,
+                            canDelete: combos.count > 1 && target == nil,
+                            onTap: { toggleRecording(.replace(item.offset)) },
+                            onDelete: { combos.removeAll { $0 == item.element } }
+                        )
+                        .transition(Motion.pop)
+                    }
+                    if target == .add {
+                        ComboBox(
+                            combo: nil,
+                            isRecording: true,
+                            prompt: prompt,
+                            canDelete: false,
+                            onTap: { stopRecording() },
+                            onDelete: {}
+                        )
+                        .transition(Motion.pop)
+                    }
+                }
+                .frame(width: Self.boxWidth)
+                Button {
+                    toggleRecording(.add)
+                } label: {
+                    Text(target == .add ? "取消" : "再加一個")
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(
+                            RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.15))
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            if target == .add {
-                ComboBox(
-                    combo: nil,
-                    isRecording: true,
-                    prompt: prompt,
-                    canDelete: false,
-                    onTap: { stopRecording() },
-                    onDelete: {}
-                )
-                .transition(Motion.pop)
-            }
-            Button {
-                toggleRecording(.add)
-            } label: {
-                Text(target == .add ? "取消" : "再加一個")
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.15))
-                    )
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
             if let message {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 260, alignment: .trailing)
                     .transition(Motion.reveal)
             }
         }

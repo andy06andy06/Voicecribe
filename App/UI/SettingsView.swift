@@ -106,6 +106,8 @@ enum SettingsFont {
     static let section: CGFloat = 15
     /// 每頁最上面的大標題。
     static let pane: CGFloat = 26
+    /// 下拉選單、文字欄位的寬度。右邊的控制項一律貼齊卡片右緣。
+    static let controlWidth: CGFloat = 240
 }
 
 // MARK: - 共用版面
@@ -264,10 +266,10 @@ private struct GeneralSettingsPane: View {
         SettingsPane(title: "一般") {
             SettingsSection(title: "快捷鍵") {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top, spacing: 20) {
+                    HStack(alignment: .center, spacing: 20) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("口述")
-                            Text("按一下開始錄音，再按一下結束並轉寫。錄音或轉寫中按 Esc 可取消。")
+                            Text("按下以開始和停止語音輸入。")
                                 .font(.system(size: SettingsFont.detail))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -275,20 +277,11 @@ private struct GeneralSettingsPane: View {
                         Spacer(minLength: 12)
                         // 視窗變窄時先讓說明文字換行，快捷鍵欄維持固定寬度
                         HotkeyRecorderView(combos: $state.settings.dictationHotkeys)
-                            .frame(width: 240)
                             .layoutPriority(1)
                     }
                     if usesFn {
-                        HStack(alignment: .top) {
-                            Text("使用 Fn 時，請到「系統設定 › 鍵盤」把「按下 🌐 鍵時」設為「不執行任何動作」，避免和輸入法切換衝突。")
-                                .font(.system(size: SettingsFont.detail))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 12)
-                            Button("開啟鍵盤設定") { PermissionsModel.openKeyboardSettings() }
-                                .layoutPriority(1)
-                        }
-                        .transition(Motion.reveal)
+                        FnHintStrip()
+                            .transition(Motion.reveal)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -304,11 +297,11 @@ private struct GeneralSettingsPane: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 220)
+                    .frame(width: SettingsFont.controlWidth)
                 }
                 SettingsRow(
                     title: "轉成繁體中文",
-                    detail: "把轉錄結果的簡體字轉成繁體（台灣字形）。語音語言設為 English 時不轉換。",
+                    detail: "把轉錄結果的簡體字轉成繁體。",
                     showDivider: false
                 ) {
                     Toggle("", isOn: $state.settings.convertToTraditional)
@@ -326,7 +319,7 @@ private struct GeneralSettingsPane: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 220)
+                    .frame(width: SettingsFont.controlWidth)
                 }
                 SettingsRow(title: "互動聲音", detail: "開始與結束錄音時播放提示音。") {
                     Toggle("", isOn: $state.settings.interactionSounds)
@@ -348,14 +341,7 @@ private struct GeneralSettingsPane: View {
 
             SettingsSection(title: "一般") {
                 SettingsRow(title: "外觀") {
-                    Picker("", selection: $state.settings.appearance) {
-                        ForEach(AppearanceMode.allCases, id: \.self) { mode in
-                            Text(mode.displayName).tag(mode)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    AppearancePicker(selection: $state.settings.appearance)
                 }
                 SettingsRow(
                     title: "登入時啟動",
@@ -367,7 +353,7 @@ private struct GeneralSettingsPane: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                 }
-                SettingsRow(title: "在 Dock 中顯示", detail: "關閉時只在選單列顯示，開啟主視窗時才暫時出現在 Dock。") {
+                SettingsRow(title: "在 Dock 中顯示", detail: "在您的 Dock 中顯示 Voicecribe 以便快速訪問。") {
                     Toggle("", isOn: $state.settings.showInDock)
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -442,6 +428,99 @@ private struct PermissionStatus: View {
     }
 }
 
+/// 使用 Fn 當快捷鍵時，快捷鍵卡片底部的一行提示。
+private struct FnHintStrip: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Text("使用 Fn 需先關閉「按下 🌐 鍵」的功能。")
+                .font(.system(size: SettingsFont.detail))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("開啟設定") { PermissionsModel.openKeyboardSettings() }
+                .buttonStyle(.link)
+                .font(.system(size: SettingsFont.detail, weight: .medium))
+                .layoutPriority(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+}
+
+/// 外觀：三個只有圖示的按鈕（跟隨系統／淺色／深色），選取的那個底色變灰。
+private struct AppearancePicker: View {
+    @Binding var selection: AppearanceMode
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(AppearanceMode.allCases, id: \.self) { mode in
+                AppearanceButton(
+                    mode: mode,
+                    isSelected: selection == mode,
+                    action: { selection = mode }
+                )
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Color.primary.opacity(0.08))
+        )
+        .animation(Motion.quick, value: selection)
+    }
+}
+
+private struct AppearanceButton: View {
+    let mode: AppearanceMode
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    private var icon: String {
+        switch mode {
+        case .system: return "display"
+        case .light: return "sun.max"
+        case .dark: return "moon"
+        }
+    }
+
+    private var label: String {
+        switch mode {
+        case .system: return "跟隨系統"
+        case .light: return "淺色"
+        case .dark: return "深色"
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .frame(width: 40, height: 34)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(isSelected ? 0.16 : (hovering ? 0.06 : 0)))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+    }
+}
+
 /// 引導頁也會用到的權限列。
 struct PermissionRow: View {
     var title: String
@@ -467,6 +546,8 @@ private struct ServicesSettingsPane: View {
     @EnvironmentObject var state: AppState
     @State private var sttTesting = false
     @State private var sttResult: String?
+    /// 「進階設定」預設收合。
+    @State private var advancedExpanded = false
 
     var body: some View {
         SettingsPane(title: "服務") {
@@ -481,22 +562,33 @@ private struct ServicesSettingsPane: View {
                         .toggleStyle(.switch)
                 }
                 Group {
-                    SettingsRow(title: "伺服器位址", detail: "vLLM 的 OpenAI 相容 API，例如 http://localhost:8000。") {
+                    SettingsRow(title: "伺服器位址", detail: "vLLM 的 OpenAI 相容 API") {
                         TextField("", text: $state.settings.sttEndpoint, prompt: Text("http://localhost:8000"))
                             .textFieldStyle(.roundedBorder)
-                            .frame(minWidth: 180, idealWidth: 260, maxWidth: 260)
+                            .frame(width: SettingsFont.controlWidth)
                     }
-                    SettingsRow(title: "模型名稱", detail: "和 vllm serve 啟動時的模型名稱相同。") {
-                        TextField("", text: $state.settings.sttModel, prompt: Text("CohereLabs/cohere-transcribe-03-2026"))
-                            .textFieldStyle(.roundedBorder)
-                            .frame(minWidth: 180, idealWidth: 260, maxWidth: 260)
+                    AdvancedDisclosureRow(
+                        isExpanded: $advancedExpanded,
+                        summary: state.settings.sttModel
+                    )
+                    if advancedExpanded {
+                        VStack(spacing: 0) {
+                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 啟動時的模型名稱相同。") {
+                                TextField("", text: $state.settings.sttModel, prompt: Text("CohereLabs/cohere-transcribe-03-2026"))
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: SettingsFont.controlWidth)
+                            }
+                            SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。", isLast: true) {
+                                SecureField("", text: $state.settings.sttAPIKey)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: SettingsFont.controlWidth)
+                            }
+                        }
+                        .background(Color.primary.opacity(0.025))
+                        .overlay(alignment: .bottom) { Divider() }
+                        .transition(Motion.reveal)
                     }
-                    SettingsRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
-                        SecureField("", text: $state.settings.sttAPIKey)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(minWidth: 180, idealWidth: 260, maxWidth: 260)
-                    }
-                    SettingsRow(title: "送出字典詞彙", detail: "把字典詞彙當作 prompt 一起送出。模型不支援時請關閉。") {
+                    SettingsRow(title: "送出字典詞彙", detail: "把字典詞彙當作 prompt 一起送出。") {
                         Toggle("", isOn: $state.settings.sttSendDictionaryPrompt)
                             .labelsHidden()
                             .toggleStyle(.switch)
@@ -511,6 +603,7 @@ private struct ServicesSettingsPane: View {
                     action: testSTT
                 )
             }
+            .animation(Motion.standard, value: advancedExpanded)
         }
     }
 
@@ -534,6 +627,89 @@ private struct ServicesSettingsPane: View {
     }
 }
 
+/// 「進階設定」：按一下展開或收合模型名稱與 API Key。收合時右邊顯示目前的模型名稱。
+private struct AdvancedDisclosureRow: View {
+    @Binding var isExpanded: Bool
+    let summary: String
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button {
+                isExpanded.toggle()
+            } label: {
+                HStack(alignment: .center, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("進階設定")
+                        Text("模型名稱、API Key")
+                            .font(.system(size: SettingsFont.detail))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 12)
+                    if !isExpanded && !summary.isEmpty {
+                        Text(summary)
+                            .font(.system(size: SettingsFont.detail))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: 200, alignment: .trailing)
+                            .transition(.opacity)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(Color.primary.opacity(hovering ? 0.03 : 0))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .animation(Motion.hover, value: hovering)
+            .accessibilityLabel(isExpanded ? "收合進階設定" : "展開進階設定")
+            if !isExpanded {
+                Divider().padding(.leading, 16)
+            }
+        }
+    }
+}
+
+/// 「進階設定」裡的子項目：往右縮排，左邊一條細線。
+private struct SettingsSubRow<Control: View>: View {
+    let title: String
+    var detail: String?
+    var isLast = false
+    @ViewBuilder var control: Control
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 20) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: SettingsFont.detail))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.leading, 14)
+            .overlay(alignment: .leading) {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.15))
+                    .frame(width: 2)
+            }
+            Spacer(minLength: 12)
+            control
+                .layoutPriority(1)
+        }
+        .padding(.leading, 30)
+        .padding(.trailing, 16)
+        .padding(.vertical, 12)
+    }
+}
+
 private struct TestRow: View {
     let label: String
     let detail: String
@@ -543,11 +719,14 @@ private struct TestRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(detail)
-                    .font(.system(size: SettingsFont.detail))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label)
+                    Text(detail)
+                        .font(.system(size: SettingsFont.detail))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 12)
                 if testing {
                     ProgressView()
