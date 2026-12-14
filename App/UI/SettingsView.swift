@@ -757,7 +757,7 @@ private struct ServicesSettingsPane: View {
     }
 }
 
-/// 服務頁最上面的流程：錄音 → ① 語音轉文字 → ② 文字模型 → 插入文字。
+/// 服務頁最上面的流程：錄音 → ① 語音轉文字 → ② 文字模型 → 插入文字。潤飾關閉時 ② 變成虛線框，說明改成「略過」。
 private struct ModelPipeline: View {
     let sttModel: String
     let llmModel: String
@@ -776,17 +776,15 @@ private struct ModelPipeline: View {
                     title: "語音轉文字模型",
                     detail: "\(sttModel) · 把聲音轉成文字",
                     tint: .accentColor,
-                    active: true,
-                    pill: nil
+                    active: true
                 )
                 PipelineArrow()
                 PipelineModelNode(
                     number: 2,
                     title: "文字模型",
-                    detail: "\(llmModel) · 潤飾文字",
+                    detail: polishEnabled ? "\(llmModel) · 潤飾文字" : "略過 · 潤飾已關閉",
                     tint: .green,
-                    active: polishEnabled,
-                    pill: polishEnabled ? "開啟" : "略過"
+                    active: polishEnabled
                 )
                 PipelineArrow()
                 PipelineEndpoint(symbol: "character.cursor.ibeam", label: "插入文字")
@@ -843,24 +841,15 @@ private struct PipelineModelNode: View {
     let detail: String
     let tint: Color
     let active: Bool
-    let pill: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 NumberBadge(number: number, tint: active ? tint : .gray)
+                // 視窗窄時標題換行，不要被切掉
                 Text(title)
                     .fontWeight(.semibold)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if let pill {
-                    Text(pill)
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill((active ? tint : Color.secondary).opacity(0.2)))
-                        .foregroundStyle(active ? tint : .secondary)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(detail)
                 .font(.system(size: SettingsFont.detail))
