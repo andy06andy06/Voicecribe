@@ -367,9 +367,10 @@ final class AppCoordinator {
         if settings.llmUseMock {
             return MockLLMProvider()
         }
+        let model = settings.llmModel.trimmingCharacters(in: .whitespacesAndNewlines)
         return ChatCompletionsProvider(
             endpoint: settings.llmEndpoint,
-            model: settings.llmModel,
+            model: model.isEmpty ? AppSettings.defaultLLMModel : model,
             apiKey: settings.llmAPIKey
         )
     }

@@ -109,7 +109,8 @@ final class JSONStoreTests: XCTestCase {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertEqual(settings.sttModel, "my-model")
         XCTAssertEqual(settings.dictationHotkeys, [.fn])
-        XCTAssertTrue(settings.sttUseMock)
+        XCTAssertFalse(settings.sttUseMock)
+        XCTAssertEqual(settings.sttEndpoint, "https://cohere2.toolmen.bime.ntu.edu.tw")
         XCTAssertTrue(settings.convertToTraditional)
     }
 
@@ -171,9 +172,9 @@ final class SettingsMigrationTests: XCTestCase {
     func testSettingsWithoutPolishFieldsUseDefaults() throws {
         let json = #"{"sttUseMock":false}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
-        XCTAssertTrue(s.llmUseMock)
-        XCTAssertEqual(s.llmEndpoint, "http://localhost:8001")
-        XCTAssertEqual(s.llmModel, "")
+        XCTAssertFalse(s.llmUseMock)
+        XCTAssertEqual(s.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(s.llmModel, "qwen4")
         XCTAssertEqual(s.llmAPIKey, "")
         XCTAssertFalse(s.polishEnabled)
         XCTAssertEqual(s.polishSystemPrompt, AppSettings.defaultPolishSystemPrompt)
@@ -186,6 +187,26 @@ final class SettingsMigrationTests: XCTestCase {
         let custom = #"{"sttModel":"my-whisper"}"#
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(custom.utf8)).sttModel, "my-whisper")
         XCTAssertEqual(AppSettings().sttModel, "cohere")
+    }
+
+    func testLegacyEndpointsAreMigratedButCustomIsKept() throws {
+        let legacy = #"{"sttUseMock":true,"sttEndpoint":"http://localhost:8000","llmUseMock":true,"llmEndpoint":"http://localhost:8001","llmModel":""}"#
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
+        XCTAssertEqual(s.sttEndpoint, "https://cohere2.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(s.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(s.llmModel, "qwen4")
+        // 已存的 Mock 開關不動
+        XCTAssertTrue(s.sttUseMock)
+        XCTAssertTrue(s.llmUseMock)
+
+        let customJSON = #"{"sttEndpoint":"http://gpu:8000","llmEndpoint":"http://gpu:8001","llmModel":"my-llm"}"#
+        let custom = try JSONDecoder().decode(AppSettings.self, from: Data(customJSON.utf8))
+        XCTAssertEqual(custom.sttEndpoint, "http://gpu:8000")
+        XCTAssertEqual(custom.llmEndpoint, "http://gpu:8001")
+        XCTAssertEqual(custom.llmModel, "my-llm")
+
+        XCTAssertFalse(AppSettings().sttUseMock)
+        XCTAssertFalse(AppSettings().llmUseMock)
     }
 
     func testEmptyPolishPromptFallsBackToDefault() {

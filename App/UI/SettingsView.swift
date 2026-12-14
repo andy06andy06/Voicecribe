@@ -580,7 +580,7 @@ private struct ServicesSettingsPane: View {
                 }
                 Group {
                     SettingsRow(title: "伺服器位址", detail: "vLLM 的 OpenAI 相容 API") {
-                        TextField("", text: $state.settings.sttEndpoint, prompt: Text("http://localhost:8000"))
+                        TextField("", text: $state.settings.sttEndpoint, prompt: Text(AppSettings.defaultSTTEndpoint))
                             .textFieldStyle(.roundedBorder)
                             .frame(width: SettingsFont.controlWidth)
                     }
@@ -630,7 +630,7 @@ private struct ServicesSettingsPane: View {
                 }
                 Group {
                     SettingsRow(title: "伺服器位址", detail: "OpenAI 相容的 chat API") {
-                        TextField("", text: $state.settings.llmEndpoint, prompt: Text("http://localhost:8001"))
+                        TextField("", text: $state.settings.llmEndpoint, prompt: Text(AppSettings.defaultLLMEndpoint))
                             .textFieldStyle(.roundedBorder)
                             .frame(width: SettingsFont.controlWidth)
                     }
@@ -641,7 +641,7 @@ private struct ServicesSettingsPane: View {
                     if llmAdvancedExpanded {
                         VStack(spacing: 0) {
                             SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                                TextField("", text: $state.settings.llmModel, prompt: Text("例如 qwen2.5-7b-instruct"))
+                                TextField("", text: $state.settings.llmModel, prompt: Text(AppSettings.defaultLLMModel))
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: SettingsFont.controlWidth)
                             }

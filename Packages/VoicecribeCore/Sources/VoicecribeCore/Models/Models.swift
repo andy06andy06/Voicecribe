@@ -139,8 +139,8 @@ public enum HistoryRetention: String, Codable, CaseIterable, Sendable {
 /// App 的所有設定。新增欄位時記得在 init(from:) 補上預設值，舊的設定檔才讀得進來。
 public struct AppSettings: Codable, Equatable, Sendable {
     // 語音轉文字（Cohere Transcribe 2，vLLM OpenAI 相容 API）
-    public var sttUseMock: Bool = true
-    public var sttEndpoint: String = "http://localhost:8000"
+    public var sttUseMock: Bool = false
+    public var sttEndpoint: String = AppSettings.defaultSTTEndpoint
     /// 伺服器上的模型名稱（vLLM 的 `--served-model-name`）。
     public var sttModel: String = AppSettings.defaultSTTModel
     public var sttAPIKey: String = ""
@@ -151,9 +151,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var convertToTraditional: Bool = true
 
     // 文字模型（OpenAI 相容 chat API），口述後潤飾使用
-    public var llmUseMock: Bool = true
-    public var llmEndpoint: String = "http://localhost:8001"
-    public var llmModel: String = ""
+    public var llmUseMock: Bool = false
+    public var llmEndpoint: String = AppSettings.defaultLLMEndpoint
+    public var llmModel: String = AppSettings.defaultLLMModel
     public var llmAPIKey: String = ""
     /// 轉寫完先交給文字模型整理，再插入。
     public var polishEnabled: Bool = false
@@ -180,6 +180,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var typingWPM: Double = 40
 
     public init() {}
+
+    public static let defaultSTTEndpoint = "https://cohere2.toolmen.bime.ntu.edu.tw"
+    public static let defaultLLMEndpoint = "https://qwen4.toolmen.bime.ntu.edu.tw"
+    public static let defaultLLMModel = "qwen4"
+    /// 舊版的預設伺服器位址。讀到這些值時改成新的預設，使用者自己改過的值不動。
+    public static let legacySTTEndpoint = "http://localhost:8000"
+    public static let legacyLLMEndpoint = "http://localhost:8001"
 
     public static let defaultSTTModel = "cohere"
     /// 舊版的預設模型名稱。讀到這個值時改成 `defaultSTTModel`，使用者自訂的名稱不動。
@@ -228,7 +235,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
         }
         sttUseMock = value(.sttUseMock, d.sttUseMock)
-        sttEndpoint = value(.sttEndpoint, d.sttEndpoint)
+        let sttURL = value(.sttEndpoint, d.sttEndpoint)
+        sttEndpoint = sttURL == Self.legacySTTEndpoint ? Self.defaultSTTEndpoint : sttURL
         let model = value(.sttModel, d.sttModel)
         sttModel = model == Self.legacySTTModel ? Self.defaultSTTModel : model
         sttAPIKey = value(.sttAPIKey, d.sttAPIKey)
@@ -236,8 +244,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         language = value(.language, d.language)
         convertToTraditional = value(.convertToTraditional, d.convertToTraditional)
         llmUseMock = value(.llmUseMock, d.llmUseMock)
-        llmEndpoint = value(.llmEndpoint, d.llmEndpoint)
-        llmModel = value(.llmModel, d.llmModel)
+        let llmURL = value(.llmEndpoint, d.llmEndpoint)
+        llmEndpoint = llmURL == Self.legacyLLMEndpoint ? Self.defaultLLMEndpoint : llmURL
+        let llmName = value(.llmModel, d.llmModel)
+        llmModel = llmName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultLLMModel : llmName
         llmAPIKey = value(.llmAPIKey, d.llmAPIKey)
         polishEnabled = value(.polishEnabled, d.polishEnabled)
         polishSystemPrompt = value(.polishSystemPrompt, d.polishSystemPrompt)
