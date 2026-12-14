@@ -259,58 +259,116 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 服務 -->
+                <!-- 服務：上方是流程（錄音 → ① 語音轉文字模型 → ② 文字模型 → 插入文字），下方是兩個模型各自的卡片 -->
                 <StackPanel x:Name="ServicePanel" Visibility="Collapsed">
-                    <TextBlock Text="語音轉文字" Style="{StaticResource GroupTitle}" />
+                    <TextBlock Text="你說的話會經過這些步驟" Style="{StaticResource SettingsCaption}" Margin="4,30,0,10" />
+                    <Grid x:Name="Pipeline">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="84" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="84" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="6,12">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE720;" FontSize="17" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
+                                <TextBlock Text="錄音" FontSize="13" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Grid.Column="1" Style="{StaticResource Icon}" Text="&#xE72A;" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" />
+                        <Border Grid.Column="2" Background="{DynamicResource ModelOneBg}" BorderBrush="{DynamicResource ModelOneBorder}" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="20" Height="20" CornerRadius="10" Background="{DynamicResource Accent}">
+                                        <TextBlock Text="1" FontSize="12" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="語音轉文字模型" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock x:Name="PipelineSttDetail" Style="{StaticResource SettingsCaption}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Grid.Column="3" Style="{StaticResource Icon}" Text="&#xE72A;" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" />
+                        <Grid Grid.Column="4">
+                            <!-- 潤飾關閉時改成虛線框，表示這一步會略過 -->
+                            <Rectangle x:Name="PipelineLlmFrame" RadiusX="10" RadiusY="10" StrokeThickness="1" />
+                            <StackPanel Margin="14,12">
+                                <DockPanel>
+                                    <Border x:Name="PipelineLlmPill" DockPanel.Dock="Right" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
+                                        <TextBlock x:Name="PipelineLlmPillText" FontSize="11.5" />
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border x:Name="PipelineLlmBadge" Width="20" Height="20" CornerRadius="10">
+                                            <TextBlock x:Name="PipelineLlmBadgeText" Text="2" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="文字模型" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock x:Name="PipelineLlmDetail" Style="{StaticResource SettingsCaption}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Grid.Column="5" Style="{StaticResource Icon}" Text="&#xE72A;" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" />
+                        <Border Grid.Column="6" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="6,12">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8D2;" FontSize="17" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
+                                <TextBlock Text="插入文字" FontSize="13" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SettingsCaption}" Margin="4,10,0,0" TextWrapping="Wrap"
+                               Text="錄音只送到 ① 的伺服器，不會存檔。開啟潤飾時，轉寫出來的文字才會送到 ② 的伺服器。" />
+
+                    <!-- ① 語音轉文字模型 -->
+                    <StackPanel Orientation="Horizontal" Margin="4,30,0,10">
+                        <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource Accent}" VerticalAlignment="Center">
+                            <TextBlock Text="1" FontSize="13" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="語音轉文字模型" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Cohere Transcribe" Style="{StaticResource SettingsCaption}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
                     <Border Style="{StaticResource Card}" Padding="22,8">
                         <StackPanel>
-                            <DockPanel Style="{StaticResource Row}">
-                                <CheckBox x:Name="MockToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                            <DockPanel x:Name="ServerFields" Style="{StaticResource Row}">
+                                <TextBox x:Name="EndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
+                                         Tag="https://cohere2.toolmen.bime.ntu.edu.tw" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="使用 Mock 轉寫" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="伺服器還沒架好時，用範例文字測試整個流程。" TextWrapping="Wrap" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="vLLM 的 OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock x:Name="EndpointPreview" Style="{StaticResource SettingsCaption}" Margin="0,3,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
-                            <StackPanel x:Name="ServerFields">
+                            <ToggleButton x:Name="AdvancedToggle" Style="{StaticResource DisclosureRow}" IsChecked="False"
+                                          Checked="OnAdvancedToggled" Unchecked="OnAdvancedToggled"
+                                          AutomationProperties.Name="語音轉文字模型的進階設定">
                                 <DockPanel Style="{StaticResource Row}">
-                                    <TextBox x:Name="EndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                             Tag="https://cohere2.toolmen.bime.ntu.edu.tw" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="12"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="12,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform x:Name="AdvancedChevronRotation" Angle="0" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                    <TextBlock x:Name="AdvancedSummary" DockPanel.Dock="Right" Style="{StaticResource SettingsDetail}" Margin="16,0,0,0"
+                                               VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
-                                        <TextBlock Text="vLLM 的 OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
-                                        <TextBlock x:Name="EndpointPreview" Style="{StaticResource SettingsCaption}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="模型名稱、API Key、送出字典詞彙、Mock" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
-                                <Border Style="{StaticResource DividerLine}" />
-                                <ToggleButton x:Name="AdvancedToggle" Style="{StaticResource DisclosureRow}" IsChecked="False"
-                                              Checked="OnAdvancedToggled" Unchecked="OnAdvancedToggled"
-                                              AutomationProperties.Name="進階設定">
-                                    <DockPanel Style="{StaticResource Row}">
-                                        <TextBlock x:Name="AdvancedChevron" DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="12"
-                                                   Foreground="{DynamicResource TextSecondary}" Margin="12,0,0,0" RenderTransformOrigin="0.5,0.5">
-                                            <TextBlock.RenderTransform>
-                                                <RotateTransform x:Name="AdvancedChevronRotation" Angle="0" />
-                                            </TextBlock.RenderTransform>
-                                        </TextBlock>
-                                        <TextBlock x:Name="AdvancedSummary" DockPanel.Dock="Right" Style="{StaticResource SettingsDetail}" Margin="16,0,0,0"
-                                                   VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
-                                            <TextBlock Text="模型名稱、API Key" Style="{StaticResource SettingsDetail}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </ToggleButton>
-                                <!-- 子項目：往右縮排，左邊一條細線，底色稍深；預設收合 -->
-                                <Border x:Name="AdvancedPanel" Background="{DynamicResource SubRowBg}" Margin="-22,0" Padding="52,4,22,4" Visibility="Collapsed">
-                                    <Border BorderBrush="{DynamicResource SubRowLine}" BorderThickness="2,0,0,0" Padding="14,0,0,0">
-                                        <StackPanel>
+                            </ToggleButton>
+                            <!-- 子項目：往右縮排，左邊一條細線，底色稍深；預設收合 -->
+                            <Border x:Name="AdvancedPanel" Background="{DynamicResource SubRowBg}" Margin="-22,0" Padding="52,4,22,4" Visibility="Collapsed">
+                                <Border BorderBrush="{DynamicResource SubRowLine}" BorderThickness="2,0,0,0" Padding="14,0,0,0">
+                                    <StackPanel>
+                                        <StackPanel x:Name="ServerAdvancedFields">
                                             <DockPanel Style="{StaticResource Row}">
                                                 <TextBox x:Name="ModelBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
                                                          Tag="cohere" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="模型名稱" Style="{StaticResource RowTitle}" />
-                                                    <TextBlock Text="和 vllm serve 啟動時的模型名稱相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="和 vllm serve 的 --served-model-name 相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
                                             <DockPanel Style="{StaticResource Row}">
@@ -321,18 +379,24 @@
                                                     <TextBlock Text="選填。伺服器有設定 --api-key 時才需要。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
+                                            <DockPanel Style="{StaticResource Row}">
+                                                <CheckBox x:Name="PromptToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="送出字典詞彙" Style="{StaticResource RowTitle}" />
+                                                    <TextBlock Text="把字典詞彙當作 prompt 一起送出。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DockPanel>
                                         </StackPanel>
-                                    </Border>
-                                </Border>
-                                <Border Style="{StaticResource DividerLine}" />
-                                <DockPanel Style="{StaticResource Row}">
-                                    <CheckBox x:Name="PromptToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="送出字典詞彙" Style="{StaticResource RowTitle}" />
-                                        <TextBlock Text="把字典詞彙當作 prompt 一起送出。" Style="{StaticResource SettingsDetail}" />
+                                        <DockPanel Style="{StaticResource Row}">
+                                            <CheckBox x:Name="MockToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="使用 Mock 轉寫" Style="{StaticResource RowTitle}" />
+                                                <TextBlock Text="伺服器還沒架好時，用範例文字測試整個流程。" TextWrapping="Wrap" Style="{StaticResource SettingsDetail}" />
+                                            </StackPanel>
+                                        </DockPanel>
                                     </StackPanel>
-                                </DockPanel>
-                            </StackPanel>
+                                </Border>
+                            </Border>
                             <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <Button x:Name="TestButton" DockPanel.Dock="Right" Margin="16,0,0,0" Content="測試連線" MinWidth="104"
@@ -347,19 +411,27 @@
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Text="文字模型" Style="{StaticResource GroupTitle}" />
+                    <!-- ② 文字模型 -->
+                    <StackPanel Orientation="Horizontal" Margin="4,30,0,10">
+                        <Border x:Name="LlmSectionBadge" Width="22" Height="22" CornerRadius="11" VerticalAlignment="Center">
+                            <TextBlock x:Name="LlmSectionBadgeText" Text="2" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="文字模型" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="用來潤飾轉寫結果" Style="{StaticResource SettingsCaption}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
                     <Border Style="{StaticResource Card}" Padding="22,8">
                         <StackPanel>
                             <DockPanel Style="{StaticResource Row}">
-                                <CheckBox x:Name="LlmMockToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                                <CheckBox x:Name="PolishToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="使用 Mock" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="伺服器還沒架好時，用範例結果測試整個流程。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                    <TextBlock Text="口述後潤飾" Style="{StaticResource RowTitle}" FontWeight="SemiBold" />
+                                    <TextBlock Text="轉寫完先交給文字模型整理，再插入。失敗時插入原文。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource DividerLine}" />
-                            <StackPanel x:Name="LlmServerFields">
-                                <DockPanel Style="{StaticResource Row}">
+                            <!-- 潤飾關閉時，文字模型不會被用到：以下變淡且不能改 -->
+                            <StackPanel x:Name="LlmBody">
+                                <Border Style="{StaticResource DividerLine}" />
+                                <DockPanel x:Name="LlmServerFields" Style="{StaticResource Row}">
                                     <TextBox x:Name="LlmEndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
                                              Tag="https://qwen4.toolmen.bime.ntu.edu.tw" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
                                     <StackPanel VerticalAlignment="Center">
@@ -382,66 +454,79 @@
                                                    VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
-                                            <TextBlock Text="模型名稱、API Key" Style="{StaticResource SettingsDetail}" />
+                                            <TextBlock Text="模型名稱、API Key、Mock" Style="{StaticResource SettingsDetail}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </ToggleButton>
                                 <Border x:Name="LlmAdvancedPanel" Background="{DynamicResource SubRowBg}" Margin="-22,0" Padding="52,4,22,4" Visibility="Collapsed">
                                     <Border BorderBrush="{DynamicResource SubRowLine}" BorderThickness="2,0,0,0" Padding="14,0,0,0">
                                         <StackPanel>
+                                            <StackPanel x:Name="LlmServerAdvancedFields">
+                                                <DockPanel Style="{StaticResource Row}">
+                                                    <TextBox x:Name="LlmModelBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
+                                                             Tag="qwen4" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="模型名稱" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="和 vllm serve 的 --served-model-name 相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <DockPanel Style="{StaticResource Row}">
+                                                    <PasswordBox x:Name="LlmApiKeyBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
+                                                                 LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="API Key" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="選填。伺服器有設定 --api-key 時才需要。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </StackPanel>
                                             <DockPanel Style="{StaticResource Row}">
-                                                <TextBox x:Name="LlmModelBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                                         Tag="qwen4" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                                <CheckBox x:Name="LlmMockToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                                 <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="模型名稱" Style="{StaticResource RowTitle}" />
-                                                    <TextBlock Text="和 vllm serve 的 --served-model-name 相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </DockPanel>
-                                            <DockPanel Style="{StaticResource Row}">
-                                                <PasswordBox x:Name="LlmApiKeyBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                                             LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="API Key" Style="{StaticResource RowTitle}" />
-                                                    <TextBlock Text="選填。伺服器有設定 --api-key 時才需要。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="使用 Mock" Style="{StaticResource RowTitle}" />
+                                                    <TextBlock Text="伺服器還沒架好時，用範例結果測試整個流程。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
                                         </StackPanel>
                                     </Border>
                                 </Border>
-                            </StackPanel>
-                            <Border Style="{StaticResource DividerLine}" />
-                            <DockPanel Style="{StaticResource Row}">
-                                <Button x:Name="LlmTestButton" DockPanel.Dock="Right" Margin="16,0,0,0" Content="測試連線" MinWidth="104"
-                                        VerticalAlignment="Center" Click="OnLlmTestClick" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="測試連線" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="送出一句話，確認伺服器有回應。" Style="{StaticResource SettingsDetail}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <TextBlock x:Name="LlmTestResult" Style="{StaticResource SettingsDetail}" Margin="0,0,0,12" TextWrapping="Wrap" Visibility="Collapsed" />
-                        </StackPanel>
-                    </Border>
-
-                    <TextBlock Text="潤飾" Style="{StaticResource GroupTitle}" />
-                    <Border Style="{StaticResource Card}" Padding="22,8">
-                        <StackPanel>
-                            <DockPanel Style="{StaticResource Row}">
-                                <CheckBox x:Name="PolishToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="口述後潤飾" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="轉寫完先交給文字模型整理，再插入。失敗時插入原文。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DockPanel>
-                            <Border Style="{StaticResource DividerLine}" />
-                            <StackPanel Margin="0,14,0,16">
-                                <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="還原預設" VerticalAlignment="Center"
-                                            Click="OnResetPolishPrompt" />
-                                    <TextBlock Text="System Prompt" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource DividerLine}" />
+                                <ToggleButton x:Name="PolishPromptToggle" Style="{StaticResource DisclosureRow}" IsChecked="False"
+                                              Checked="OnPolishPromptToggled" Unchecked="OnPolishPromptToggled"
+                                              AutomationProperties.Name="潤飾指示（System Prompt）">
+                                    <DockPanel Style="{StaticResource Row}">
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}" Margin="12,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <RotateTransform x:Name="PolishPromptChevronRotation" Angle="0" />
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                        <TextBlock x:Name="PolishPromptSummary" DockPanel.Dock="Right" Style="{StaticResource SettingsDetail}" Margin="16,0,0,0"
+                                                   VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="潤飾指示（System Prompt）" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="告訴文字模型怎麼整理。通常不用改。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </ToggleButton>
+                                <Border x:Name="PolishPromptPanel" Background="{DynamicResource SubRowBg}" Margin="-22,0" Padding="52,8,22,14" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <Button HorizontalAlignment="Right" Style="{StaticResource LinkButton}" Content="還原預設" Margin="0,0,0,8"
+                                                Click="OnResetPolishPrompt" />
+                                        <TextBox x:Name="PolishPromptBox" Height="190" AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap"
+                                                 VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" LostFocus="OnPolishPromptLostFocus"
+                                                 AutomationProperties.Name="潤飾指示" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource DividerLine}" />
+                                <DockPanel Style="{StaticResource Row}">
+                                    <Button x:Name="LlmTestButton" DockPanel.Dock="Right" Margin="16,0,0,0" Content="測試連線" MinWidth="104"
+                                            VerticalAlignment="Center" Click="OnLlmTestClick" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="測試連線" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="送出一句話，確認伺服器有回應。" Style="{StaticResource SettingsDetail}" />
+                                    </StackPanel>
                                 </DockPanel>
-                                <TextBox x:Name="PolishPromptBox" Height="190" AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap"
-                                         VerticalContentAlignment="Top" LostFocus="OnPolishPromptLostFocus"
-                                         AutomationProperties.Name="潤飾的 System Prompt" />
+                                <TextBlock x:Name="LlmTestResult" Style="{StaticResource SettingsDetail}" Margin="0,0,0,12" TextWrapping="Wrap" Visibility="Collapsed" />
                             </StackPanel>
                         </StackPanel>
                     </Border>

@@ -73,4 +73,15 @@
     <SolidColorBrush x:Key="SubRowBg" Color="#191919" />
     <SolidColorBrush x:Key="SubRowLine" Color="#3C3C40" />
     <SolidColorBrush x:Key="HintBg" Color="#0DFFFFFF" />
+    <!-- 服務頁：① 語音轉文字模型（藍）、② 文字模型（綠） -->
+    <SolidColorBrush x:Key="ModelOneBg" Color="#1F338CED" />
+    <SolidColorBrush x:Key="ModelOneBorder" Color="#73338CED" />
+    <SolidColorBrush x:Key="ModelTwo" Color="#30D158" />
+    <SolidColorBrush x:Key="ModelTwoBadgeText" Color="#0B2A14" />
+    <SolidColorBrush x:Key="ModelTwoBg" Color="#1F30D158" />
+    <SolidColorBrush x:Key="ModelTwoBorder" Color="#7330D158" />
+    <SolidColorBrush x:Key="ModelTwoPillBg" Color="#3330D158" />
+    <SolidColorBrush x:Key="ModelTwoPillText" Color="#6EE38F" />
+    <SolidColorBrush x:Key="ModelOffBorder" Color="#59FFFFFF" />
+    <SolidColorBrush x:Key="ModelOffPillBg" Color="#14FFFFFF" />
 </ResourceDictionary>

@@ -55,6 +55,9 @@ public partial class SettingsWindow : Window
     /// <summary>展開「進階設定」（測試截圖用）。</summary>
     internal void ExpandAdvanced() => AdvancedToggle.IsChecked = true;
 
+    /// <summary>展開潤飾指示（測試截圖用）。</summary>
+    internal void ExpandPolishPrompt() => PolishPromptToggle.IsChecked = true;
+
     /// <summary>捲到最下面（測試截圖用）。</summary>
     internal void ScrollToEnd()
     {
@@ -121,15 +124,24 @@ public partial class SettingsWindow : Window
         if (!EndpointBox.IsKeyboardFocused) EndpointBox.Text = s.SttEndpoint;
         if (!ModelBox.IsKeyboardFocused) ModelBox.Text = s.SttModel;
         if (!ApiKeyBox.IsKeyboardFocused) ApiKeyBox.Password = s.SttApiKey;
-        ServerFields.Opacity = s.SttUseMock ? 0.55 : 1;
-        AdvancedSummary.Text = s.SttModel;
+        // 用 Mock 時伺服器欄位不會被用到：變淡且不能改（Mock 開關在進階設定裡）
+        ServerFields.Opacity = ServerAdvancedFields.Opacity = s.SttUseMock ? 0.45 : 1;
+        ServerFields.IsEnabled = ServerAdvancedFields.IsEnabled = !s.SttUseMock;
+        AdvancedSummary.Text = s.SttUseMock ? "使用 Mock" : s.SttModel;
 
         if (!LlmEndpointBox.IsKeyboardFocused) LlmEndpointBox.Text = s.LlmEndpoint;
         if (!LlmModelBox.IsKeyboardFocused) LlmModelBox.Text = s.LlmModel;
         if (!LlmApiKeyBox.IsKeyboardFocused) LlmApiKeyBox.Password = s.LlmApiKey;
         if (!PolishPromptBox.IsKeyboardFocused) PolishPromptBox.Text = s.PolishSystemPrompt;
-        LlmServerFields.Opacity = s.LlmUseMock ? 0.55 : 1;
-        LlmAdvancedSummary.Text = s.LlmModel;
+        LlmServerFields.Opacity = LlmServerAdvancedFields.Opacity = s.LlmUseMock ? 0.45 : 1;
+        LlmServerFields.IsEnabled = LlmServerAdvancedFields.IsEnabled = !s.LlmUseMock;
+        LlmAdvancedSummary.Text = s.LlmUseMock ? "使用 Mock" : s.LlmModel;
+        string prompt = s.PolishSystemPrompt.Trim();
+        PolishPromptSummary.Text = prompt.Length == 0 || prompt == AppSettings.DefaultPolishSystemPrompt ? "預設" : "已自訂";
+        // 潤飾關閉時，文字模型不會被用到：設定變淡且不能改
+        LlmBody.Opacity = s.PolishEnabled ? 1 : 0.45;
+        LlmBody.IsEnabled = s.PolishEnabled;
+        UpdatePipeline(s);
         UpdateEndpointPreview();
         UpdateMicrophoneWarning();
         _loading = false;
@@ -343,6 +355,36 @@ public partial class SettingsWindow : Window
     }
 
     // ---- 文字模型與潤飾 ----
+
+    /// <summary>服務頁上方的流程：顯示兩個模型的名稱；潤飾關閉時 ② 變成虛線框並標「略過」。</summary>
+    private void UpdatePipeline(AppSettings s)
+    {
+        PipelineSttDetail.Text = $"{(s.SttUseMock ? "Mock" : s.SttModel)} · 把聲音轉成文字";
+        PipelineLlmDetail.Text = $"{(s.LlmUseMock ? "Mock" : s.LlmModel)} · 潤飾文字";
+        bool on = s.PolishEnabled;
+        PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "ModelTwoBg" : "CardBg");
+        PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "ModelTwoBorder" : "ModelOffBorder");
+        PipelineLlmFrame.StrokeDashArray = on ? null : new System.Windows.Media.DoubleCollection { 4, 3 };
+        PipelineLlmPill.SetResourceReference(Border.BackgroundProperty, on ? "ModelTwoPillBg" : "ModelOffPillBg");
+        PipelineLlmPillText.SetResourceReference(TextBlock.ForegroundProperty, on ? "ModelTwoPillText" : "TextSecondary");
+        PipelineLlmPillText.Text = on ? "開啟" : "略過";
+        foreach (var (badge, text) in new[] { (PipelineLlmBadge, PipelineLlmBadgeText), (LlmSectionBadge, LlmSectionBadgeText) })
+        {
+            badge.SetResourceReference(Border.BackgroundProperty, on ? "ModelTwo" : "ToggleOff");
+            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "ModelTwoBadgeText" : "TextPrimary");
+        }
+    }
+
+    /// <summary>潤飾指示展開或收合；收合時右邊顯示「預設」或「已自訂」。</summary>
+    private void OnPolishPromptToggled(object sender, RoutedEventArgs e)
+    {
+        if (PolishPromptPanel is null) return;
+        bool open = PolishPromptToggle.IsChecked == true;
+        PolishPromptPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        PolishPromptSummary.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        PolishPromptChevronRotation.Angle = open ? 90 : 0;
+        if (open && IsLoaded) Motion.Reveal(PolishPromptPanel, offsetY: 4);
+    }
 
     private void OnLlmAdvancedToggled(object sender, RoutedEventArgs e)
     {
