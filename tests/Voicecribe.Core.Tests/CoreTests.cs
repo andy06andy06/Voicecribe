@@ -794,3 +794,21 @@ public class PolishPromptTests
     [InlineData("<transcript></transcript>", null)]
     public void Clean(string response, string? expected) => Assert.Equal(expected, PolishPrompt.Clean(response));
 }
+
+public class MicrophoneFilterTests
+{
+    [Theory]
+    [InlineData("CABLE Output (VB-Audio Virtual Cable)", true)]
+    [InlineData("VoiceMeeter Output (VB-Audio VoiceMeeter VAIO)", true)]
+    [InlineData("Microsoft Teams Audio", true)]
+    [InlineData("Zoom Audio Device", true)]
+    [InlineData("NVIDIA Broadcast", true)]
+    [InlineData("Steam Streaming Microphone", true)]
+    [InlineData("立體聲混音 (Realtek(R) Audio)", true)]
+    [InlineData("麥克風 (Realtek(R) Audio)", false)]
+    [InlineData("Microphone (Zoom H1n)", false)]
+    [InlineData("耳機 (AirPods Pro)", false)]
+    [InlineData("Microphone (Yeti Stereo Microphone)", false)]
+    [InlineData("", false)]
+    public void DetectsVirtualDevices(string name, bool expected) => Assert.Equal(expected, MicrophoneFilter.IsVirtual(name));
+}

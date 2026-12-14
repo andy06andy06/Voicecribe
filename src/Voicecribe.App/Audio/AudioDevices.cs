@@ -1,9 +1,14 @@
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
+using Voicecribe.Core.Audio;
 
 namespace Voicecribe.App.Audio;
 
-public sealed record AudioDeviceInfo(string Id, string Name);
+public sealed record AudioDeviceInfo(string Id, string Name)
+{
+    /// <summary>實體麥克風（不是會議軟體或混音軟體建立的虛擬裝置）。</summary>
+    public bool IsPhysical => !MicrophoneFilter.IsVirtual(Name);
+}
 
 public static class AudioDevices
 {
@@ -23,6 +28,20 @@ public static class AudioDevices
         catch
         {
             return [];
+        }
+    }
+
+    /// <summary>系統預設麥克風的名稱；沒有麥克風時回傳 null。</summary>
+    public static string? DefaultMicrophoneName()
+    {
+        try
+        {
+            using var device = Resolve(null);
+            return device?.FriendlyName;
+        }
+        catch
+        {
+            return null;
         }
     }
 

@@ -23,7 +23,6 @@ public partial class SettingsWindow : Window
 
     private readonly AppServices _services;
     private readonly HotkeyRecorder _recorder;
-    private List<AudioDeviceInfo> _microphones = [];
     private bool _loading;
 
     public SettingsWindow(AppServices services)
@@ -49,7 +48,11 @@ public partial class SettingsWindow : Window
         _services.State.SettingsChanged += OnSettingsChanged;
         Closed += (_, _) => _services.State.SettingsChanged -= OnSettingsChanged;
         Deactivated += (_, _) => _recorder.StopRecording();
-        Activated += (_, _) => UpdateMicrophoneWarning();
+        Activated += (_, _) =>
+        {
+            UpdateMicrophoneWarning();
+            LoadMicrophones();
+        };
     }
 
     /// <summary>展開「進階設定」（測試截圖用）。</summary>
@@ -203,42 +206,36 @@ public partial class SettingsWindow : Window
 
     private void LoadMicrophones()
     {
-        _microphones = AudioDevices.Microphones().ToList();
+        var microphones = AudioDevices.Microphones();
         var selectedId = _services.State.Settings.MicrophoneDeviceId;
-        var items = new List<string> { "系統預設" };
-        items.AddRange(_microphones.Select(m => m.Name));
-        bool missing = selectedId is not null && _microphones.All(m => m.Id != selectedId);
-        if (missing) items.Add("（已中斷連線的裝置）");
+        var selected = selectedId is null ? null : microphones.FirstOrDefault(m => m.Id == selectedId);
+        bool missing = selectedId is not null && selected is null;
 
-        bool wasLoading = _loading;
-        _loading = true;
-        MicrophoneBox.ItemsSource = items;
-        MicrophoneBox.SelectedIndex = selectedId is null ? 0
-            : missing ? items.Count - 1
-            : _microphones.FindIndex(m => m.Id == selectedId) + 1;
-        _loading = wasLoading;
+        if (selected is not null)
+        {
+            MicrophoneName.Text = selected.Name;
+        }
+        else
+        {
+            var defaultName = AudioDevices.DefaultMicrophoneName();
+            MicrophoneName.Text = defaultName is null ? "自動偵測" : $"自動偵測（{defaultName}）";
+        }
 
-        MicrophoneStatus.Text = _microphones.Count == 0
+        MicrophoneStatus.Text = microphones.Count == 0
             ? "找不到麥克風。"
-            : missing ? "選擇的麥克風目前沒有連接，會改用系統預設。" : "口述時使用的麥克風。";
+            : missing ? "選的麥克風沒有接上，暫時使用系統預設。" : "口述時使用的麥克風。";
     }
 
-    private void OnMicrophoneDropDown(object? sender, EventArgs e)
+    private void OnPickMicrophone(object sender, RoutedEventArgs e)
     {
-        // 打開下拉時重新整理裝置清單（不改變選擇）
-        var selected = MicrophoneBox.SelectedIndex;
-        if (AudioDevices.Microphones().Count != _microphones.Count) LoadMicrophones();
-        else MicrophoneBox.SelectedIndex = selected;
+        ShowMicrophonePicker();
+        LoadMicrophones();
     }
 
-    private void OnMicrophoneChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || MicrophoneBox.SelectedIndex < 0) return;
-        int index = MicrophoneBox.SelectedIndex;
-        if (index > _microphones.Count) return; // 已中斷連線的裝置
-        string? id = index == 0 ? null : _microphones[index - 1].Id;
-        _services.State.UpdateSettings(s => s with { MicrophoneDeviceId = id });
-    }
+    /// <summary>開啟麥克風選單（測試截圖也會用）。</summary>
+    internal MicrophonePickerWindow CreateMicrophonePicker() => new(_services.State, this);
+
+    private void ShowMicrophonePicker() => CreateMicrophonePicker().ShowDialog();
 
     private void UpdateMicrophoneWarning()
     {

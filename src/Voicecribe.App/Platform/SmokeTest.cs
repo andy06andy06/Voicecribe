@@ -172,6 +172,15 @@ public static class SmokeTest
                         window.Close();
                     });
                 }
+                Step($"麥克風選單 ({suffix})", () =>
+                {
+                    var picker = new MicrophonePickerWindow(s.State, null);
+                    var content = (FrameworkElement)picker.Content;
+                    content.Measure(new Size(picker.Width, double.PositiveInfinity));
+                    Capture(picker, Path.Combine(outputDirectory, $"microphone-picker-{suffix}.png"),
+                        at: new Size(picker.Width, Math.Ceiling(content.DesiredSize.Height)));
+                    picker.Close();
+                });
                 Step($"引導 ({suffix})", () =>
                 {
                     var window = new OnboardingWindow(s);

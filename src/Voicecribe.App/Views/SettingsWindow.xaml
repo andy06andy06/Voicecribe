@@ -175,8 +175,15 @@
                     <Border Style="{StaticResource Card}" Padding="22,8">
                         <StackPanel>
                             <DockPanel Style="{StaticResource Row}">
-                                <ComboBox x:Name="MicrophoneBox" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Width="240"
-                                          SelectionChanged="OnMicrophoneChanged" DropDownOpened="OnMicrophoneDropDown" />
+                                <Button x:Name="MicrophoneButton" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Width="240"
+                                        HorizontalContentAlignment="Stretch" Padding="12,7" Click="OnPickMicrophone"
+                                        AutomationProperties.Name="選擇麥克風">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondary}" Margin="10,0,0,0" />
+                                        <TextBlock x:Name="MicrophoneName" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="麥克風" Style="{StaticResource RowTitle}" />
                                     <TextBlock x:Name="MicrophoneStatus" Style="{StaticResource SettingsDetail}" />
