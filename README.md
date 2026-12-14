@@ -152,7 +152,7 @@ Voicecribe 使用 **Cohere Transcribe** 語音模型，透過 [vLLM](https://git
 在有 GPU 的電腦或伺服器上執行：
 
 ```bash
-vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
+vllm serve CohereLabs/cohere-transcribe-03-2026 --served-model-name cohere --trust-remote-code
 ```
 
 需要密碼保護的話，可以加上 `--api-key <自訂的金鑰>`。
@@ -163,11 +163,26 @@ vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
 
 1. 關閉「使用 Mock 轉寫」。
 2. **伺服器位址**：填 `http://<伺服器的 IP 或網址>:8000`。
-3. **模型名稱**：填 vLLM 載入的模型名稱，預設是 `CohereLabs/cohere-transcribe-03-2026`。
-4. **API Key**：伺服器有設定 `--api-key` 才需要填。
+3. **模型名稱**（在「進階設定」裡）：填 vLLM 的 `--served-model-name`，預設是 `cohere`。
+4. **API Key**（在「進階設定」裡）：伺服器有設定 `--api-key` 才需要填。
 5. 按「**測試連線**」，確認伺服器有回應。
 
 伺服器在公司內網、需要 VPN 才能連線的話，請先連上 VPN。
+
+### 口述後潤飾（選用）
+
+可以再接一個文字模型，轉寫完先整理文字（刪語助詞、補標點、條列），再插入。任何 OpenAI 相容的 chat API 都可以，例如用 vLLM 在另一個 port 架一個指令模型：
+
+```bash
+vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen2.5-7b-instruct --port 8001
+```
+
+到 設定 › 服務：
+
+1. 「文字模型」卡片：關閉「使用 Mock」，**伺服器位址**填 `http://<伺服器>:8001`，在「進階設定」填**模型名稱**，按「測試連線」。
+2. 「潤飾」卡片：打開「口述後潤飾」。System Prompt 可以自己改，按「還原預設」回到預設內容。
+
+潤飾失敗或超過 15 秒沒有回應時，會照樣插入轉寫原文，並提示「潤飾失敗，已插入原文」。
 
 ### 使用我們提供的伺服器
 

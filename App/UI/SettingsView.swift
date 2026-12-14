@@ -562,10 +562,13 @@ private struct ServicesSettingsPane: View {
     @State private var sttResult: String?
     /// 「進階設定」預設收合。
     @State private var advancedExpanded = false
+    @State private var llmTesting = false
+    @State private var llmResult: String?
+    @State private var llmAdvancedExpanded = false
 
     var body: some View {
         SettingsPane(title: "服務") {
-            Text("Voicecribe 只會把錄音送到你在下面指定的語音轉文字伺服器，錄音不會存檔。")
+            Text("Voicecribe 只會把錄音送到你在下面指定的語音轉文字伺服器，錄音不會存檔。開啟潤飾時，轉寫出來的文字會送到你指定的文字模型伺服器。")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -587,8 +590,8 @@ private struct ServicesSettingsPane: View {
                     )
                     if advancedExpanded {
                         VStack(spacing: 0) {
-                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 啟動時的模型名稱相同。") {
-                                TextField("", text: $state.settings.sttModel, prompt: Text("CohereLabs/cohere-transcribe-03-2026"))
+                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
+                                TextField("", text: $state.settings.sttModel, prompt: Text(AppSettings.defaultSTTModel))
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: SettingsFont.controlWidth)
                             }
@@ -618,6 +621,85 @@ private struct ServicesSettingsPane: View {
                 )
             }
             .animation(Motion.standard, value: advancedExpanded)
+
+            SettingsSection(title: "文字模型") {
+                SettingsRow(title: "使用 Mock", detail: "伺服器還沒架好時，用範例結果測試整個流程。") {
+                    Toggle("", isOn: $state.settings.llmUseMock)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                Group {
+                    SettingsRow(title: "伺服器位址", detail: "OpenAI 相容的 chat API") {
+                        TextField("", text: $state.settings.llmEndpoint, prompt: Text("http://localhost:8001"))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: SettingsFont.controlWidth)
+                    }
+                    AdvancedDisclosureRow(
+                        isExpanded: $llmAdvancedExpanded,
+                        summary: state.settings.llmModel
+                    )
+                    if llmAdvancedExpanded {
+                        VStack(spacing: 0) {
+                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
+                                TextField("", text: $state.settings.llmModel, prompt: Text("例如 qwen2.5-7b-instruct"))
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: SettingsFont.controlWidth)
+                            }
+                            SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。", isLast: true) {
+                                SecureField("", text: $state.settings.llmAPIKey)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: SettingsFont.controlWidth)
+                            }
+                        }
+                        .background(Color.primary.opacity(0.025))
+                        .overlay(alignment: .bottom) { Divider() }
+                        .transition(Motion.reveal)
+                    }
+                }
+                .disabled(state.settings.llmUseMock)
+                TestRow(
+                    label: "測試連線",
+                    detail: "送出一句話，確認伺服器有回應。",
+                    testing: llmTesting,
+                    result: llmResult,
+                    action: testLLM
+                )
+            }
+            .animation(Motion.standard, value: llmAdvancedExpanded)
+
+            SettingsSection(title: "潤飾") {
+                SettingsRow(title: "口述後潤飾", detail: "轉寫完先交給文字模型整理，再插入。失敗時插入原文。") {
+                    Toggle("", isOn: $state.settings.polishEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                PromptEditorRow(
+                    title: "System Prompt",
+                    text: $state.settings.polishSystemPrompt,
+                    defaultValue: AppSettings.defaultPolishSystemPrompt
+                )
+            }
+        }
+    }
+
+    private func testLLM() {
+        llmTesting = true
+        llmResult = nil
+        let settings = state.settings
+        let provider = AppCoordinator.makeLLM(settings)
+        let request = ChatRequest(
+            systemPrompt: PolishPrompt.system(base: settings.effectivePolishSystemPrompt, dictionary: []),
+            userMessage: PolishPrompt.userMessage("嗯那個測試一下")
+        )
+        Task {
+            do {
+                let text = try await provider.complete(request).trimmingCharacters(in: .whitespacesAndNewlines)
+                let prefix = settings.llmUseMock ? "✅ Mock 模式正常" : "✅ 伺服器有回應"
+                llmResult = text.isEmpty ? "\(prefix)（回應是空的）" : "\(prefix)：\(text)"
+            } catch {
+                llmResult = "❌ \(error.localizedDescription)"
+            }
+            llmTesting = false
         }
     }
 
@@ -721,6 +803,42 @@ private struct SettingsSubRow<Control: View>: View {
         .padding(.leading, 30)
         .padding(.trailing, 16)
         .padding(.vertical, 12)
+    }
+}
+
+/// 可編輯的多行 Prompt：標題列右邊「還原預設」，下方是可捲動的編輯框。
+private struct PromptEditorRow: View {
+    let title: String
+    @Binding var text: String
+    let defaultValue: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                Spacer(minLength: 12)
+                Button("還原預設") { text = defaultValue }
+                    .buttonStyle(.link)
+                    .disabled(text == defaultValue)
+            }
+            TextEditor(text: $text)
+                .font(.system(size: SettingsFont.detail + 1))
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
+                .frame(height: 190)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color(nsColor: .textBackgroundColor))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.15))
+                )
+                .accessibilityLabel(title)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 }
 

@@ -104,8 +104,8 @@ final class JSONStoreTests: XCTestCase {
     }
 
     func testSettingsDecodeMissingKeysUsesDefaults() throws {
-        // 舊版設定檔裡已移除的欄位（例如 llmModel）會被忽略
-        let json = #"{"sttModel":"my-model","llmModel":"llama3","hotkey":"unknownKey"}"#
+        // 不認得的欄位（例如舊版的 polishStyle）會被忽略
+        let json = #"{"sttModel":"my-model","polishStyle":"formal","hotkey":"unknownKey"}"#
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertEqual(settings.sttModel, "my-model")
         XCTAssertEqual(settings.dictationHotkeys, [.fn])
@@ -166,6 +166,54 @@ final class SettingsMigrationTests: XCTestCase {
         let json = #"{"dictationHotkeys":[]}"#
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertEqual(settings.dictationHotkeys, [.fn])
+    }
+
+    func testSettingsWithoutPolishFieldsUseDefaults() throws {
+        let json = #"{"sttUseMock":false}"#
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertTrue(s.llmUseMock)
+        XCTAssertEqual(s.llmEndpoint, "http://localhost:8001")
+        XCTAssertEqual(s.llmModel, "")
+        XCTAssertEqual(s.llmAPIKey, "")
+        XCTAssertFalse(s.polishEnabled)
+        XCTAssertEqual(s.polishSystemPrompt, AppSettings.defaultPolishSystemPrompt)
+        XCTAssertEqual(s.sttModel, "cohere")
+    }
+
+    func testLegacySTTModelBecomesCohere() throws {
+        let legacy = #"{"sttModel":"CohereLabs/cohere-transcribe-03-2026"}"#
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8)).sttModel, "cohere")
+        let custom = #"{"sttModel":"my-whisper"}"#
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(custom.utf8)).sttModel, "my-whisper")
+        XCTAssertEqual(AppSettings().sttModel, "cohere")
+    }
+
+    func testEmptyPolishPromptFallsBackToDefault() {
+        var s = AppSettings()
+        s.polishSystemPrompt = "  \n "
+        XCTAssertEqual(s.effectivePolishSystemPrompt, AppSettings.defaultPolishSystemPrompt)
+        s.polishSystemPrompt = "自訂"
+        XCTAssertEqual(s.effectivePolishSystemPrompt, "自訂")
+    }
+
+    func testPolishSettingsRoundTrip() throws {
+        var s = AppSettings()
+        s.llmEndpoint = "http://gpu:9000"
+        s.llmModel = "qwen"
+        s.llmAPIKey = "k"
+        s.llmUseMock = false
+        s.polishEnabled = true
+        s.polishSystemPrompt = "P"
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back, s)
+    }
+
+    func testDefaultPolishPromptHasSixRules() {
+        let p = AppSettings.defaultPolishSystemPrompt
+        XCTAssertTrue(p.hasPrefix("你是語音輸入的文字整理工具。"))
+        XCTAssertTrue(p.contains("\n\n規則：\n1. 刪除語助詞"))
+        XCTAssertTrue(p.hasSuffix("英文專有名詞、程式碼、指令、檔名保持原樣。"))
+        XCTAssertFalse(p.contains("\r"))
     }
 }
 

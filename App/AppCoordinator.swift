@@ -32,6 +32,8 @@ final class AppCoordinator {
 
     /// 短於這個秒數的錄音視為誤觸，直接丟掉。
     private let minimumDuration: TimeInterval = 0.4
+    /// 潤飾等這麼久還沒回應，就改插入原文。
+    nonisolated static let polishTimeout: TimeInterval = 15
 
     init(state: AppState, permissions: PermissionsModel) {
         self.state = state
@@ -178,7 +180,7 @@ final class AppCoordinator {
         process(audio)
     }
 
-    /// 轉寫 → 插入。
+    /// 轉寫 →（簡轉繁）→（潤飾）→ 插入。
     private func process(_ audio: AudioPayload) {
         let settings = state.settings
         let target = targetApp
@@ -187,7 +189,8 @@ final class AppCoordinator {
         hotkey.escapeEnabled = true
         overlay.show(.thinking)
 
-        let request = TranscriptionRequest(audio: audio, language: settings.language, hints: state.dictionaryTerms)
+        let dictionary = state.dictionaryTerms
+        let request = TranscriptionRequest(audio: audio, language: settings.language, hints: dictionary)
         let stt = Self.makeSTT(settings)
 
         processingTask = Task { [weak self] in
@@ -201,7 +204,30 @@ final class AppCoordinator {
                     text = result.text
                     conversionError = result.error
                 }
-                self?.finish(text: text, audio: audio, target: target, settings: settings, conversionError: conversionError)
+                var polishError: String?
+                if settings.polishEnabled, !text.isEmpty {
+                    let polished = try await Self.polish(text, settings: settings, dictionary: dictionary)
+                    guard !Task.isCancelled else { return }
+                    polishError = polished.error
+                    if polished.error == nil {
+                        text = polished.text
+                        // 模型可能回簡體字，整理後的文字再依設定轉一次。
+                        if settings.shouldConvertToTraditional {
+                            let result = await Self.toTraditional(text)
+                            guard !Task.isCancelled else { return }
+                            text = result.text
+                            conversionError = conversionError ?? result.error
+                        }
+                    }
+                }
+                self?.finish(
+                    text: text,
+                    audio: audio,
+                    target: target,
+                    settings: settings,
+                    conversionError: conversionError,
+                    polishError: polishError
+                )
             } catch is CancellationError {
                 return
             } catch {
@@ -216,9 +242,13 @@ final class AppCoordinator {
         audio: AudioPayload,
         target: FrontmostApp,
         settings: AppSettings,
-        conversionError: String? = nil
+        conversionError: String? = nil,
+        polishError: String? = nil
     ) {
         finishSession()
+        if let polishError {
+            state.lastError = polishError
+        }
 
         guard !text.isEmpty else {
             overlay.showToast(.error("沒有偵測到語音"), duration: 3)
@@ -243,6 +273,9 @@ final class AppCoordinator {
             // 文字已經照原文插入，這裡只是讓使用者知道沒有轉成繁體。
             state.lastError = conversionError
             overlay.showToast(.error("沒有轉成繁體：\(conversionError)"), duration: 5)
+        } else if polishError != nil {
+            // 文字已經照轉寫原文插入，讓使用者知道沒有潤飾到。
+            overlay.showToast(.info("潤飾失敗，已插入原文"), duration: 3)
         } else {
             overlay.hide(animated: true)
         }
@@ -259,6 +292,43 @@ final class AppCoordinator {
                 return (text: text, error: error.localizedDescription)
             }
         }.value
+    }
+
+    /// 口述後潤飾：把轉寫文字交給文字模型整理。
+    /// 失敗、逾時或回應是空的時候回傳原文和錯誤訊息（不要讓使用者說的話消失）；使用者取消時丟出 `CancellationError`。
+    nonisolated static func polish(
+        _ text: String,
+        settings: AppSettings,
+        dictionary: [String]
+    ) async throws -> (text: String, error: String?) {
+        guard settings.polishEnabled, !text.isEmpty else { return (text, nil) }
+        let llm = makeLLM(settings)
+        let request = ChatRequest(
+            systemPrompt: PolishPrompt.system(base: settings.effectivePolishSystemPrompt, dictionary: dictionary),
+            userMessage: PolishPrompt.userMessage(text)
+        )
+        let timeout = polishTimeout
+        do {
+            let response = try await withThrowingTaskGroup(of: String.self) { group in
+                group.addTask { try await llm.complete(request) }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                    throw LLMError.timedOut(seconds: Int(timeout))
+                }
+                defer { group.cancelAll() }
+                guard let first = try await group.next() else { throw LLMError.emptyResponse }
+                return first
+            }
+            guard let cleaned = PolishPrompt.clean(response) else {
+                NSLog("Voicecribe: 潤飾的回應是空的，改用原文")
+                return (text, LLMError.emptyResponse.localizedDescription)
+            }
+            return (cleaned, nil)
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            NSLog("Voicecribe: 潤飾失敗，改用原文：%@", error.localizedDescription)
+            return (text, error.localizedDescription)
+        }
     }
 
     private func fail(_ error: Error) {
@@ -292,6 +362,17 @@ final class AppCoordinator {
     }
 
     // MARK: - Providers
+
+    nonisolated static func makeLLM(_ settings: AppSettings) -> LLMProvider {
+        if settings.llmUseMock {
+            return MockLLMProvider()
+        }
+        return ChatCompletionsProvider(
+            endpoint: settings.llmEndpoint,
+            model: settings.llmModel,
+            apiKey: settings.llmAPIKey
+        )
+    }
 
     static func makeSTT(_ settings: AppSettings) -> STTProvider {
         if settings.sttUseMock {
