@@ -9,6 +9,7 @@ using Voicecribe.App.Controls;
 using Voicecribe.App.Platform;
 using Voicecribe.App.Theme;
 using Voicecribe.Core.Audio;
+using Voicecribe.Core.Llm;
 using Voicecribe.Core.Models;
 using Voicecribe.Core.Stt;
 
@@ -78,6 +79,8 @@ public partial class SettingsWindow : Window
     {
         if (IsVisible) WindowPlacement.Save(this, BoundsPath);
         SaveServiceFields();
+        SaveLlmFields();
+        SavePolishPrompt();
         _recorder.StopRecording();
         base.OnClosing(e);
     }
@@ -112,12 +115,21 @@ public partial class SettingsWindow : Window
         LaunchToggle.IsChecked = s.LaunchAtLogin;
         MockToggle.IsChecked = s.SttUseMock;
         PromptToggle.IsChecked = s.SttSendDictionaryPrompt;
+        LlmMockToggle.IsChecked = s.LlmUseMock;
+        PolishToggle.IsChecked = s.PolishEnabled;
 
         if (!EndpointBox.IsKeyboardFocused) EndpointBox.Text = s.SttEndpoint;
         if (!ModelBox.IsKeyboardFocused) ModelBox.Text = s.SttModel;
         if (!ApiKeyBox.IsKeyboardFocused) ApiKeyBox.Password = s.SttApiKey;
         ServerFields.Opacity = s.SttUseMock ? 0.55 : 1;
         AdvancedSummary.Text = s.SttModel;
+
+        if (!LlmEndpointBox.IsKeyboardFocused) LlmEndpointBox.Text = s.LlmEndpoint;
+        if (!LlmModelBox.IsKeyboardFocused) LlmModelBox.Text = s.LlmModel;
+        if (!LlmApiKeyBox.IsKeyboardFocused) LlmApiKeyBox.Password = s.LlmApiKey;
+        if (!PolishPromptBox.IsKeyboardFocused) PolishPromptBox.Text = s.PolishSystemPrompt;
+        LlmServerFields.Opacity = s.LlmUseMock ? 0.55 : 1;
+        LlmAdvancedSummary.Text = s.LlmModel;
         UpdateEndpointPreview();
         UpdateMicrophoneWarning();
         _loading = false;
@@ -241,6 +253,12 @@ public partial class SettingsWindow : Window
             _services.State.UpdateSettings(s => s with { SttUseMock = on });
         }
         else if (toggle == PromptToggle) _services.State.UpdateSettings(s => s with { SttSendDictionaryPrompt = on });
+        else if (toggle == LlmMockToggle)
+        {
+            SaveLlmFields();
+            _services.State.UpdateSettings(s => s with { LlmUseMock = on });
+        }
+        else if (toggle == PolishToggle) _services.State.UpdateSettings(s => s with { PolishEnabled = on });
     }
 
     // ---- 服務 ----
@@ -321,6 +339,90 @@ public partial class SettingsWindow : Window
         finally
         {
             TestButton.IsEnabled = true;
+        }
+    }
+
+    // ---- 文字模型與潤飾 ----
+
+    private void OnLlmAdvancedToggled(object sender, RoutedEventArgs e)
+    {
+        if (LlmAdvancedPanel is null) return;
+        bool open = LlmAdvancedToggle.IsChecked == true;
+        LlmAdvancedPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        LlmAdvancedSummary.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        LlmAdvancedChevronRotation.Angle = open ? 90 : 0;
+        if (open && IsLoaded) Motion.Reveal(LlmAdvancedPanel, offsetY: 4);
+    }
+
+    private void OnLlmFieldLostFocus(object sender, RoutedEventArgs e) => SaveLlmFields();
+
+    private void OnLlmFieldKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) SaveLlmFields();
+    }
+
+    private void SaveLlmFields()
+    {
+        if (_loading) return;
+        string endpoint = LlmEndpointBox.Text.Trim();
+        string model = LlmModelBox.Text.Trim();
+        string apiKey = LlmApiKeyBox.Password.Trim();
+        _services.State.UpdateSettings(s => s with
+        {
+            LlmEndpoint = endpoint.Length == 0 ? new AppSettings().LlmEndpoint : endpoint,
+            LlmModel = model,
+            LlmApiKey = apiKey,
+        });
+    }
+
+    // System Prompt 可以換行，所以只在離開文字框時存檔（不是按 Enter）。
+    private void OnPolishPromptLostFocus(object sender, RoutedEventArgs e) => SavePolishPrompt();
+
+    private void SavePolishPrompt()
+    {
+        if (_loading) return;
+        string prompt = PolishPromptBox.Text;
+        if (prompt == _services.State.Settings.PolishSystemPrompt) return;
+        _services.State.UpdateSettings(s => s with { PolishSystemPrompt = prompt });
+    }
+
+    private void OnResetPolishPrompt(object sender, RoutedEventArgs e)
+    {
+        PolishPromptBox.Text = AppSettings.DefaultPolishSystemPrompt;
+        _services.State.UpdateSettings(s => s with { PolishSystemPrompt = AppSettings.DefaultPolishSystemPrompt });
+    }
+
+    private async void OnLlmTestClick(object sender, RoutedEventArgs e)
+    {
+        SaveLlmFields();
+        SavePolishPrompt();
+        var settings = _services.State.Settings;
+        LlmTestButton.IsEnabled = false;
+        LlmTestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+        LlmTestResult.Text = settings.LlmUseMock ? "目前使用 Mock，不會連線…" : "連線中…";
+        LlmTestResult.Visibility = Visibility.Visible;
+        try
+        {
+            var request = new ChatRequest(
+                PolishPrompt.System(settings.EffectivePolishSystemPrompt, []),
+                PolishPrompt.UserMessage("嗯那個測試一下"));
+            var reply = await AppCoordinator.CreateLlmProvider(settings).CompleteAsync(request);
+            LlmTestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            var text = PolishPrompt.Clean(reply) ?? "（空白）";
+            LlmTestResult.Text = settings.LlmUseMock
+                ? $"Mock 正常：{text}。關閉 Mock 後才會連到伺服器。"
+                : $"伺服器有回應：{text}";
+            Motion.Reveal(LlmTestResult, offsetY: 4);
+        }
+        catch (Exception ex)
+        {
+            LlmTestResult.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+            LlmTestResult.Text = ex is LlmException ? ex.Message : "連線失敗：" + ex.Message;
+            Motion.Reveal(LlmTestResult, offsetY: 4);
+        }
+        finally
+        {
+            LlmTestButton.IsEnabled = true;
         }
     }
 

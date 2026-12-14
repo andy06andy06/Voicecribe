@@ -158,6 +158,8 @@ public static class SmokeTest
                         {
                             window.ExpandAdvanced();
                             Capture(window, Path.Combine(outputDirectory, $"settings-service-advanced-{suffix}.png"));
+                            window.ScrollToEnd();
+                            Capture(window, Path.Combine(outputDirectory, $"settings-service-bottom-{suffix}.png"));
                         }
                         window.Close();
                     });

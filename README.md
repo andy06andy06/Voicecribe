@@ -115,7 +115,7 @@ Voicecribe 使用 **Cohere Transcribe** 語音模型，透過 [vLLM](https://git
 在有 GPU 的電腦或伺服器上執行：
 
 ```bash
-vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
+vllm serve CohereLabs/cohere-transcribe-03-2026 --served-model-name cohere --trust-remote-code
 ```
 
 需要密碼保護的話，可以加上 `--api-key <自訂的金鑰>`。
@@ -124,9 +124,9 @@ vllm serve CohereLabs/cohere-transcribe-03-2026 --trust-remote-code
 
 打開設定（系統匣圖示按右鍵 › 設定…），到「服務」：
 
-1. 關閉「使用 Mock（測試用）」。
+1. 關閉「使用 Mock 轉寫」。
 2. **伺服器位址**：填 `http://<伺服器的 IP 或網址>:8000`。
-3. **模型**：填 vLLM 載入的模型名稱，預設是 `CohereLabs/cohere-transcribe-03-2026`。
+3. **模型名稱**（在「進階設定」裡）：填 vLLM 的 `--served-model-name`，預設是 `cohere`。
 4. **API Key**：伺服器有設定 `--api-key` 才需要填。
 5. 按「**測試連線**」，確認伺服器有回應。
 

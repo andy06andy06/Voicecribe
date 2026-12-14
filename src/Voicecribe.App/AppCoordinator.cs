@@ -6,6 +6,7 @@ using Voicecribe.App.Hotkeys;
 using Voicecribe.App.Insert;
 using Voicecribe.App.Overlay;
 using Voicecribe.Core.Audio;
+using Voicecribe.Core.Llm;
 using Voicecribe.Core.Models;
 using Voicecribe.Core.Stt;
 using Voicecribe.Core.Text;
@@ -24,6 +25,8 @@ public sealed class AppCoordinator : IDisposable
 {
     /// <summary>短於這個長度的錄音當作誤觸。</summary>
     private static readonly TimeSpan MinimumRecording = TimeSpan.FromMilliseconds(300);
+    /// <summary>潤飾超過這個時間沒回應就改插入原文。</summary>
+    private static readonly TimeSpan PolishTimeout = TimeSpan.FromSeconds(15);
 
     private readonly AppState _state;
     private readonly KeyboardHook _hook;
@@ -314,6 +317,30 @@ public sealed class AppCoordinator : IDisposable
             }
         }
 
+        // 口述後潤飾：失敗、逾時或回傳空白時照樣插入原文，不要讓使用者的內容消失。
+        bool polishFailed = false;
+        if (settings.PolishEnabled)
+        {
+            using var polishCts = new CancellationTokenSource();
+            _processing = polishCts;
+            try
+            {
+                var polished = await PolishAsync(text, settings, polishCts.Token);
+                if (polished is null) polishFailed = true;
+                else text = polished;
+            }
+            catch (OperationCanceledException) when (polishCts.IsCancellationRequested)
+            {
+                SetState(DictationState.Idle);
+                ShowCancelled(pending);
+                return;
+            }
+            finally
+            {
+                _processing = null;
+            }
+        }
+
         _state.AddHistory(new HistoryEntry
         {
             Date = DateTimeOffset.Now,
@@ -329,7 +356,48 @@ public sealed class AppCoordinator : IDisposable
             // 文字已經照原文送出，這裡只是讓使用者知道沒有轉成繁體。
             _overlay.ShowToast(ToastKind.Error, "沒有轉成繁體：" + conversionError);
         }
+        else if (polishFailed && !_overlay.IsShowingToast)
+        {
+            _overlay.ShowToast(ToastKind.Info, "潤飾失敗，已插入原文");
+        }
         SetState(DictationState.Idle);
+    }
+
+    /// <summary>
+    /// 把轉寫文字交給文字模型整理。成功時回傳整理後（並依設定簡轉繁）的文字；
+    /// 失敗、逾時或回傳空白時回傳 null。使用者取消時拋出 <see cref="OperationCanceledException"/>。
+    /// </summary>
+    private async Task<string?> PolishAsync(string text, AppSettings settings, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(PolishTimeout);
+        try
+        {
+            var request = new ChatRequest(
+                PolishPrompt.System(settings.EffectivePolishSystemPrompt, _state.DictionaryHints()),
+                PolishPrompt.UserMessage(text));
+            var result = PolishPrompt.Clean(await CreateLlmProvider(settings).CompleteAsync(request, timeout.Token));
+            if (result is null)
+            {
+                Log.Error("潤飾回傳空白，改用原文", null);
+                return null;
+            }
+            if (settings.ShouldConvertToTraditional)
+            {
+                var polished = result;
+                result = await Task.Run(() => ChineseConverter.SimplifiedToTaiwan.Convert(polished));
+            }
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(timeout.IsCancellationRequested ? $"潤飾超過 {(int)PolishTimeout.TotalSeconds} 秒沒有回應，改用原文" : "潤飾失敗，改用原文", ex);
+            return null;
+        }
     }
 
     private async Task DeliverAsync(string text, AppSettings settings)
@@ -381,6 +449,12 @@ public sealed class AppCoordinator : IDisposable
             : new TranscribeHttpProvider(settings.SttEndpoint, settings.SttModel,
                 string.IsNullOrWhiteSpace(settings.SttApiKey) ? null : settings.SttApiKey.Trim(),
                 settings.SttSendDictionaryPrompt);
+
+    internal static ILlmProvider CreateLlmProvider(AppSettings settings) =>
+        settings.LlmUseMock
+            ? new MockLlmProvider()
+            : new ChatCompletionsProvider(settings.LlmEndpoint, settings.LlmModel.Trim(),
+                string.IsNullOrWhiteSpace(settings.LlmApiKey) ? null : settings.LlmApiKey.Trim());
 
     private void SetState(DictationState state)
     {
