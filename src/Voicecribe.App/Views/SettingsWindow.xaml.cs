@@ -356,18 +356,15 @@ public partial class SettingsWindow : Window
 
     // ---- 文字模型與潤飾 ----
 
-    /// <summary>服務頁上方的流程：顯示兩個模型的名稱；潤飾關閉時 ② 變成虛線框並標「略過」。</summary>
+    /// <summary>服務頁上方的流程：顯示兩個模型的名稱；潤飾關閉時 ② 變成虛線框，說明改成「略過」。</summary>
     private void UpdatePipeline(AppSettings s)
     {
         PipelineSttDetail.Text = $"{(s.SttUseMock ? "Mock" : s.SttModel)} · 把聲音轉成文字";
-        PipelineLlmDetail.Text = $"{(s.LlmUseMock ? "Mock" : s.LlmModel)} · 潤飾文字";
         bool on = s.PolishEnabled;
+        PipelineLlmDetail.Text = on ? $"{(s.LlmUseMock ? "Mock" : s.LlmModel)} · 潤飾文字" : "略過 · 潤飾已關閉";
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "ModelTwoBg" : "CardBg");
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "ModelTwoBorder" : "ModelOffBorder");
         PipelineLlmFrame.StrokeDashArray = on ? null : new System.Windows.Media.DoubleCollection { 4, 3 };
-        PipelineLlmPill.SetResourceReference(Border.BackgroundProperty, on ? "ModelTwoPillBg" : "ModelOffPillBg");
-        PipelineLlmPillText.SetResourceReference(TextBlock.ForegroundProperty, on ? "ModelTwoPillText" : "TextSecondary");
-        PipelineLlmPillText.Text = on ? "開啟" : "略過";
         foreach (var (badge, text) in new[] { (PipelineLlmBadge, PipelineLlmBadgeText), (LlmSectionBadge, LlmSectionBadgeText) })
         {
             badge.SetResourceReference(Border.BackgroundProperty, on ? "ModelTwo" : "ToggleOff");

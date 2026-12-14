@@ -264,13 +264,13 @@
                     <TextBlock Text="你說的話會經過這些步驟" Style="{StaticResource SettingsCaption}" Margin="4,30,0,10" />
                     <Grid x:Name="Pipeline">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="84" />
-                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="76" />
+                            <ColumnDefinition Width="24" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="24" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="28" />
-                            <ColumnDefinition Width="84" />
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="76" />
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="6,12">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -281,12 +281,13 @@
                         <TextBlock Grid.Column="1" Style="{StaticResource Icon}" Text="&#xE72A;" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" />
                         <Border Grid.Column="2" Background="{DynamicResource ModelOneBg}" BorderBrush="{DynamicResource ModelOneBorder}" BorderThickness="1" CornerRadius="10" Padding="14,12">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Width="20" Height="20" CornerRadius="10" Background="{DynamicResource Accent}">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="10" Background="{DynamicResource Accent}" VerticalAlignment="Top">
                                         <TextBlock Text="1" FontSize="12" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
-                                    <TextBlock Text="語音轉文字模型" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                </StackPanel>
+                                    <!-- 視窗窄時標題換行，不要被切掉 -->
+                                    <TextBlock Text="語音轉文字模型" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </DockPanel>
                                 <TextBlock x:Name="PipelineSttDetail" Style="{StaticResource SettingsCaption}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
@@ -296,15 +297,10 @@
                             <Rectangle x:Name="PipelineLlmFrame" RadiusX="10" RadiusY="10" StrokeThickness="1" />
                             <StackPanel Margin="14,12">
                                 <DockPanel>
-                                    <Border x:Name="PipelineLlmPill" DockPanel.Dock="Right" CornerRadius="9" Padding="8,1" VerticalAlignment="Center">
-                                        <TextBlock x:Name="PipelineLlmPillText" FontSize="11.5" />
+                                    <Border x:Name="PipelineLlmBadge" DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="10" VerticalAlignment="Top">
+                                        <TextBlock x:Name="PipelineLlmBadgeText" Text="2" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border x:Name="PipelineLlmBadge" Width="20" Height="20" CornerRadius="10">
-                                            <TextBlock x:Name="PipelineLlmBadgeText" Text="2" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <TextBlock Text="文字模型" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    <TextBlock Text="文字模型" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
                                 </DockPanel>
                                 <TextBlock x:Name="PipelineLlmDetail" Style="{StaticResource SettingsCaption}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
                             </StackPanel>

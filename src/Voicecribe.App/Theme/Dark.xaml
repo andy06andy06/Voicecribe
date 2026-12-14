@@ -80,8 +80,5 @@
     <SolidColorBrush x:Key="ModelTwoBadgeText" Color="#0B2A14" />
     <SolidColorBrush x:Key="ModelTwoBg" Color="#1F30D158" />
     <SolidColorBrush x:Key="ModelTwoBorder" Color="#7330D158" />
-    <SolidColorBrush x:Key="ModelTwoPillBg" Color="#3330D158" />
-    <SolidColorBrush x:Key="ModelTwoPillText" Color="#6EE38F" />
     <SolidColorBrush x:Key="ModelOffBorder" Color="#59FFFFFF" />
-    <SolidColorBrush x:Key="ModelOffPillBg" Color="#14FFFFFF" />
 </ResourceDictionary>
