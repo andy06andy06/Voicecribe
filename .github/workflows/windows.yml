@@ -47,8 +47,9 @@ jobs:
       # 把 exe 附加到 GitHub Release：版本號取自 Directory.Build.props（例如 0.1.0 → Release v0.1.0）。
       # Release 還沒建立、或已經有這個檔案時略過（不覆蓋已發佈的檔案）。
       # 發佈新版：先改 Version，再建立 Release（Mac 版的 DMG 也放同一個），然後 push 這個 branch。
+      # 先 push 才建立 Release 的話，到 Actions 對這個 branch 手動執行（Run workflow）一次即可。
       - name: Attach exe to GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/windows-wpf'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/claude/windows-wpf'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
