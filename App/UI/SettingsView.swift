@@ -560,58 +560,64 @@ private struct ServicesSettingsPane: View {
     @EnvironmentObject var state: AppState
     @State private var sttTesting = false
     @State private var sttResult: String?
-    /// 「進階設定」預設收合。
-    @State private var advancedExpanded = false
     @State private var llmTesting = false
     @State private var llmResult: String?
+    /// 「進階設定」與潤飾指示預設收合。
+    @State private var sttAdvancedExpanded = false
     @State private var llmAdvancedExpanded = false
+    @State private var promptExpanded = false
 
     var body: some View {
         SettingsPane(title: "服務") {
-            Text("Voicecribe 只會把錄音送到你在下面指定的語音轉文字伺服器，錄音不會存檔。開啟潤飾時，轉寫出來的文字會送到你指定的文字模型伺服器。")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ModelPipeline(
+                sttModel: state.settings.sttUseMock ? "Mock" : state.settings.sttModel,
+                llmModel: state.settings.llmUseMock ? "Mock" : state.settings.llmModel,
+                polishEnabled: state.settings.polishEnabled
+            )
 
-            SettingsSection(title: "語音轉文字（Cohere Transcribe）") {
-                SettingsRow(title: "使用 Mock 轉寫", detail: "伺服器還沒架好時，用範例文字測試整個流程。") {
-                    Toggle("", isOn: $state.settings.sttUseMock)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
+            ModelSection(number: 1, title: "語音轉文字模型", subtitle: "Cohere Transcribe", tint: .accentColor) {
+                SettingsRow(title: "伺服器位址", detail: "vLLM 的 OpenAI 相容 API") {
+                    TextField("", text: $state.settings.sttEndpoint, prompt: Text(AppSettings.defaultSTTEndpoint))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: SettingsFont.controlWidth)
                 }
-                Group {
-                    SettingsRow(title: "伺服器位址", detail: "vLLM 的 OpenAI 相容 API") {
-                        TextField("", text: $state.settings.sttEndpoint, prompt: Text(AppSettings.defaultSTTEndpoint))
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: SettingsFont.controlWidth)
-                    }
-                    AdvancedDisclosureRow(
-                        isExpanded: $advancedExpanded,
-                        summary: state.settings.sttModel
-                    )
-                    if advancedExpanded {
-                        VStack(spacing: 0) {
+                .disabled(state.settings.sttUseMock)
+                DisclosureRow(
+                    title: "進階設定",
+                    detail: "模型名稱、API Key、送出字典詞彙、Mock",
+                    isExpanded: $sttAdvancedExpanded,
+                    summary: state.settings.sttUseMock ? "使用 Mock" : state.settings.sttModel
+                )
+                if sttAdvancedExpanded {
+                    VStack(spacing: 0) {
+                        Group {
                             SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
                                 TextField("", text: $state.settings.sttModel, prompt: Text(AppSettings.defaultSTTModel))
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: SettingsFont.controlWidth)
                             }
-                            SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。", isLast: true) {
+                            SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
                                 SecureField("", text: $state.settings.sttAPIKey)
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: SettingsFont.controlWidth)
                             }
+                            SettingsSubRow(title: "送出字典詞彙", detail: "把字典詞彙當作 prompt 一起送出。") {
+                                Toggle("", isOn: $state.settings.sttSendDictionaryPrompt)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                            }
                         }
-                        .background(Color.primary.opacity(0.025))
-                        .overlay(alignment: .bottom) { Divider() }
-                        .transition(Motion.reveal)
+                        .disabled(state.settings.sttUseMock)
+                        SettingsSubRow(title: "使用 Mock 轉寫", detail: "伺服器還沒架好時，用範例文字測試整個流程。", isLast: true) {
+                            Toggle("", isOn: $state.settings.sttUseMock)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
                     }
-                    SettingsRow(title: "送出字典詞彙", detail: "把字典詞彙當作 prompt 一起送出。") {
-                        Toggle("", isOn: $state.settings.sttSendDictionaryPrompt)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                    }
+                    .background(Color.primary.opacity(0.025))
+                    .overlay(alignment: .bottom) { Divider() }
+                    .transition(Motion.reveal)
                 }
-                .disabled(state.settings.sttUseMock)
                 TestRow(
                     label: "測試連線",
                     detail: "送出一秒靜音，確認伺服器有回應。",
@@ -620,65 +626,112 @@ private struct ServicesSettingsPane: View {
                     action: testSTT
                 )
             }
-            .animation(Motion.standard, value: advancedExpanded)
+            .animation(Motion.standard, value: sttAdvancedExpanded)
 
-            SettingsSection(title: "文字模型") {
-                SettingsRow(title: "使用 Mock", detail: "伺服器還沒架好時，用範例結果測試整個流程。") {
-                    Toggle("", isOn: $state.settings.llmUseMock)
+            ModelSection(
+                number: 2,
+                title: "文字模型",
+                subtitle: "用來潤飾轉寫結果",
+                tint: state.settings.polishEnabled ? .green : .gray
+            ) {
+                SettingsRow(title: "口述後潤飾", detail: "轉寫完先交給文字模型整理，再插入。失敗時插入原文。") {
+                    Toggle("", isOn: $state.settings.polishEnabled)
                         .labelsHidden()
                         .toggleStyle(.switch)
                 }
-                Group {
+                VStack(spacing: 0) {
                     SettingsRow(title: "伺服器位址", detail: "OpenAI 相容的 chat API") {
                         TextField("", text: $state.settings.llmEndpoint, prompt: Text(AppSettings.defaultLLMEndpoint))
                             .textFieldStyle(.roundedBorder)
                             .frame(width: SettingsFont.controlWidth)
                     }
-                    AdvancedDisclosureRow(
+                    .disabled(state.settings.llmUseMock)
+                    DisclosureRow(
+                        title: "進階設定",
+                        detail: "模型名稱、API Key、Mock",
                         isExpanded: $llmAdvancedExpanded,
-                        summary: state.settings.llmModel
+                        summary: state.settings.llmUseMock ? "使用 Mock" : state.settings.llmModel
                     )
                     if llmAdvancedExpanded {
                         VStack(spacing: 0) {
-                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                                TextField("", text: $state.settings.llmModel, prompt: Text(AppSettings.defaultLLMModel))
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: SettingsFont.controlWidth)
+                            Group {
+                                SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
+                                    TextField("", text: $state.settings.llmModel, prompt: Text(AppSettings.defaultLLMModel))
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: SettingsFont.controlWidth)
+                                }
+                                SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
+                                    SecureField("", text: $state.settings.llmAPIKey)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: SettingsFont.controlWidth)
+                                }
                             }
-                            SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。", isLast: true) {
-                                SecureField("", text: $state.settings.llmAPIKey)
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: SettingsFont.controlWidth)
+                            .disabled(state.settings.llmUseMock)
+                            SettingsSubRow(title: "使用 Mock", detail: "伺服器還沒架好時，用範例結果測試整個流程。", isLast: true) {
+                                Toggle("", isOn: $state.settings.llmUseMock)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
                             }
                         }
                         .background(Color.primary.opacity(0.025))
                         .overlay(alignment: .bottom) { Divider() }
                         .transition(Motion.reveal)
                     }
+                    DisclosureRow(
+                        title: "潤飾指示（System Prompt）",
+                        detail: "告訴文字模型怎麼整理。通常不用改。",
+                        isExpanded: $promptExpanded,
+                        summary: isDefaultPrompt ? "預設" : "已自訂"
+                    )
+                    if promptExpanded {
+                        PromptEditor(
+                            title: "潤飾指示",
+                            text: $state.settings.polishSystemPrompt,
+                            defaultValue: AppSettings.defaultPolishSystemPrompt
+                        )
+                        .background(Color.primary.opacity(0.025))
+                        .overlay(alignment: .bottom) { Divider() }
+                        .transition(Motion.reveal)
+                    }
+                    TestRow(
+                        label: "測試連線",
+                        detail: "送出一句話，確認伺服器有回應。",
+                        testing: llmTesting,
+                        result: llmResult,
+                        action: testLLM
+                    )
                 }
-                .disabled(state.settings.llmUseMock)
-                TestRow(
-                    label: "測試連線",
-                    detail: "送出一句話，確認伺服器有回應。",
-                    testing: llmTesting,
-                    result: llmResult,
-                    action: testLLM
-                )
+                // 潤飾關閉時，文字模型不會被用到：設定變淡，但不能改。
+                .opacity(state.settings.polishEnabled ? 1 : 0.45)
+                .disabled(!state.settings.polishEnabled)
             }
             .animation(Motion.standard, value: llmAdvancedExpanded)
+            .animation(Motion.standard, value: promptExpanded)
+            .animation(Motion.standard, value: state.settings.polishEnabled)
+        }
+    }
 
-            SettingsSection(title: "潤飾") {
-                SettingsRow(title: "口述後潤飾", detail: "轉寫完先交給文字模型整理，再插入。失敗時插入原文。") {
-                    Toggle("", isOn: $state.settings.polishEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                PromptEditorRow(
-                    title: "System Prompt",
-                    text: $state.settings.polishSystemPrompt,
-                    defaultValue: AppSettings.defaultPolishSystemPrompt
-                )
+    private var isDefaultPrompt: Bool {
+        let prompt = state.settings.polishSystemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return prompt.isEmpty || prompt == AppSettings.defaultPolishSystemPrompt
+    }
+
+    private func testSTT() {
+        sttTesting = true
+        sttResult = nil
+        let settings = state.settings
+        let provider = AppCoordinator.makeSTT(settings)
+        let silence = AudioPayload(samples: [Float](repeating: 0, count: 16_000), sampleRate: 16_000)
+        let request = TranscriptionRequest(audio: silence, language: settings.language, hints: state.dictionaryTerms)
+        Task {
+            do {
+                let text = try await provider.transcribe(request)
+                let prefix = settings.sttUseMock ? "✅ Mock 模式正常" : "✅ 伺服器有回應"
+                sttResult = text.isEmpty ? "\(prefix)（靜音沒有轉出文字）" : "\(prefix)：\(text)"
+            } catch {
+                sttResult = "❌ \(error.localizedDescription)"
             }
+            sttTesting = false
         }
     }
 
@@ -702,29 +755,190 @@ private struct ServicesSettingsPane: View {
             llmTesting = false
         }
     }
+}
 
-    private func testSTT() {
-        sttTesting = true
-        sttResult = nil
-        let settings = state.settings
-        let provider = AppCoordinator.makeSTT(settings)
-        let silence = AudioPayload(samples: [Float](repeating: 0, count: 16_000), sampleRate: 16_000)
-        let request = TranscriptionRequest(audio: silence, language: settings.language, hints: state.dictionaryTerms)
-        Task {
-            do {
-                let text = try await provider.transcribe(request)
-                let prefix = settings.sttUseMock ? "✅ Mock 模式正常" : "✅ 伺服器有回應"
-                sttResult = text.isEmpty ? "\(prefix)（靜音沒有轉出文字）" : "\(prefix)：\(text)"
-            } catch {
-                sttResult = "❌ \(error.localizedDescription)"
+/// 服務頁最上面的流程：錄音 → ① 語音轉文字 → ② 文字模型 → 插入文字。
+private struct ModelPipeline: View {
+    let sttModel: String
+    let llmModel: String
+    let polishEnabled: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("你說的話會經過這些步驟")
+                .font(.system(size: SettingsFont.detail))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                PipelineEndpoint(symbol: "mic", label: "錄音")
+                PipelineArrow()
+                PipelineModelNode(
+                    number: 1,
+                    title: "語音轉文字模型",
+                    detail: "\(sttModel) · 把聲音轉成文字",
+                    tint: .accentColor,
+                    active: true,
+                    pill: nil
+                )
+                PipelineArrow()
+                PipelineModelNode(
+                    number: 2,
+                    title: "文字模型",
+                    detail: "\(llmModel) · 潤飾文字",
+                    tint: .green,
+                    active: polishEnabled,
+                    pill: polishEnabled ? "開啟" : "略過"
+                )
+                PipelineArrow()
+                PipelineEndpoint(symbol: "character.cursor.ibeam", label: "插入文字")
             }
-            sttTesting = false
+            .fixedSize(horizontal: false, vertical: true)
+            Text("錄音只送到 ① 的伺服器，不會存檔。開啟潤飾時，轉寫出來的文字才會送到 ② 的伺服器。")
+                .font(.system(size: SettingsFont.detail))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .animation(Motion.standard, value: polishEnabled)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PipelineEndpoint: View {
+    let symbol: String
+    let label: String
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 17))
+                .foregroundStyle(.secondary)
+            Text(label)
+                .font(.system(size: SettingsFont.detail + 1))
+        }
+        .frame(width: 84)
+        .frame(maxHeight: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                .fill(Color.primary.opacity(0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                .strokeBorder(Color.primary.opacity(Metrics.hairline))
+        )
+    }
+}
+
+private struct PipelineArrow: View {
+    var body: some View {
+        Image(systemName: "arrow.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct PipelineModelNode: View {
+    let number: Int
+    let title: String
+    let detail: String
+    let tint: Color
+    let active: Bool
+    let pill: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                NumberBadge(number: number, tint: active ? tint : .gray)
+                Text(title)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if let pill {
+                    Text(pill)
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill((active ? tint : Color.secondary).opacity(0.2)))
+                        .foregroundStyle(active ? tint : .secondary)
+                }
+            }
+            Text(detail)
+                .font(.system(size: SettingsFont.detail))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                .fill(active ? tint.opacity(0.12) : Color.primary.opacity(0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                .strokeBorder(
+                    active ? tint.opacity(0.45) : Color.primary.opacity(0.22),
+                    style: StrokeStyle(lineWidth: 1, dash: active ? [] : [4, 3])
+                )
+        )
+    }
+}
+
+/// 圓形的編號（①、②）。
+private struct NumberBadge: View {
+    let number: Int
+    let tint: Color
+    var size: CGFloat = 20
+
+    var body: some View {
+        Text("\(number)")
+            .font(.system(size: size * 0.6, weight: .bold))
+            // 綠底配白字太淡，改用深色字
+            .foregroundStyle(tint == .green ? Color.black.opacity(0.8) : .white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(tint))
+            .accessibilityLabel("第 \(number) 個")
+    }
+}
+
+/// 一個模型的設定區塊：編號、名稱、說明，加一張卡片。
+private struct ModelSection<Content: View>: View {
+    let number: Int
+    let title: String
+    let subtitle: String
+    let tint: Color
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                NumberBadge(number: number, tint: tint, size: 22)
+                Text(title)
+                    .font(.system(size: SettingsFont.section, weight: .semibold))
+                Text(subtitle)
+                    .font(.system(size: SettingsFont.detail))
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                content
+            }
+            .background(
+                RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                    .fill(Color.primary.opacity(0.035))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(Metrics.hairline))
+                    )
+            )
         }
     }
 }
 
-/// 「進階設定」：按一下展開或收合模型名稱與 API Key。收合時右邊顯示目前的模型名稱。
-private struct AdvancedDisclosureRow: View {
+/// 可展開的一列：按一下展開或收合下方的內容。收合時右邊顯示目前的值。
+private struct DisclosureRow: View {
+    let title: String
+    let detail: String
     @Binding var isExpanded: Bool
     let summary: String
     @State private var hovering = false
@@ -736,8 +950,8 @@ private struct AdvancedDisclosureRow: View {
             } label: {
                 HStack(alignment: .center, spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("進階設定")
-                        Text("模型名稱、API Key")
+                        Text(title)
+                        Text(detail)
                             .font(.system(size: SettingsFont.detail))
                             .foregroundStyle(.secondary)
                     }
@@ -764,7 +978,7 @@ private struct AdvancedDisclosureRow: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .animation(Motion.hover, value: hovering)
-            .accessibilityLabel(isExpanded ? "收合進階設定" : "展開進階設定")
+            .accessibilityLabel(isExpanded ? "收合\(title)" : "展開\(title)")
             if !isExpanded {
                 Divider().padding(.leading, 16)
             }
@@ -806,21 +1020,17 @@ private struct SettingsSubRow<Control: View>: View {
     }
 }
 
-/// 可編輯的多行 Prompt：標題列右邊「還原預設」，下方是可捲動的編輯框。
-private struct PromptEditorRow: View {
+/// 可編輯的多行 Prompt：右上角「還原預設」，下方是可捲動的編輯框。
+private struct PromptEditor: View {
     let title: String
     @Binding var text: String
     let defaultValue: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                Spacer(minLength: 12)
-                Button("還原預設") { text = defaultValue }
-                    .buttonStyle(.link)
-                    .disabled(text == defaultValue)
-            }
+        VStack(alignment: .trailing, spacing: 8) {
+            Button("還原預設") { text = defaultValue }
+                .buttonStyle(.link)
+                .disabled(text == defaultValue)
             TextEditor(text: $text)
                 .font(.system(size: SettingsFont.detail + 1))
                 .scrollContentBackground(.hidden)
@@ -837,8 +1047,10 @@ private struct PromptEditorRow: View {
                 )
                 .accessibilityLabel(title)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.leading, 30)
+        .padding(.trailing, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 14)
     }
 }
 
