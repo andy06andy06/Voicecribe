@@ -292,7 +292,8 @@ public class SettingsAndStoreTests : IDisposable
         var settings = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"my-model","unknown":1}""", JsonDefaults.Options)!.Normalized();
         Assert.Equal("my-model", settings.SttModel);
         Assert.Equal([HotkeyCombo.RightAlt], settings.DictationHotkeys);
-        Assert.True(settings.SttUseMock);
+        Assert.False(settings.SttUseMock);
+        Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", settings.SttEndpoint);
         Assert.True(settings.ConvertToTraditional);
     }
 
@@ -641,9 +642,9 @@ public class PolishSettingsTests
     public void MissingPolishFieldsUseDefaults()
     {
         var s = JsonSerializer.Deserialize<AppSettings>("""{"sttUseMock":false}""", JsonDefaults.Options)!.Normalized();
-        Assert.True(s.LlmUseMock);
-        Assert.Equal("http://localhost:8001", s.LlmEndpoint);
-        Assert.Equal("", s.LlmModel);
+        Assert.False(s.LlmUseMock);
+        Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", s.LlmEndpoint);
+        Assert.Equal("qwen4", s.LlmModel);
         Assert.Equal("", s.LlmApiKey);
         Assert.False(s.PolishEnabled);
         Assert.Equal(AppSettings.DefaultPolishSystemPrompt, s.PolishSystemPrompt);
@@ -657,6 +658,31 @@ public class PolishSettingsTests
         Assert.Equal("cohere", legacy.SttModel);
         var custom = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"my-model"}""", JsonDefaults.Options)!.Normalized();
         Assert.Equal("my-model", custom.SttModel);
+    }
+
+    [Fact]
+    public void LegacyEndpointsAreMigratedButCustomIsKept()
+    {
+        var legacy = JsonSerializer.Deserialize<AppSettings>(
+            """{"sttUseMock":true,"sttEndpoint":"http://localhost:8000","llmUseMock":true,"llmEndpoint":"http://localhost:8001","llmModel":""}""",
+            JsonDefaults.Options)!.Normalized();
+        Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", legacy.SttEndpoint);
+        Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", legacy.LlmEndpoint);
+        Assert.Equal("qwen4", legacy.LlmModel);
+        // 已存的 Mock 開關不動
+        Assert.True(legacy.SttUseMock);
+        Assert.True(legacy.LlmUseMock);
+
+        var custom = JsonSerializer.Deserialize<AppSettings>(
+            """{"sttEndpoint":"http://gpu:8000","llmEndpoint":"http://gpu:8001","llmModel":"my-llm"}""",
+            JsonDefaults.Options)!.Normalized();
+        Assert.Equal("http://gpu:8000", custom.SttEndpoint);
+        Assert.Equal("http://gpu:8001", custom.LlmEndpoint);
+        Assert.Equal("my-llm", custom.LlmModel);
+
+        var fresh = new AppSettings();
+        Assert.False(fresh.SttUseMock);
+        Assert.False(fresh.LlmUseMock);
     }
 
     [Fact]

@@ -80,6 +80,8 @@ public static class SmokeTest
             {
                 var state = new AppState(dataDirectory);
                 Seed(state);
+                // CI 連不到真的伺服器：預設已改成不用 Mock，測試裡明確打開
+                state.UpdateSettings(x => x with { SttUseMock = true, LlmUseMock = true });
                 ThemeManager.Initialize(AppearanceMode.Light);
                 var overlay = new OverlayWindow();
                 var hook = new KeyboardHook(state.Settings.DictationHotkeys);

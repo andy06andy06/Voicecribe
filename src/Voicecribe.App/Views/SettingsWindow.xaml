@@ -275,7 +275,7 @@
                             <StackPanel x:Name="ServerFields">
                                 <DockPanel Style="{StaticResource Row}">
                                     <TextBox x:Name="EndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                             Tag="http://localhost:8000" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                             Tag="https://cohere2.toolmen.bime.ntu.edu.tw" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
                                         <TextBlock Text="vLLM 的 OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
@@ -361,7 +361,7 @@
                             <StackPanel x:Name="LlmServerFields">
                                 <DockPanel Style="{StaticResource Row}">
                                     <TextBox x:Name="LlmEndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                             Tag="http://localhost:8001" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                             Tag="https://qwen4.toolmen.bime.ntu.edu.tw" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
                                         <TextBlock Text="OpenAI 相容的 chat API" Style="{StaticResource SettingsDetail}" />
@@ -391,7 +391,7 @@
                                         <StackPanel>
                                             <DockPanel Style="{StaticResource Row}">
                                                 <TextBox x:Name="LlmModelBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                                         Tag="例如 qwen2.5-7b-instruct" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                                         Tag="qwen4" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="模型名稱" Style="{StaticResource RowTitle}" />
                                                     <TextBlock Text="和 vllm serve 的 --served-model-name 相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />

@@ -94,8 +94,8 @@ public static class EnumText
 public sealed record AppSettings
 {
     // 語音轉文字（Cohere Transcribe，vLLM OpenAI 相容 API）
-    public bool SttUseMock { get; init; } = true;
-    public string SttEndpoint { get; init; } = "http://localhost:8000";
+    public bool SttUseMock { get; init; }
+    public string SttEndpoint { get; init; } = DefaultSttEndpoint;
     public string SttModel { get; init; } = DefaultSttModel;
     public string SttApiKey { get; init; } = "";
     /// <summary>是否把字典詞彙當作 prompt 傳給語音模型（模型不一定支援）。</summary>
@@ -105,9 +105,9 @@ public sealed record AppSettings
     public bool ConvertToTraditional { get; init; } = true;
 
     // 文字模型（OpenAI 相容 chat API）：口述後潤飾使用
-    public bool LlmUseMock { get; init; } = true;
-    public string LlmEndpoint { get; init; } = "http://localhost:8001";
-    public string LlmModel { get; init; } = "";
+    public bool LlmUseMock { get; init; }
+    public string LlmEndpoint { get; init; } = DefaultLlmEndpoint;
+    public string LlmModel { get; init; } = DefaultLlmModel;
     public string LlmApiKey { get; init; } = "";
     /// <summary>轉寫後先交給文字模型整理，再插入。</summary>
     public bool PolishEnabled { get; init; }
@@ -130,6 +130,17 @@ public sealed record AppSettings
     public HistoryRetention HistoryRetention { get; init; } = HistoryRetention.Forever;
     /// <summary>用來計算「節省時間」的打字速度（每分鐘字數）。</summary>
     public double TypingWpm { get; init; } = 40;
+
+    /// <summary>預設的語音轉文字伺服器。</summary>
+    public const string DefaultSttEndpoint = "https://cohere2.toolmen.bime.ntu.edu.tw";
+
+    /// <summary>預設的文字模型伺服器與模型名稱。</summary>
+    public const string DefaultLlmEndpoint = "https://qwen4.toolmen.bime.ntu.edu.tw";
+    public const string DefaultLlmModel = "qwen4";
+
+    /// <summary>舊版的預設伺服器位址；讀到這些值時改成新的預設，使用者自己改過的值不動。</summary>
+    public const string LegacySttEndpoint = "http://localhost:8000";
+    public const string LegacyLlmEndpoint = "http://localhost:8001";
 
     /// <summary>語音轉文字的預設模型名稱（vLLM 的 served-model-name）。</summary>
     public const string DefaultSttModel = "cohere";
@@ -173,12 +184,13 @@ public sealed record AppSettings
 
         return this with
         {
-            SttEndpoint = SttEndpoint ?? "",
+            // 舊版的預設值改成新的預設；使用者自己改過的值不動
+            SttEndpoint = SttEndpoint == LegacySttEndpoint ? DefaultSttEndpoint : SttEndpoint ?? "",
             // 舊版的預設模型名稱改成新的預設；使用者自己改過的值不動
             SttModel = SttModel == LegacySttModel ? DefaultSttModel : SttModel ?? "",
             SttApiKey = SttApiKey ?? "",
-            LlmEndpoint = LlmEndpoint ?? "",
-            LlmModel = LlmModel ?? "",
+            LlmEndpoint = LlmEndpoint == LegacyLlmEndpoint ? DefaultLlmEndpoint : LlmEndpoint ?? "",
+            LlmModel = string.IsNullOrWhiteSpace(LlmModel) ? DefaultLlmModel : LlmModel,
             LlmApiKey = LlmApiKey ?? "",
             PolishSystemPrompt = PolishSystemPrompt ?? DefaultPolishSystemPrompt,
             DictationHotkeys = hotkeys,
