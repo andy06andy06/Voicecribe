@@ -132,6 +132,21 @@ vllm serve CohereLabs/cohere-transcribe-03-2026 --served-model-name cohere --tru
 
 伺服器在公司內網、需要 VPN 才能連線的話，請先連上 VPN。
 
+### 口述後潤飾（選用）
+
+可以再接一個文字模型，轉寫完先整理文字（刪語助詞、補標點、條列），再插入。任何 OpenAI 相容的 chat API 都可以，例如用 vLLM 在另一個 port 架一個指令模型：
+
+```bash
+vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen2.5-7b-instruct --port 8001
+```
+
+到 設定 › 服務：
+
+1. 「文字模型」卡片：關閉「使用 Mock」，**伺服器位址**填 `http://<伺服器>:8001`，在「進階設定」填**模型名稱**，按「測試連線」。
+2. 「潤飾」卡片：打開「口述後潤飾」。System Prompt 可以自己改，按「還原預設」回到預設內容。
+
+潤飾失敗或超過 15 秒沒有回應時，會照樣插入轉寫原文，並提示「潤飾失敗，已插入原文」。
+
 ### 使用我們提供的伺服器
 
 如果不想自己架設，想使用我們提供的伺服器，請聯絡我們，我們會提供伺服器位址與 API Key。
@@ -165,7 +180,8 @@ vllm serve CohereLabs/cohere-transcribe-03-2026 --served-model-name cohere --tru
 
 ## 隱私與資料
 
-- **錄音**：只會送到你在「設定 › 服務」指定的伺服器，不會存在電腦上。Mock 模式不會送出任何資料。
+- **錄音**：只會送到你在「設定 › 服務」指定的語音轉文字伺服器，不會存在電腦上。Mock 模式不會送出任何資料。
+- **潤飾**：開啟「口述後潤飾」時，轉寫出來的文字會送到你指定的文字模型伺服器。
 - **轉錄文字、字典與設定**：只存在你的電腦，位置是 `%APPDATA%\Voicecribe`。API Key 也存在這裡的 `settings.json`。
 - **剪貼簿**：輸入文字時會暫時借用剪貼簿，完成後還原成原本的內容（可以在設定裡關閉「貼上後還原剪貼簿」）。
 - **錯誤紀錄**：存在 `%APPDATA%\Voicecribe\logs\voicecribe.log`，只在你的電腦上，不會自動送出。
