@@ -38,17 +38,8 @@ final class AudioRecorder {
         let engine = AVAudioEngine()
         let input = engine.inputNode
 
-        if let uid = deviceUID, let deviceID = AudioDevices.deviceID(forUID: uid), let unit = input.audioUnit {
-            var id = deviceID
-            let status = AudioUnitSetProperty(
-                unit,
-                kAudioOutputUnitProperty_CurrentDevice,
-                kAudioUnitScope_Global,
-                0,
-                &id,
-                UInt32(MemoryLayout<AudioDeviceID>.size)
-            )
-            if status != noErr { throw AudioRecorderError.deviceSelection(status) }
+        if let uid = deviceUID {
+            try AudioDevices.select(uid, on: input)
         }
 
         let inputFormat = input.outputFormat(forBus: 0)
@@ -129,6 +120,24 @@ struct AudioInputDevice: Identifiable, Hashable {
     let deviceID: AudioDeviceID
     let uid: String
     let name: String
+    /// 連接方式（kAudioDeviceTransportType…）。
+    var transportType: UInt32 = 0
+
+    /// 實體麥克風：內建、USB、藍牙、iPhone 等。虛擬裝置（Zoom、Teams、BlackHole）與聚集裝置不算。
+    var isPhysical: Bool {
+        AudioDevices.physicalTransportTypes.contains(transportType)
+    }
+
+    /// 給使用者看的連接方式，例如「內建」「USB」「藍牙」。
+    var kindLabel: String {
+        switch transportType {
+        case kAudioDeviceTransportTypeBuiltIn: return "內建"
+        case kAudioDeviceTransportTypeUSB: return "USB"
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "藍牙"
+        case kAudioDeviceTransportTypeContinuityCaptureWired, kAudioDeviceTransportTypeContinuityCaptureWireless: return "iPhone"
+        default: return "外接"
+        }
+    }
 }
 
 /// 列出系統的輸入裝置（麥克風）。
@@ -152,8 +161,69 @@ enum AudioDevices {
             guard hasInputChannels(id),
                   let uid = stringProperty(id, kAudioDevicePropertyDeviceUID),
                   let name = stringProperty(id, kAudioObjectPropertyName) else { return nil }
-            return AudioInputDevice(deviceID: id, uid: uid, name: name)
+            return AudioInputDevice(
+                deviceID: id,
+                uid: uid,
+                name: name,
+                transportType: uint32Property(id, kAudioDevicePropertyTransportType) ?? 0
+            )
         }
+    }
+
+    /// 算是實體麥克風的連接方式。
+    static let physicalTransportTypes: Set<UInt32> = [
+        kAudioDeviceTransportTypeBuiltIn,
+        kAudioDeviceTransportTypeUSB,
+        kAudioDeviceTransportTypeBluetooth,
+        kAudioDeviceTransportTypeBluetoothLE,
+        kAudioDeviceTransportTypeFireWire,
+        kAudioDeviceTransportTypeThunderbolt,
+        kAudioDeviceTransportTypePCI,
+        kAudioDeviceTransportTypeHDMI,
+        kAudioDeviceTransportTypeDisplayPort,
+        kAudioDeviceTransportTypeContinuityCaptureWired,
+        kAudioDeviceTransportTypeContinuityCaptureWireless
+    ]
+
+    /// 系統目前的預設輸入裝置。
+    static func defaultInputDevice() -> AudioInputDevice? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr,
+              id != 0 else { return nil }
+        return inputDevices().first { $0.deviceID == id }
+    }
+
+    /// 讓 AVAudioEngine 的輸入改用指定的麥克風；找不到這個裝置時維持系統預設。
+    static func select(_ uid: String, on input: AVAudioInputNode) throws {
+        guard let deviceID = deviceID(forUID: uid), let unit = input.audioUnit else { return }
+        var id = deviceID
+        let status = AudioUnitSetProperty(
+            unit,
+            kAudioOutputUnitProperty_CurrentDevice,
+            kAudioUnitScope_Global,
+            0,
+            &id,
+            UInt32(MemoryLayout<AudioDeviceID>.size)
+        )
+        if status != noErr { throw AudioRecorderError.deviceSelection(status) }
+    }
+
+    private static func uint32Property(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
     }
 
     static func deviceID(forUID uid: String) -> AudioDeviceID? {

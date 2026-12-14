@@ -257,6 +257,8 @@ private struct GeneralSettingsPane: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var permissions: PermissionsModel
     @State private var devices: [AudioInputDevice] = []
+    @State private var defaultDevice: AudioInputDevice?
+    @State private var showMicrophonePicker = false
 
     private var usesFn: Bool {
         state.settings.dictationHotkeys.contains { $0.modifiers.contains(.fn) }
@@ -313,17 +315,13 @@ private struct GeneralSettingsPane: View {
             }
 
             SettingsSection(title: "音訊") {
-                SettingsRow(title: "麥克風") {
-                    Picker("", selection: $state.settings.microphoneDeviceUID) {
-                        Text("系統預設").tag(String?.none)
-                        ForEach(devices) { device in
-                            Text(device.name).tag(String?.some(device.uid))
-                        }
+                SettingsRow(title: "麥克風", detail: microphoneDetail) {
+                    MicrophoneRowButton(title: microphoneTitle) {
+                        showMicrophonePicker = true
                     }
-                    .labelsHidden()
-                    // macOS 的下拉選單不會撐滿外框，只用自己需要的寬度；固定成自然寬度後靠右，右緣才會對齊卡片
-                    .fixedSize()
-                    .frame(maxWidth: SettingsFont.controlWidth, alignment: .trailing)
+                }
+                .sheet(isPresented: $showMicrophonePicker, onDismiss: reloadDevices) {
+                    MicrophonePickerSheet(selection: $state.settings.microphoneDeviceUID)
                 }
                 SettingsRow(title: "互動聲音", detail: "開始與結束錄音時播放提示音。") {
                     Toggle("", isOn: $state.settings.interactionSounds)
@@ -416,7 +414,30 @@ private struct GeneralSettingsPane: View {
             }
         }
         .animation(Motion.standard, value: state.lastError)
-        .onAppear { devices = AudioDevices.inputDevices() }
+        .onAppear(perform: reloadDevices)
+    }
+
+    private func reloadDevices() {
+        devices = AudioDevices.inputDevices()
+        defaultDevice = AudioDevices.defaultInputDevice()
+    }
+
+    /// 選的麥克風（nil 是自動偵測）目前有沒有接上。
+    private var selectedDevice: AudioInputDevice? {
+        guard let uid = state.settings.microphoneDeviceUID else { return nil }
+        return devices.first { $0.uid == uid }
+    }
+
+    private var microphoneTitle: String {
+        if let selectedDevice { return selectedDevice.name }
+        return defaultDevice.map { "自動偵測（\($0.name)）" } ?? "自動偵測"
+    }
+
+    private var microphoneDetail: String? {
+        if state.settings.microphoneDeviceUID != nil && selectedDevice == nil {
+            return "選的麥克風沒有接上，暫時使用系統預設。"
+        }
+        return nil
     }
 }
 
