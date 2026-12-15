@@ -119,26 +119,19 @@ public partial class SettingsWindow : Window
         MuteToggle.IsChecked = s.MuteWhileDictating;
         RestoreClipboardToggle.IsChecked = s.RestoreClipboard;
         LaunchToggle.IsChecked = s.LaunchAtLogin;
-        MockToggle.IsChecked = s.SttUseMock;
-        PromptToggle.IsChecked = s.SttSendDictionaryPrompt;
-        LlmMockToggle.IsChecked = s.LlmUseMock;
+        DictionaryToggle.IsChecked = s.LlmSendDictionary;
         PolishToggle.IsChecked = s.PolishEnabled;
 
         if (!EndpointBox.IsKeyboardFocused) EndpointBox.Text = s.SttEndpoint;
         if (!ModelBox.IsKeyboardFocused) ModelBox.Text = s.SttModel;
         if (!ApiKeyBox.IsKeyboardFocused) ApiKeyBox.Password = s.SttApiKey;
-        // 用 Mock 時伺服器欄位不會被用到：變淡且不能改（Mock 開關在進階設定裡）
-        ServerFields.Opacity = ServerAdvancedFields.Opacity = s.SttUseMock ? 0.45 : 1;
-        ServerFields.IsEnabled = ServerAdvancedFields.IsEnabled = !s.SttUseMock;
-        AdvancedSummary.Text = s.SttUseMock ? "使用 Mock" : s.SttModel;
+        AdvancedSummary.Text = s.SttModel;
 
         if (!LlmEndpointBox.IsKeyboardFocused) LlmEndpointBox.Text = s.LlmEndpoint;
         if (!LlmModelBox.IsKeyboardFocused) LlmModelBox.Text = s.LlmModel;
         if (!LlmApiKeyBox.IsKeyboardFocused) LlmApiKeyBox.Password = s.LlmApiKey;
         if (!PolishPromptBox.IsKeyboardFocused) PolishPromptBox.Text = s.PolishSystemPrompt;
-        LlmServerFields.Opacity = LlmServerAdvancedFields.Opacity = s.LlmUseMock ? 0.45 : 1;
-        LlmServerFields.IsEnabled = LlmServerAdvancedFields.IsEnabled = !s.LlmUseMock;
-        LlmAdvancedSummary.Text = s.LlmUseMock ? "使用 Mock" : s.LlmModel;
+        LlmAdvancedSummary.Text = s.LlmModel;
         string prompt = s.PolishSystemPrompt.Trim();
         PolishPromptSummary.Text = prompt.Length == 0 || prompt == AppSettings.DefaultPolishSystemPrompt ? "預設" : "已自訂";
         // 潤飾關閉時，文字模型不會被用到：設定變淡且不能改
@@ -256,17 +249,7 @@ public partial class SettingsWindow : Window
         else if (toggle == MuteToggle) _services.State.UpdateSettings(s => s with { MuteWhileDictating = on });
         else if (toggle == RestoreClipboardToggle) _services.State.UpdateSettings(s => s with { RestoreClipboard = on });
         else if (toggle == LaunchToggle) _services.State.UpdateSettings(s => s with { LaunchAtLogin = on });
-        else if (toggle == MockToggle)
-        {
-            SaveServiceFields();
-            _services.State.UpdateSettings(s => s with { SttUseMock = on });
-        }
-        else if (toggle == PromptToggle) _services.State.UpdateSettings(s => s with { SttSendDictionaryPrompt = on });
-        else if (toggle == LlmMockToggle)
-        {
-            SaveLlmFields();
-            _services.State.UpdateSettings(s => s with { LlmUseMock = on });
-        }
+        else if (toggle == DictionaryToggle) _services.State.UpdateSettings(s => s with { LlmSendDictionary = on });
         else if (toggle == PolishToggle) _services.State.UpdateSettings(s => s with { PolishEnabled = on });
     }
 
@@ -326,7 +309,7 @@ public partial class SettingsWindow : Window
         var settings = _services.State.Settings;
         TestButton.IsEnabled = false;
         TestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-        TestResult.Text = settings.SttUseMock ? "目前使用 Mock，不會連線…" : "連線中…";
+        TestResult.Text = "連線中…";
         TestResult.Visibility = Visibility.Visible;
         try
         {
@@ -334,9 +317,7 @@ public partial class SettingsWindow : Window
             var silence = new AudioPayload(new float[AudioRecorder.TargetSampleRate], AudioRecorder.TargetSampleRate);
             await provider.TranscribeAsync(new TranscriptionRequest(silence, settings.Language));
             TestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-            TestResult.Text = settings.SttUseMock
-                ? "Mock 正常。關閉 Mock 後才會連到伺服器。"
-                : "✅ 已連線";
+            TestResult.Text = "✅ 已連線";
             Motion.Reveal(TestResult, offsetY: 4);
         }
         catch (Exception ex)
@@ -356,9 +337,9 @@ public partial class SettingsWindow : Window
     /// <summary>服務頁上方的流程：顯示兩個模型的名稱；潤飾關閉時 ② 變成虛線框，說明改成「略過」。</summary>
     private void UpdatePipeline(AppSettings s)
     {
-        PipelineSttDetail.Text = $"{(s.SttUseMock ? "Mock" : s.SttModel)} · 把聲音轉成文字";
+        PipelineSttDetail.Text = $"{s.SttModel} · 把聲音轉成文字";
         bool on = s.PolishEnabled;
-        PipelineLlmDetail.Text = on ? $"{(s.LlmUseMock ? "Mock" : s.LlmModel)} · 潤飾文字" : "略過 · 潤飾已關閉";
+        PipelineLlmDetail.Text = on ? $"{s.LlmModel} · 潤飾文字" : "略過 · 潤飾已關閉";
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "ModelTwoBg" : "CardBg");
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "ModelTwoBorder" : "ModelOffBorder");
         PipelineLlmFrame.StrokeDashArray = on ? null : new System.Windows.Media.DoubleCollection { 4, 3 };
@@ -435,19 +416,16 @@ public partial class SettingsWindow : Window
         var settings = _services.State.Settings;
         LlmTestButton.IsEnabled = false;
         LlmTestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-        LlmTestResult.Text = settings.LlmUseMock ? "目前使用 Mock，不會連線…" : "連線中…";
+        LlmTestResult.Text = "連線中…";
         LlmTestResult.Visibility = Visibility.Visible;
         try
         {
             var request = new ChatRequest(
                 PolishPrompt.System(settings.EffectivePolishSystemPrompt, []),
                 PolishPrompt.UserMessage("嗯那個測試一下"));
-            var reply = await AppCoordinator.CreateLlmProvider(settings).CompleteAsync(request);
+            await AppCoordinator.CreateLlmProvider(settings).CompleteAsync(request);
             LlmTestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-            var text = PolishPrompt.Clean(reply) ?? "（空白）";
-            LlmTestResult.Text = settings.LlmUseMock
-                ? $"Mock 正常：{text}。關閉 Mock 後才會連到伺服器。"
-                : "✅ 已連線";
+            LlmTestResult.Text = "✅ 已連線";
             Motion.Reveal(LlmTestResult, offsetY: 4);
         }
         catch (Exception ex)

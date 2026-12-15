@@ -35,9 +35,11 @@ public partial class DictionaryView : UserControl
     private void Refresh()
     {
         var settings = _services.State.Settings;
-        Description.Text = "加入人名、專有名詞或術語。" + (settings.SttSendDictionaryPrompt
-            ? "口述時會把這些詞當作提示送給語音轉文字服務。"
-            : "目前沒有送給語音轉文字服務；可以在「設定 → 服務」開啟「送出字典詞彙」。");
+        Description.Text = "加入人名、專有名詞或術語。" + (!settings.PolishEnabled
+            ? "開啟「口述後潤飾」後，文字模型會照這些寫法整理。"
+            : settings.LlmSendDictionary
+                ? "潤飾時會把這些詞送給文字模型，請它照這些寫法。"
+                : "目前沒有送給文字模型；可以在「設定 → 服務 › ② 文字模型 › 進階設定」開啟「送出字典詞彙」。");
 
         var query = SearchBox.Text.Trim();
         var terms = _services.State.Dictionary

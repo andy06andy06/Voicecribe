@@ -18,9 +18,6 @@ public partial class OnboardingWindow : Window
         var hotkey = services.State.Settings.PrimaryHotkeyName;
         IntroText.Text = $"在任何 App 裡按一下 {hotkey} 開始說話，再按一下結束，文字就會出現在游標的位置。口述時按 Esc 取消。";
         TryText.Text = $"點一下下面的輸入框，按一下 {hotkey}，說一句話，再按一下 {hotkey}。";
-        MockNote.Text = services.State.Settings.SttUseMock
-            ? "目前使用 Mock：會插入一句範例文字，不會真的辨識你說的話。伺服器準備好後，到「設定 → 服務」關閉 Mock。"
-            : "";
         Activated += (_, _) => CheckMicrophone();
         CheckMicrophone();
         UpdateStep();

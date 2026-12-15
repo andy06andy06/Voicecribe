@@ -47,7 +47,6 @@
                 <TextBlock x:Name="TryText" Style="{StaticResource Secondary}" FontSize="14" Margin="0,8,0,18" />
                 <TextBox x:Name="TryBox" Height="150" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top"
                          VerticalScrollBarVisibility="Auto" Tag="點這裡，然後按快捷鍵開始說話…" FontSize="15" />
-                <TextBlock x:Name="MockNote" Style="{StaticResource Caption}" Margin="0,10,0,0" TextWrapping="Wrap" />
                 <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap"
                            Text="Voicecribe 會一直在系統匣（右下角）執行。關閉視窗不會結束程式；要結束請在系統匣圖示按右鍵。" />
             </StackPanel>

@@ -94,21 +94,19 @@ public static class EnumText
 public sealed record AppSettings
 {
     // 語音轉文字（Cohere Transcribe，vLLM OpenAI 相容 API）
-    public bool SttUseMock { get; init; }
     public string SttEndpoint { get; init; } = DefaultSttEndpoint;
     public string SttModel { get; init; } = DefaultSttModel;
     public string SttApiKey { get; init; } = "";
-    /// <summary>是否把字典詞彙當作 prompt 傳給語音模型（模型不一定支援）。</summary>
-    public bool SttSendDictionaryPrompt { get; init; }
     public TranscriptionLanguage Language { get; init; } = TranscriptionLanguage.Auto;
     /// <summary>把轉錄結果的簡體中文轉成繁體中文（台灣字形）。語言設為 English 時不轉換。</summary>
     public bool ConvertToTraditional { get; init; } = true;
 
     // 文字模型（OpenAI 相容 chat API）：口述後潤飾使用
-    public bool LlmUseMock { get; init; }
     public string LlmEndpoint { get; init; } = DefaultLlmEndpoint;
     public string LlmModel { get; init; } = DefaultLlmModel;
     public string LlmApiKey { get; init; } = "";
+    /// <summary>潤飾時把字典詞彙附在 System Prompt 後面，請文字模型照這些寫法。</summary>
+    public bool LlmSendDictionary { get; init; } = true;
     /// <summary>轉寫後先交給文字模型整理，再插入。</summary>
     public bool PolishEnabled { get; init; }
     /// <summary>潤飾用的 System Prompt；空字串時送出預設值。</summary>
@@ -204,7 +202,8 @@ public sealed record AppSettings
             // 舊版的預設值改成新的預設；使用者自己改過的值不動
             SttEndpoint = SttEndpoint == LegacySttEndpoint ? DefaultSttEndpoint : SttEndpoint ?? "",
             // 舊版的預設模型名稱改成新的預設；使用者自己改過的值不動
-            SttModel = SttModel == LegacySttModel ? DefaultSttModel : SttModel ?? "",
+            // 空白時用預設的 cohere
+            SttModel = SttModel == LegacySttModel || string.IsNullOrWhiteSpace(SttModel) ? DefaultSttModel : SttModel,
             SttApiKey = SttApiKey ?? "",
             LlmEndpoint = LlmEndpoint == LegacyLlmEndpoint ? DefaultLlmEndpoint : LlmEndpoint ?? "",
             LlmModel = string.IsNullOrWhiteSpace(LlmModel) ? DefaultLlmModel : LlmModel,
@@ -224,17 +223,15 @@ public sealed record AppSettings
     {
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
-        return SttUseMock == other.SttUseMock
-            && SttEndpoint == other.SttEndpoint
+        return SttEndpoint == other.SttEndpoint
             && SttModel == other.SttModel
             && SttApiKey == other.SttApiKey
-            && SttSendDictionaryPrompt == other.SttSendDictionaryPrompt
             && Language == other.Language
             && ConvertToTraditional == other.ConvertToTraditional
-            && LlmUseMock == other.LlmUseMock
             && LlmEndpoint == other.LlmEndpoint
             && LlmModel == other.LlmModel
             && LlmApiKey == other.LlmApiKey
+            && LlmSendDictionary == other.LlmSendDictionary
             && PolishEnabled == other.PolishEnabled
             && PolishSystemPrompt == other.PolishSystemPrompt
             && DictationHotkeys.SequenceEqual(other.DictationHotkeys)

@@ -6,7 +6,7 @@ using Voicecribe.Core.Models;
 
 namespace Voicecribe.Core.Stt;
 
-public sealed record TranscriptionRequest(AudioPayload Audio, TranscriptionLanguage Language, IReadOnlyList<string>? Hints = null);
+public sealed record TranscriptionRequest(AudioPayload Audio, TranscriptionLanguage Language);
 
 /// <summary>語音轉文字失敗。訊息是給使用者看的中文。</summary>
 public sealed class SttException(string message, int? status = null) : Exception(message)
@@ -24,7 +24,7 @@ public interface ISttProvider
     Task<string> TranscribeAsync(TranscriptionRequest request, CancellationToken cancellationToken = default);
 }
 
-/// <summary>開發用的假轉寫：等一下後回傳一段範例文字，方便在伺服器架好前測試整個流程。</summary>
+/// <summary>測試用的假轉寫：等一下後回傳一段範例文字。只給單元測試和 CI 的自我檢查使用，App 裡沒有開關。</summary>
 public sealed class MockSttProvider(TimeSpan? delay = null, string? fixedText = null) : ISttProvider
 {
     public static readonly string[] Samples =
@@ -46,7 +46,7 @@ public sealed class MockSttProvider(TimeSpan? delay = null, string? fixedText = 
 /// <summary>
 /// 本地 Cohere Transcribe 伺服器（vLLM）的串接。vLLM 提供 OpenAI 相容的 <c>POST /v1/audio/transcriptions</c>，
 /// 以 multipart/form-data 上傳：file（16 kHz 單聲道 WAV）、model、language（自動偵測時不送）、
-/// prompt（字典詞彙，選用）、transcript_mode=clean（固定送出，請伺服器回傳整理過的逐字稿）、response_format=json → 回應 <c>{"text": "..."}</c>。
+/// transcript_mode=clean（固定送出，請伺服器回傳整理過的逐字稿）、response_format=json → 回應 <c>{"text": "..."}</c>。
 /// 規格依據是 cohere-transcribe-03-2026 模型卡上的 vLLM 範例；Transcribe 2 若有差異，只需要改這裡。
 /// </summary>
 public sealed class TranscribeHttpProvider : ISttProvider
@@ -54,13 +54,12 @@ public sealed class TranscribeHttpProvider : ISttProvider
     private static readonly HttpClient SharedClient = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     private readonly HttpClient _client;
 
-    public TranscribeHttpProvider(string endpoint, string model, string? apiKey = null, bool sendPrompt = false,
+    public TranscribeHttpProvider(string endpoint, string model, string? apiKey = null,
         TimeSpan? timeout = null, HttpClient? client = null)
     {
         Endpoint = endpoint;
         Model = model;
         ApiKey = apiKey;
-        SendPrompt = sendPrompt;
         Timeout = timeout ?? TimeSpan.FromSeconds(60);
         _client = client ?? SharedClient;
     }
@@ -68,7 +67,6 @@ public sealed class TranscribeHttpProvider : ISttProvider
     public string Endpoint { get; }
     public string Model { get; }
     public string? ApiKey { get; }
-    public bool SendPrompt { get; }
     public TimeSpan Timeout { get; }
 
     /// <summary><c>http://host:8000</c> 或 <c>http://host:8000/v1</c> → <c>http://host:8000/v1/audio/transcriptions</c></summary>
@@ -114,8 +112,6 @@ public sealed class TranscribeHttpProvider : ISttProvider
         form.AddField("transcript_mode", "clean");
         if (LanguageCode(request.Language) is string code) form.AddField("language", code);
 
-        var hints = (request.Hints ?? []).Select(h => h.Trim()).Where(h => h.Length > 0).ToList();
-        if (SendPrompt && hints.Count > 0) form.AddField("prompt", string.Join(", ", hints));
         form.AddFile("file", "audio.wav", "audio/wav", request.Audio.WavData);
 
         var content = new ByteArrayContent(form.Finish());

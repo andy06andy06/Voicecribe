@@ -12,7 +12,9 @@ using Voicecribe.Core.Hotkeys;
 using Voicecribe.App.Overlay;
 using Voicecribe.App.Theme;
 using Voicecribe.App.Views;
+using Voicecribe.Core.Llm;
 using Voicecribe.Core.Models;
+using Voicecribe.Core.Stt;
 
 namespace Voicecribe.App.Platform;
 
@@ -80,8 +82,9 @@ public static class SmokeTest
             {
                 var state = new AppState(dataDirectory);
                 Seed(state);
-                // CI 連不到真的伺服器：預設已改成不用 Mock，測試裡明確打開
-                state.UpdateSettings(x => x with { SttUseMock = true, LlmUseMock = true });
+                // CI 連不到真的伺服器：換成假的模型（App 裡沒有這個開關）
+                AppCoordinator.SttProviderOverride = _ => new MockSttProvider();
+                AppCoordinator.LlmProviderOverride = _ => new MockLlmProvider();
                 ThemeManager.Initialize(AppearanceMode.Light);
                 var overlay = new OverlayWindow();
                 var hook = new KeyboardHook(state.Settings.DictationHotkeys);
@@ -330,7 +333,7 @@ public static class SmokeTest
                 if (mono.Length != rate || Math.Abs(resampled.Length - 16_000) > 200 || peak is < 0.4f or > 0.6f)
                     throw new InvalidOperationException("音訊轉換結果不對");
             });
-            Step("口述流程：Mock 轉文字 → 紀錄 → 貼上（資訊）", () =>
+            Step("口述流程：假模型轉文字 → 紀錄 → 貼上（資訊）", () =>
             {
                 var box = new TextBox();
                 var window = new Window { Width = 500, Height = 200, Content = box, Title = "dictation test" };

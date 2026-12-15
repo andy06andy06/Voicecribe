@@ -50,10 +50,10 @@ public static class PolishPrompt
     }
 }
 
-/// <summary>開發用的假文字模型：潤飾時在原文前面加上「（Mock 潤飾）」，其他時候回傳範例回答。</summary>
+/// <summary>測試用的假文字模型：潤飾時在原文前面加上「（Mock 潤飾）」，其他時候回傳範例回答。只給單元測試和 CI 的自我檢查使用。</summary>
 public sealed class MockLlmProvider(TimeSpan? delay = null) : ILlmProvider
 {
-    public const string SampleAnswer = "這是 Mock 模式的範例回答。\n- 文字模型伺服器架好之後，到設定 › 服務關閉「使用 Mock」。\n- 之後就會使用真正的模型。";
+    public const string SampleAnswer = "這是測試用的範例回答。";
 
     public async Task<string> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {

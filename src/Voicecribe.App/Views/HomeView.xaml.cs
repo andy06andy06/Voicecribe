@@ -42,7 +42,6 @@ public partial class HomeView : UserControl
     private void Refresh()
     {
         _dashboard.Refresh();
-        MockNote.Visibility = _services.State.Settings.SttUseMock ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---- 分享 ----

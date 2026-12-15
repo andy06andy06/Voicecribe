@@ -266,8 +266,7 @@ public sealed class AppCoordinator : IDisposable
         try
         {
             var provider = CreateProvider(settings);
-            var hints = settings.SttSendDictionaryPrompt ? _state.DictionaryHints() : null;
-            var request = new TranscriptionRequest(pending.Audio, settings.Language, hints);
+            var request = new TranscriptionRequest(pending.Audio, settings.Language);
             text = (await provider.TranscribeAsync(request, cts.Token)).Trim();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -374,7 +373,7 @@ public sealed class AppCoordinator : IDisposable
         try
         {
             var request = new ChatRequest(
-                PolishPrompt.System(settings.EffectivePolishSystemPrompt, _state.DictionaryHints()),
+                PolishPrompt.System(settings.EffectivePolishSystemPrompt, settings.LlmSendDictionary ? _state.DictionaryHints() : []),
                 PolishPrompt.UserMessage(text));
             var result = PolishPrompt.Clean(await CreateLlmProvider(settings).CompleteAsync(request, timeout.Token));
             if (result is null)
@@ -443,17 +442,18 @@ public sealed class AppCoordinator : IDisposable
         EndWithError("錄音中斷了（麥克風可能被拔除）。");
     }
 
+    /// <summary>CI 的自我檢查連不到真的伺服器，用這兩個換成假的模型。App 裡不會設定。</summary>
+    internal static Func<AppSettings, ISttProvider>? SttProviderOverride;
+    internal static Func<AppSettings, ILlmProvider>? LlmProviderOverride;
+
     internal static ISttProvider CreateProvider(AppSettings settings) =>
-        settings.SttUseMock
-            ? new MockSttProvider()
-            : new TranscribeHttpProvider(settings.SttEndpoint, settings.SttModel,
-                string.IsNullOrWhiteSpace(settings.SttApiKey) ? null : settings.SttApiKey.Trim(),
-                settings.SttSendDictionaryPrompt);
+        SttProviderOverride?.Invoke(settings)
+            ?? new TranscribeHttpProvider(settings.SttEndpoint, settings.SttModel,
+                string.IsNullOrWhiteSpace(settings.SttApiKey) ? null : settings.SttApiKey.Trim());
 
     internal static ILlmProvider CreateLlmProvider(AppSettings settings) =>
-        settings.LlmUseMock
-            ? new MockLlmProvider()
-            : new ChatCompletionsProvider(settings.LlmEndpoint, settings.LlmModel.Trim(),
+        LlmProviderOverride?.Invoke(settings)
+            ?? new ChatCompletionsProvider(settings.LlmEndpoint, settings.LlmModel.Trim(),
                 string.IsNullOrWhiteSpace(settings.LlmApiKey) ? null : settings.LlmApiKey.Trim());
 
     private void SetState(DictationState state)

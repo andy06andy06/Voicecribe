@@ -292,7 +292,6 @@ public class SettingsAndStoreTests : IDisposable
         var settings = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"my-model","unknown":1}""", JsonDefaults.Options)!.Normalized();
         Assert.Equal("my-model", settings.SttModel);
         Assert.Equal([HotkeyCombo.RightAlt], settings.DictationHotkeys);
-        Assert.False(settings.SttUseMock);
         Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", settings.SttEndpoint);
         Assert.True(settings.ConvertToTraditional);
     }
@@ -387,8 +386,8 @@ public class AudioTests
 
 public class TranscribeHttpProviderTests
 {
-    private static TranscriptionRequest Request(TranscriptionLanguage language = TranscriptionLanguage.Auto, params string[] hints) =>
-        new(new AudioPayload(new float[] { 0, 0.5f }, 16000), language, hints);
+    private static TranscriptionRequest Request(TranscriptionLanguage language = TranscriptionLanguage.Auto) =>
+        new(new AudioPayload(new float[] { 0, 0.5f }, 16000), language);
 
     [Theory]
     [InlineData("http://localhost:8000", "http://localhost:8000/v1/audio/transcriptions")]
@@ -407,8 +406,8 @@ public class TranscribeHttpProviderTests
     [Fact]
     public async Task MultipartRequest()
     {
-        var provider = new TranscribeHttpProvider("http://localhost:8000", "cohere", "k", sendPrompt: true);
-        using var request = provider.BuildRequest(Request(TranscriptionLanguage.ZhTw, "Voicecribe", " "), "B");
+        var provider = new TranscribeHttpProvider("http://localhost:8000", "cohere", "k");
+        using var request = provider.BuildRequest(Request(TranscriptionLanguage.ZhTw), "B");
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("Bearer k", request.Headers.Authorization!.ToString());
         Assert.Equal("multipart/form-data; boundary=B", request.Content!.Headers.GetValues("Content-Type").Single());
@@ -417,7 +416,8 @@ public class TranscribeHttpProviderTests
         Assert.Contains("name=\"model\"\r\n\r\ncohere\r\n", text);
         Assert.Contains("name=\"response_format\"\r\n\r\njson\r\n", text);
         Assert.Contains("name=\"language\"\r\n\r\nzh\r\n", text);
-        Assert.Contains("name=\"prompt\"\r\n\r\nVoicecribe\r\n", text);
+        // 字典詞彙只送給文字模型，不送給語音轉文字模型
+        Assert.DoesNotContain("name=\"prompt\"", text);
         Assert.Contains("name=\"transcript_mode\"\r\n\r\nclean\r\n", text);
         Assert.Contains("name=\"file\"; filename=\"audio.wav\"", text);
         Assert.EndsWith("--B--\r\n", text);
@@ -427,7 +427,7 @@ public class TranscribeHttpProviderTests
     public async Task NoLanguagePromptOrAuthByDefaultButAlwaysCleanTranscript()
     {
         var provider = new TranscribeHttpProvider("http://localhost:8000", "cohere");
-        using var request = provider.BuildRequest(Request(TranscriptionLanguage.Auto, "X"), "B");
+        using var request = provider.BuildRequest(Request(TranscriptionLanguage.Auto), "B");
         var text = await request.Content!.ReadAsStringAsync();
         Assert.DoesNotContain("name=\"language\"", text);
         Assert.DoesNotContain("name=\"prompt\"", text);
@@ -644,7 +644,7 @@ public class PolishSettingsTests
     public void MissingPolishFieldsUseDefaults()
     {
         var s = JsonSerializer.Deserialize<AppSettings>("""{"sttUseMock":false}""", JsonDefaults.Options)!.Normalized();
-        Assert.False(s.LlmUseMock);
+        Assert.True(s.LlmSendDictionary);
         Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", s.LlmEndpoint);
         Assert.Equal("qwen4", s.LlmModel);
         Assert.Equal("", s.LlmApiKey);
@@ -660,6 +660,8 @@ public class PolishSettingsTests
         Assert.Equal("cohere", legacy.SttModel);
         var custom = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"my-model"}""", JsonDefaults.Options)!.Normalized();
         Assert.Equal("my-model", custom.SttModel);
+        var empty = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"  "}""", JsonDefaults.Options)!.Normalized();
+        Assert.Equal("cohere", empty.SttModel);
     }
 
     [Fact]
@@ -671,9 +673,6 @@ public class PolishSettingsTests
         Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", legacy.SttEndpoint);
         Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", legacy.LlmEndpoint);
         Assert.Equal("qwen4", legacy.LlmModel);
-        // 已存的 Mock 開關不動
-        Assert.True(legacy.SttUseMock);
-        Assert.True(legacy.LlmUseMock);
 
         var custom = JsonSerializer.Deserialize<AppSettings>(
             """{"sttEndpoint":"http://gpu:8000","llmEndpoint":"http://gpu:8001","llmModel":"my-llm"}""",
@@ -681,10 +680,6 @@ public class PolishSettingsTests
         Assert.Equal("http://gpu:8000", custom.SttEndpoint);
         Assert.Equal("http://gpu:8001", custom.LlmEndpoint);
         Assert.Equal("my-llm", custom.LlmModel);
-
-        var fresh = new AppSettings();
-        Assert.False(fresh.SttUseMock);
-        Assert.False(fresh.LlmUseMock);
     }
 
     [Fact]
@@ -699,7 +694,7 @@ public class PolishSettingsTests
     {
         var s = new AppSettings() with
         {
-            LlmUseMock = false, LlmEndpoint = "http://gpu:9000", LlmModel = "qwen", LlmApiKey = "k",
+            LlmSendDictionary = false, LlmEndpoint = "http://gpu:9000", LlmModel = "qwen", LlmApiKey = "k",
             PolishEnabled = true, PolishSystemPrompt = "P",
         };
         var back = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s, JsonDefaults.Options), JsonDefaults.Options)!.Normalized();

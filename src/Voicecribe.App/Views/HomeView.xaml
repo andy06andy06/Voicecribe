@@ -20,8 +20,6 @@
 
                 <ContentControl x:Name="DashboardHost" Margin="0,20,0,0" Focusable="False" />
 
-                <TextBlock x:Name="MockNote" Style="{StaticResource Secondary}" Margin="0,20,0,0" Visibility="Collapsed"
-                           Text="目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 連接語音轉文字伺服器。" />
             </StackPanel>
         </ScrollViewer>
 

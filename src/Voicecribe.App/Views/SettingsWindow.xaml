@@ -338,7 +338,7 @@
                                          Tag="https://cohere2.toolmen.bime.ntu.edu.tw" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="vLLM 的 OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock Text="OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
                                     <TextBlock x:Name="EndpointPreview" Style="{StaticResource SettingsCaption}" Margin="0,3,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
@@ -357,7 +357,7 @@
                                                VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
-                                        <TextBlock Text="模型名稱、API Key、送出字典詞彙、Mock" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                        <TextBlock Text="模型名稱、API Key" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                             </ToggleButton>
@@ -382,21 +382,7 @@
                                                     <TextBlock Text="選填。伺服器有設定 --api-key 時才需要。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
-                                            <DockPanel Style="{StaticResource Row}">
-                                                <CheckBox x:Name="PromptToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="送出字典詞彙" Style="{StaticResource RowTitle}" />
-                                                    <TextBlock Text="把字典詞彙當作 prompt 一起送出。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </DockPanel>
                                         </StackPanel>
-                                        <DockPanel Style="{StaticResource Row}">
-                                            <CheckBox x:Name="MockToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="使用 Mock 轉寫" Style="{StaticResource RowTitle}" />
-                                                <TextBlock Text="伺服器還沒架好時，用範例文字測試整個流程。" TextWrapping="Wrap" Style="{StaticResource SettingsDetail}" />
-                                            </StackPanel>
-                                        </DockPanel>
                                     </StackPanel>
                                 </Border>
                             </Border>
@@ -439,7 +425,7 @@
                                              Tag="https://qwen4.toolmen.bime.ntu.edu.tw" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
-                                        <TextBlock Text="OpenAI 相容的 chat API" Style="{StaticResource SettingsDetail}" />
+                                        <TextBlock Text="OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
                                     </StackPanel>
                                 </DockPanel>
                                 <Border Style="{StaticResource DividerLine}" />
@@ -457,7 +443,7 @@
                                                    VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
-                                            <TextBlock Text="模型名稱、API Key、Mock" Style="{StaticResource SettingsDetail}" />
+                                            <TextBlock Text="模型名稱、API Key、送出字典詞彙" Style="{StaticResource SettingsDetail}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </ToggleButton>
@@ -483,10 +469,10 @@
                                                 </DockPanel>
                                             </StackPanel>
                                             <DockPanel Style="{StaticResource Row}">
-                                                <CheckBox x:Name="LlmMockToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                                                <CheckBox x:Name="DictionaryToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                                 <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="使用 Mock" Style="{StaticResource RowTitle}" />
-                                                    <TextBlock Text="伺服器還沒架好時，用範例結果測試整個流程。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="送出字典詞彙" Style="{StaticResource RowTitle}" />
+                                                    <TextBlock Text="潤飾時把字典裡的詞一起送給文字模型，請它照這些寫法。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
                                         </StackPanel>
