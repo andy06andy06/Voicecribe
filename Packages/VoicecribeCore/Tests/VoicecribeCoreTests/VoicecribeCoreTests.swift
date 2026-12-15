@@ -76,6 +76,28 @@ final class WAVEncoderTests: XCTestCase {
 }
 
 final class JSONStoreTests: XCTestCase {
+    func testLegacyHistoryEntryIsDictation() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00CF4FC964FF","date":0,"text":"hi","duration":1}"#
+        let e = try JSONDecoder().decode(HistoryEntry.self, from: Data(json.utf8))
+        XCTAssertEqual(e.kind, .dictation)
+        XCTAssertNil(e.answer)
+    }
+
+    func testAskHistoryEntryRoundTrip() throws {
+        let e = HistoryEntry(text: "這是什麼", duration: 2, kind: .ask, answer: "這是防抖")
+        let back = try JSONDecoder().decode(HistoryEntry.self, from: JSONEncoder().encode(e))
+        XCTAssertEqual(back, e)
+    }
+
+    func testHistorySearchIncludesAnswerAndFilterByKind() {
+        let a = HistoryEntry(text: "防抖是什麼", duration: 1, kind: .ask, answer: "debounce 的意思")
+        let d = HistoryEntry(text: "明天開會", duration: 1)
+        XCTAssertEqual(HistoryLog.search([a, d], query: "debounce"), [a])
+        XCTAssertEqual(HistoryLog.filter([a, d], kind: .ask), [a])
+        XCTAssertEqual(HistoryLog.filter([a, d], kind: .dictation), [d])
+        XCTAssertEqual(HistoryLog.filter([a, d], kind: nil), [a, d])
+    }
+
     var dir: URL!
 
     override func setUpWithError() throws {
@@ -145,6 +167,25 @@ final class JSONStoreTests: XCTestCase {
 }
 
 final class SettingsMigrationTests: XCTestCase {
+    func testSettingsWithoutAskFieldsUseDefaults() throws {
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sttModel":"cohere"}"#.utf8))
+        XCTAssertEqual(s.askHotkeys, [HotkeyCombo(modifiers: [.fn, .leftShift])])
+        XCTAssertEqual(s.askSystemPrompt, AppSettings.defaultAskSystemPrompt)
+        let empty = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"askHotkeys":[]}"#.utf8))
+        XCTAssertEqual(empty.askHotkeys, AppSettings.defaultAskHotkeys)
+    }
+
+    func testAskSettingsRoundTripAndEffectivePrompt() throws {
+        var s = AppSettings()
+        s.askHotkeys = [HotkeyCombo(modifiers: [.rightCommand])]
+        s.askSystemPrompt = "A"
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back, s)
+        XCTAssertEqual(s.effectiveAskSystemPrompt, "A")
+        s.askSystemPrompt = "  "
+        XCTAssertEqual(s.effectiveAskSystemPrompt, AppSettings.defaultAskSystemPrompt)
+    }
+
     func testLegacyHotkeyIsMigrated() throws {
         let json = #"{"hotkey":"rightOption"}"#
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
@@ -248,6 +289,28 @@ final class SettingsMigrationTests: XCTestCase {
 }
 
 final class HotkeyMatcherTests: XCTestCase {
+    func testFnShiftOnlyTriggersAskMatcher() {
+        var dictation = HotkeyMatcher(combos: [.fn])
+        var ask = HotkeyMatcher(combos: AppSettings.defaultAskHotkeys)
+        let steps: [Set<ModifierKey>] = [[.fn], [.fn, .leftShift], [.fn], []]
+        var d: [HotkeyMatcher.Action] = [], a: [HotkeyMatcher.Action] = []
+        for (i, held) in steps.enumerated() {
+            d.append(dictation.handleFlagsChanged(held: held, time: Double(i) * 0.1))
+            a.append(ask.handleFlagsChanged(held: held, time: Double(i) * 0.1))
+        }
+        XCTAssertFalse(d.contains(.trigger))
+        XCTAssertEqual(a.last, .trigger)
+    }
+
+    func testFnTapOnlyTriggersDictationMatcher() {
+        var dictation = HotkeyMatcher(combos: [.fn])
+        var ask = HotkeyMatcher(combos: AppSettings.defaultAskHotkeys)
+        _ = dictation.handleFlagsChanged(held: [.fn], time: 0)
+        _ = ask.handleFlagsChanged(held: [.fn], time: 0)
+        XCTAssertEqual(dictation.handleFlagsChanged(held: [], time: 0.1), .trigger)
+        XCTAssertEqual(ask.handleFlagsChanged(held: [], time: 0.1), .none)
+    }
+
     func testFnTapTriggers() {
         var m = HotkeyMatcher(combos: [.fn])
         XCTAssertEqual(m.handleFlagsChanged(held: [.fn], time: 0), .none)

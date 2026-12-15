@@ -1,6 +1,11 @@
 import Foundation
 
-/// 一筆聽寫紀錄。
+/// 紀錄的種類：口述（插入文字）或直接問（問題與回答）。
+public enum HistoryKind: String, Codable, Sendable {
+    case dictation, ask
+}
+
+/// 一筆聽寫或直接問的紀錄。
 public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var date: Date
@@ -10,6 +15,10 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
     public var duration: TimeInterval
     public var appName: String?
     public var appBundleID: String?
+    /// 口述或直接問；舊紀錄沒有這個欄位，讀成口述。直接問時 `text` 是問題。
+    public var kind: HistoryKind
+    /// 直接問的回答；口述時是 nil。
+    public var answer: String?
 
     public init(
         id: UUID = UUID(),
@@ -17,7 +26,9 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
         text: String,
         duration: TimeInterval,
         appName: String? = nil,
-        appBundleID: String? = nil
+        appBundleID: String? = nil,
+        kind: HistoryKind = .dictation,
+        answer: String? = nil
     ) {
         self.id = id
         self.date = date
@@ -25,10 +36,12 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
         self.duration = duration
         self.appName = appName
         self.appBundleID = appBundleID
+        self.kind = kind
+        self.answer = answer
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, date, text, duration, appName, appBundleID
+        case id, date, text, duration, appName, appBundleID, kind, answer
         // 舊版（App 內建潤飾時）的欄位，只用來讀取舊的 history.json。
         case finalText, rawText
     }
@@ -44,6 +57,8 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
         duration = try c.decode(TimeInterval.self, forKey: .duration)
         appName = try c.decodeIfPresent(String.self, forKey: .appName)
         appBundleID = try c.decodeIfPresent(String.self, forKey: .appBundleID)
+        kind = ((try? c.decodeIfPresent(HistoryKind.self, forKey: .kind)) ?? nil) ?? .dictation
+        answer = try c.decodeIfPresent(String.self, forKey: .answer)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -54,6 +69,8 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
         try c.encode(duration, forKey: .duration)
         try c.encodeIfPresent(appName, forKey: .appName)
         try c.encodeIfPresent(appBundleID, forKey: .appBundleID)
+        try c.encode(kind, forKey: .kind)
+        try c.encodeIfPresent(answer, forKey: .answer)
     }
 }
 
@@ -155,9 +172,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var llmSendDictionary: Bool = true
     /// 潤飾用的 System Prompt；空字串時送出預設值。
     public var polishSystemPrompt: String = AppSettings.defaultPolishSystemPrompt
+    /// 直接問用的 System Prompt；空字串時送出預設值。
+    public var askSystemPrompt: String = AppSettings.defaultAskSystemPrompt
 
     // 快捷鍵與音訊
     public var dictationHotkeys: [HotkeyCombo] = [.fn]
+    /// 直接問的快捷鍵，預設 Fn + Left Shift。
+    public var askHotkeys: [HotkeyCombo] = AppSettings.defaultAskHotkeys
     public var microphoneDeviceUID: String? = nil
     public var maxRecordingSeconds: Double = 300
     public var interactionSounds: Bool = true
@@ -185,6 +206,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let legacyLLMEndpoint = "http://localhost:8001"
 
     public static let defaultSTTModel = "cohere"
+    public static let defaultAskHotkeys = [HotkeyCombo(modifiers: [.fn, .leftShift])]
+
+    /// 直接問的預設指示。
+    public static let defaultAskSystemPrompt = "你是簡潔的助理。一律使用繁體中文（台灣用語）回答，除非使用者要求其他語言。回答精簡，必要時用條列。"
     /// 舊版的預設模型名稱。讀到這個值時改成 `defaultSTTModel`，使用者自訂的名稱不動。
     public static let legacySTTModel = "CohereLabs/cohere-transcribe-03-2026"
 
@@ -223,6 +248,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
             : polishSystemPrompt
     }
 
+    /// 實際送出的直接問 System Prompt：欄位是空的就用預設值。
+    public var effectiveAskSystemPrompt: String {
+        askSystemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? Self.defaultAskSystemPrompt
+            : askSystemPrompt
+    }
+
     /// 這次轉錄是否要做簡轉繁。
     public var shouldConvertToTraditional: Bool {
         convertToTraditional && language != .en
@@ -235,8 +267,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sttEndpoint, sttModel, sttAPIKey, language, convertToTraditional
-        case llmEndpoint, llmModel, llmAPIKey, llmSendDictionary, polishSystemPrompt
-        case dictationHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
+        case llmEndpoint, llmModel, llmAPIKey, llmSendDictionary, polishSystemPrompt, askSystemPrompt
+        case dictationHotkeys, askHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
     }
 
@@ -266,6 +298,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         polishSystemPrompt = prompt.replacingOccurrences(of: "\r\n", with: "\n") == Self.legacyPolishSystemPrompt
             ? Self.defaultPolishSystemPrompt
             : prompt
+
+        askSystemPrompt = value(.askSystemPrompt, d.askSystemPrompt)
+        let askCombos = value(.askHotkeys, [HotkeyCombo]()).filter(\.isAcceptable)
+        askHotkeys = askCombos.isEmpty ? d.askHotkeys : askCombos
 
         let hotkeys = value(.dictationHotkeys, [HotkeyCombo]()).filter(\.isAcceptable)
         if !hotkeys.isEmpty {
@@ -302,7 +338,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(llmAPIKey, forKey: .llmAPIKey)
         try c.encode(llmSendDictionary, forKey: .llmSendDictionary)
         try c.encode(polishSystemPrompt, forKey: .polishSystemPrompt)
+        try c.encode(askSystemPrompt, forKey: .askSystemPrompt)
         try c.encode(dictationHotkeys, forKey: .dictationHotkeys)
+        try c.encode(askHotkeys, forKey: .askHotkeys)
         try c.encodeIfPresent(microphoneDeviceUID, forKey: .microphoneDeviceUID)
         try c.encode(maxRecordingSeconds, forKey: .maxRecordingSeconds)
         try c.encode(interactionSounds, forKey: .interactionSounds)

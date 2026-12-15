@@ -77,7 +77,14 @@ public enum HistoryLog {
         guard !q.isEmpty else { return entries }
         return entries.filter {
             $0.text.localizedCaseInsensitiveContains(q)
+                || ($0.answer?.localizedCaseInsensitiveContains(q) ?? false)
                 || ($0.appName?.localizedCaseInsensitiveContains(q) ?? false)
         }
+    }
+
+    /// 依種類篩選；nil 代表全部。
+    public static func filter(_ entries: [HistoryEntry], kind: HistoryKind?) -> [HistoryEntry] {
+        guard let kind else { return entries }
+        return entries.filter { $0.kind == kind }
     }
 }

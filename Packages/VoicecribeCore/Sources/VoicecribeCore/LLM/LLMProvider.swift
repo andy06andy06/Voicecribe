@@ -41,6 +41,69 @@ public enum LLMError: Error, LocalizedError, Equatable {
 public protocol LLMProvider: Sendable {
     /// 送出對話，等完整回應後回傳模型的文字。
     func complete(_ request: ChatRequest) async throws -> String
+    /// 串流送出對話，每次產生一段新的文字（增量）。
+    func stream(_ request: ChatRequest) -> AsyncThrowingStream<String, Error>
+}
+
+/// 直接問：把口述的問題和選取的內容組成使用者訊息。
+public enum AskPrompt {
+    /// 選取內容最多送出這麼多字元，超過就截斷。
+    public static let selectionLimit = 8_000
+
+    public static func userMessage(question: String, selection: String?) -> String {
+        let trimmed = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else { return question }
+        var context = trimmed
+        if context.count > selectionLimit {
+            context = String(context.prefix(selectionLimit)) + "（已截斷）"
+        }
+        return "以下是我選取的內容：\n```\n\(context)\n```\n\n\(question)"
+    }
+}
+
+/// Server-Sent Events 的一個事件：一段新文字，或串流結束。
+public enum SSEEvent: Equatable, Sendable {
+    case delta(String)
+    case done
+}
+
+/// 解析 chat completions 的串流回應（`data: {...}` 每行一則，`data: [DONE]` 結束）。
+/// 以位元組累積，遇到換行才解碼，網路分包切在一行或一個中文字中間都不會亂碼。
+public struct SSEParser {
+    private var buffer = Data()
+
+    public init() {}
+
+    public mutating func feed(_ bytes: Data) -> [SSEEvent] {
+        buffer.append(bytes)
+        var events: [SSEEvent] = []
+        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+            let lineData = buffer[buffer.startIndex..<newline]
+            buffer.removeSubrange(buffer.startIndex...newline)
+            var line = String(decoding: lineData, as: UTF8.self)
+            if line.hasSuffix("\r") { line.removeLast() }
+            if let event = Self.parse(line: line) { events.append(event) }
+        }
+        return events
+    }
+
+    private struct Chunk: Decodable {
+        struct Choice: Decodable {
+            struct Delta: Decodable { var content: String? }
+            var delta: Delta?
+        }
+        var choices: [Choice]
+    }
+
+    static func parse(line: String) -> SSEEvent? {
+        guard line.hasPrefix("data:") else { return nil }
+        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        if payload == "[DONE]" { return .done }
+        guard let chunk = try? JSONDecoder().decode(Chunk.self, from: Data(payload.utf8)),
+              let content = chunk.choices.first?.delta?.content,
+              !content.isEmpty else { return nil }
+        return .delta(content)
+    }
 }
 
 /// 口述後潤飾：組 System Prompt 與使用者訊息、清理模型的回應。
@@ -83,12 +146,37 @@ public enum PolishPrompt {
 
 /// 測試用的假文字模型：潤飾時在原文前面加上「（Mock 潤飾）」，其他時候回傳範例回答。App 本身不會用到。
 public struct MockLLMProvider: LLMProvider {
-    public static let sampleAnswer = "這是測試用的範例回答。"
+    public static let sampleAnswer = "這是測試用的範例回答。\n- 第一點\n- 第二點"
 
     public var delay: TimeInterval
+    public var chunkDelay: TimeInterval
 
-    public init(delay: TimeInterval = 0.5) {
+    public init(delay: TimeInterval = 0.5, chunkDelay: TimeInterval = 0.05) {
         self.delay = delay
+        self.chunkDelay = chunkDelay
+    }
+
+    /// 等一下後每次吐出 3 個字元，最後拼起來就是 `sampleAnswer`。
+    public func stream(_ request: ChatRequest) -> AsyncThrowingStream<String, Error> {
+        let delay = delay, chunkDelay = chunkDelay
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    if delay > 0 { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+                    var rest = Substring(Self.sampleAnswer)
+                    while !rest.isEmpty {
+                        let piece = rest.prefix(3)
+                        rest = rest.dropFirst(3)
+                        continuation.yield(String(piece))
+                        if chunkDelay > 0 { try await Task.sleep(nanoseconds: UInt64(chunkDelay * 1_000_000_000)) }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     public func complete(_ request: ChatRequest) async throws -> String {
@@ -103,7 +191,7 @@ public struct MockLLMProvider: LLMProvider {
 }
 
 /// OpenAI 相容的 `POST /v1/chat/completions`（例如 vLLM、Ollama、LM Studio）。
-/// 不串流（`stream: false`），回應取 `choices[0].message.content`。
+/// `complete` 不串流，回應取 `choices[0].message.content`；`stream` 用 SSE，取 `choices[0].delta.content`。
 public struct ChatCompletionsProvider: LLMProvider {
     public var endpoint: String
     public var model: String
@@ -188,5 +276,82 @@ public struct ChatCompletionsProvider: LLMProvider {
             throw LLMError.server(status: http.statusCode, message: message)
         }
         return try Self.parseCompletion(data: data)
+    }
+
+    public func stream(_ request: ChatRequest) -> AsyncThrowingStream<String, Error> {
+        let timeout = timeout
+        let urlRequest: URLRequest
+        do {
+            urlRequest = try makeURLRequest(request, stream: true)
+        } catch {
+            return AsyncThrowingStream { $0.finish(throwing: error) }
+        }
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    var parser = SSEParser()
+                    var received = false
+                    func handle(_ events: [SSEEvent]) -> Bool {
+                        for event in events {
+                            switch event {
+                            case .delta(let text):
+                                received = true
+                                continuation.yield(text)
+                            case .done:
+                                return true
+                            }
+                        }
+                        return false
+                    }
+                    #if canImport(FoundationNetworking)
+                    // Linux 的 Foundation 沒有 bytes(for:)：整包收完再解析，只為了能編譯與測試。
+                    let (data, response) = try await URLSession.shared.data(for: urlRequest)
+                    try Self.check(response, body: data)
+                    _ = handle(parser.feed(data))
+                    #else
+                    let (bytes, response) = try await URLSession.shared.bytes(for: urlRequest)
+                    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                        var body = Data()
+                        for try await byte in bytes {
+                            body.append(byte)
+                            if body.count >= 300 { break }
+                        }
+                        try Self.check(response, body: body)
+                    }
+                    var pending = Data()
+                    var finished = false
+                    for try await byte in bytes {
+                        pending.append(byte)
+                        // 一行結束才交給 parser，避免每個位元組都解析一次。
+                        if byte == UInt8(ascii: "\n") {
+                            finished = handle(parser.feed(pending))
+                            pending.removeAll(keepingCapacity: true)
+                            if finished { break }
+                        }
+                    }
+                    if !finished, !pending.isEmpty { _ = handle(parser.feed(pending + Data([UInt8(ascii: "\n")]))) }
+                    #endif
+                    if !received { throw LLMError.emptyResponse }
+                    continuation.finish()
+                } catch let error as URLError where error.code == .timedOut {
+                    continuation.finish(throwing: LLMError.timedOut(seconds: Int(timeout)))
+                } catch let error as URLError where error.code == .cancelled {
+                    continuation.finish(throwing: CancellationError())
+                } catch let error as URLError {
+                    continuation.finish(throwing: LLMError.connection(error.localizedDescription))
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// 非 2xx 時丟出 `LLMError.server`，訊息取回應的前 300 位元組。
+    static func check(_ response: URLResponse, body: Data) throws {
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            let message = String(decoding: body.prefix(300), as: UTF8.self)
+            throw LLMError.server(status: http.statusCode, message: message)
+        }
     }
 }

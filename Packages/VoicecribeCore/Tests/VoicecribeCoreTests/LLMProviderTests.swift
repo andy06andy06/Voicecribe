@@ -63,4 +63,81 @@ final class LLMProviderTests: XCTestCase {
         let answer = try await mock.complete(ChatRequest(systemPrompt: "S", userMessage: "問題"))
         XCTAssertEqual(answer, MockLLMProvider.sampleAnswer)
     }
+
+    // MARK: - 直接問
+
+    func testUserMessageWithoutSelection() {
+        XCTAssertEqual(AskPrompt.userMessage(question: "什麼是防抖？", selection: nil), "什麼是防抖？")
+        XCTAssertEqual(AskPrompt.userMessage(question: "什麼是防抖？", selection: "  "), "什麼是防抖？")
+    }
+
+    func testUserMessageWithSelection() {
+        XCTAssertEqual(
+            AskPrompt.userMessage(question: "幫我解釋這段", selection: " let x = 1\n"),
+            "以下是我選取的內容：\n```\nlet x = 1\n```\n\n幫我解釋這段")
+    }
+
+    func testUserMessageTruncatesLongSelection() {
+        let long = String(repeating: "字", count: 9_000)
+        let msg = AskPrompt.userMessage(question: "Q", selection: long)
+        XCTAssertTrue(msg.contains(String(repeating: "字", count: 8_000) + "（已截斷）"))
+        XCTAssertFalse(msg.contains(String(repeating: "字", count: 8_001)))
+    }
+
+    func testStreamingRequestBody() throws {
+        let p = ChatCompletionsProvider(endpoint: "http://h:8001", model: "qwen", apiKey: "sk")
+        let r = try p.makeURLRequest(ChatRequest(systemPrompt: "S", userMessage: "Q"), stream: true)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(r.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["stream"] as? Bool, true)
+        XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer sk")
+    }
+
+    func testSSEParserDeltasAndDone() {
+        var parser = SSEParser()
+        let text = "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\r\n\r\n" +
+            ": keep-alive\n\n" +
+            "data: {\"choices\":[{\"delta\":{\"content\":\"！\"}}]}\n\n" +
+            "data: not json\n\n" +
+            "data: [DONE]\n\n"
+        XCTAssertEqual(parser.feed(Data(text.utf8)), [.delta("你好"), .delta("！"), .done])
+    }
+
+    func testSSEParserHandlesSplitUTF8AndLines() {
+        var parser = SSEParser()
+        let bytes = Array("data: {\"choices\":[{\"delta\":{\"content\":\"中文\"}}]}\n\ndata: [DONE]\n\n".utf8)
+        var events: [SSEEvent] = []
+        for b in bytes { events += parser.feed(Data([b])) }
+        XCTAssertEqual(events, [.delta("中文"), .done])
+    }
+
+    func testMockStreamsWholeSample() async throws {
+        var out = ""
+        var pieces = 0
+        for try await piece in MockLLMProvider(delay: 0, chunkDelay: 0).stream(ChatRequest(systemPrompt: "S", userMessage: "Q")) {
+            out += piece
+            pieces += 1
+        }
+        XCTAssertEqual(out, MockLLMProvider.sampleAnswer)
+        XCTAssertGreaterThan(pieces, 1)
+    }
+
+    func testStreamWithInvalidEndpointThrows() async {
+        let p = ChatCompletionsProvider(endpoint: "ftp://h", model: "m", apiKey: nil)
+        do {
+            for try await _ in p.stream(ChatRequest(systemPrompt: "S", userMessage: "Q")) {}
+            XCTFail("應該要丟出錯誤")
+        } catch {
+            XCTAssertEqual(error as? LLMError, .invalidEndpoint("ftp://h"))
+        }
+    }
+
+    func testServerErrorCheck() {
+        let response = HTTPURLResponse(url: URL(string: "http://h")!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+        XCTAssertThrowsError(try ChatCompletionsProvider.check(response, body: Data("boom".utf8))) { error in
+            XCTAssertEqual(error as? LLMError, .server(status: 500, message: "boom"))
+        }
+        let ok = HTTPURLResponse(url: URL(string: "http://h")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        XCTAssertNoThrow(try ChatCompletionsProvider.check(ok, body: Data()))
+    }
 }
