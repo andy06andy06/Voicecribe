@@ -47,8 +47,14 @@ private struct OverlayContent: View {
             case .listening:
                 ListeningPill(chrome: chrome)
                     .transition(.opacity)
+            case .asking:
+                AskingPill(chrome: chrome)
+                    .transition(.opacity)
             case .thinking:
                 ThinkingPill(chrome: chrome)
+                    .transition(.opacity)
+            case .answer:
+                AnswerCard(chrome: chrome)
                     .transition(.opacity)
             case .toast(let toast):
                 ToastCard(toast: toast, chrome: chrome)
@@ -138,6 +144,8 @@ private struct PillCircleIcon: View {
 private struct ListeningPill: View {
     @EnvironmentObject var model: OverlayModel
     let chrome: Namespace.ID
+    /// 直接問時，波形左邊多一個「問答」標示。
+    var asking = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -146,6 +154,15 @@ private struct ListeningPill: View {
             }
             .buttonStyle(PillButtonStyle())
             .help("取消（Esc）")
+
+            if asking {
+                Text("問答")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color(red: 0.55, green: 0.8, blue: 1.0)))
+            }
 
             WaveformView(levels: model.levels)
                 .frame(width: 52, height: 18)
@@ -200,6 +217,214 @@ struct WaveformView: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .animation(levelAnimation, value: levels)
         }
+    }
+}
+
+// MARK: - 直接問：錄音中
+
+/// 直接問的錄音膠囊。有選取內容時，上方顯示「已附上選取內容」，可以按 ✕ 拿掉這次的選取內容。
+private struct AskingPill: View {
+    @EnvironmentObject var model: OverlayModel
+    let chrome: Namespace.ID
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let selection = model.askSelection {
+                HStack(spacing: 6) {
+                    Image(systemName: "paperclip")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("已附上選取內容")
+                        .font(.system(size: 12, weight: .medium))
+                    Button(action: model.onDetachSelection) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .frame(width: 16, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(CloseButtonStyle())
+                    .help("這次不附上選取內容")
+                }
+                .foregroundStyle(Color.white)
+                .padding(.leading, 10)
+                .padding(.trailing, 4)
+                .padding(.vertical, 4)
+                .background(ToastBackground())
+                .help(AnswerText.previewLines(selection, count: 3))
+            }
+            ListeningPill(chrome: chrome, asking: true)
+        }
+    }
+}
+
+// MARK: - 直接問：回答卡片
+
+private enum AnswerStyle {
+    static let width: CGFloat = 520
+    static let padding: CGFloat = 14
+    static var textWidth: CGFloat { width - padding * 2 }
+}
+
+/// 回答文字：Markdown 只處理行內格式並保留換行，條列與段落照原樣顯示。串流中末端加一個游標。
+struct AnswerText: View {
+    let text: String
+    let streaming: Bool
+
+    var body: some View {
+        Text(Self.render(text + (streaming ? " ▍" : "")))
+            .font(.system(size: 13))
+            .foregroundStyle(Color.white.opacity(0.92))
+            .lineSpacing(3)
+            .frame(width: AnswerStyle.textWidth, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    static func render(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    static func previewLines(_ text: String, count: Int) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).prefix(count).joined(separator: "\n")
+    }
+}
+
+/// OverlayController 用來量「回答全文需要多高」的版本。
+struct AnswerMeasureView: View {
+    @EnvironmentObject var model: OverlayModel
+
+    var body: some View {
+        AnswerText(text: model.askAnswer.isEmpty ? " " : model.askAnswer, streaming: model.askStreaming)
+            .fixedSize()
+    }
+}
+
+private struct AnswerCard: View {
+    @EnvironmentObject var model: OverlayModel
+    let chrome: Namespace.ID
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.white.opacity(0.6))
+                    .padding(.top, 2)
+                Text(model.askQuestion)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action: model.onCloseAnswer) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(CloseButtonStyle())
+                .help("關閉（Esc）")
+            }
+
+            if let selection = model.askSelection {
+                SelectionRow(selection: selection)
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 1)
+
+            if let error = model.askError {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.yellow)
+                    Text(error)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .lineLimit(4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if model.askAnswer.isEmpty {
+                Text("思考中…")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.white.opacity(0.55))
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        VStack(spacing: 0) {
+                            AnswerText(text: model.askAnswer, streaming: model.askStreaming)
+                            Color.clear.frame(height: 1).id("answer-end")
+                        }
+                    }
+                    .frame(width: AnswerStyle.textWidth, height: model.answerRegionHeight)
+                    .onChange(of: model.askAnswer) { _, _ in
+                        // 串流中自動捲到最後；使用者看完後往上捲不會被拉回來（串流結束後不再捲）。
+                        if model.askStreaming { proxy.scrollTo("answer-end", anchor: .bottom) }
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                Spacer()
+                Button(copyLabel) {
+                    model.onCopyAnswer()
+                    copied = true
+                }
+                .buttonStyle(ToastButtonStyle())
+                .disabled(model.askError == nil && (model.askAnswer.isEmpty || model.askStreaming))
+                Button("關閉", action: model.onCloseAnswer)
+                    .buttonStyle(ToastButtonStyle())
+            }
+        }
+        .padding(AnswerStyle.padding)
+        .frame(width: AnswerStyle.width)
+        .background {
+            ToastBackground()
+                .matchedGeometryEffect(id: OverlayStyle.chromeID, in: chrome)
+        }
+        .onChange(of: model.askAnswer) { _, _ in copied = false }
+    }
+
+    private var copyLabel: String {
+        if copied { return "已複製" }
+        return model.askError == nil ? "複製" : "複製問題"
+    }
+}
+
+/// 回答卡片上的選取內容：預設只顯示第一行，點 ▸ 展開前 6 行。
+private struct SelectionRow: View {
+    @EnvironmentObject var model: OverlayModel
+    let selection: String
+
+    var body: some View {
+        Button {
+            model.askSelectionExpanded.toggle()
+            model.onLayoutChange()
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "paperclip")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.top, 2)
+                Text(model.askSelectionExpanded
+                     ? AnswerText.previewLines(selection, count: 6)
+                     : "選取內容：" + (selection.split(separator: "\n").first.map(String.init) ?? ""))
+                    .font(.system(size: 12, design: model.askSelectionExpanded ? .monospaced : .default))
+                    .lineLimit(model.askSelectionExpanded ? 6 : 1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .rotationEffect(.degrees(model.askSelectionExpanded ? 90 : 0))
+                    .padding(.top, 3)
+            }
+            .foregroundStyle(Color.white.opacity(0.6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(model.askSelectionExpanded ? "收合" : "展開選取內容")
     }
 }
 

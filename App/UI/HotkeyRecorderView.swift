@@ -14,6 +14,10 @@ import VoicecribeCore
 /// 錄製期間會暫停全域快捷鍵，避免觸發聽寫。
 struct HotkeyRecorderView: View {
     @Binding var combos: [HotkeyCombo]
+    /// 另一個功能已經在用的組合，錄到時拒絕。
+    var reserved: [HotkeyCombo] = []
+    /// 另一個功能的名稱，顯示在拒絕訊息裡（例如「直接問」）。
+    var reservedLabel: String = ""
     @Environment(\.coordinator) private var coordinator
 
     /// 錄製的目標：取代第幾組，或新增一組。
@@ -184,6 +188,8 @@ struct HotkeyRecorderView: View {
             message = "「\(combo.displayName)」無法當快捷鍵：一般按鍵需要搭配修飾鍵（Fn、⌃、⌥、⇧、⌘），F1–F20 除外。"
         } else if others.contains(combo) {
             message = "「\(combo.displayName)」已經在清單裡了。"
+        } else if reserved.contains(combo) {
+            message = "「\(combo.displayName)」已經用在\(reservedLabel)了。"
         } else if let replacing {
             combos[replacing] = combo
             message = nil

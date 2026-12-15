@@ -5,7 +5,8 @@ import VoicecribeCore
 
 /// 用 CGEventTap 監聽全域按鍵，交給 `HotkeyMatcher` 判斷是否觸發聽寫。
 ///
-/// - 觸發時呼叫 `onTrigger`；組合含一般鍵時（例如 ⌃⌥D），那個按鍵會被吃掉，不會傳給前景 App。
+/// - 口述快捷鍵觸發時呼叫 `onTrigger`，直接問快捷鍵觸發時呼叫 `onAskTrigger`；兩組各有一個 matcher，每個事件都交給兩個 matcher。
+/// - 組合含一般鍵時（例如 ⌃⌥D），那個按鍵會被吃掉，不會傳給前景 App。
 /// - `escapeEnabled` 為 true 時，按 Esc 會呼叫 `onEscape`，並把這個 Esc 吃掉。
 /// - `isPaused` 為 true 時（例如正在設定裡錄製新的快捷鍵），不做任何判斷。
 ///
@@ -18,14 +19,23 @@ final class HotkeyMonitor {
             matcher.reset()
         }
     }
+    var askCombos: [HotkeyCombo] {
+        get { askMatcher.combos }
+        set {
+            askMatcher.combos = newValue
+            askMatcher.reset()
+        }
+    }
     var escapeEnabled = false
     var isPaused = false {
-        didSet { matcher.reset() }
+        didSet { resetMatchers() }
     }
     var onTrigger: () -> Void = {}
+    var onAskTrigger: () -> Void = {}
     var onEscape: () -> Void = {}
 
     private var matcher = HotkeyMatcher(combos: [.fn])
+    private var askMatcher = HotkeyMatcher(combos: AppSettings.defaultAskHotkeys)
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
@@ -83,7 +93,12 @@ final class HotkeyMonitor {
         }
         eventTap = nil
         runLoopSource = nil
+        resetMatchers()
+    }
+
+    private func resetMatchers() {
         matcher.reset()
+        askMatcher.reset()
     }
 
     /// 回傳 true 代表要吃掉這個事件。
@@ -92,7 +107,7 @@ final class HotkeyMonitor {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // 系統覺得我們太慢或使用者輸入時停用了 tap，重新啟用。
             if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
-            matcher.reset()
+            resetMatchers()
             return false
         default:
             break
@@ -103,7 +118,10 @@ final class HotkeyMonitor {
         switch type {
         case .flagsChanged:
             let held = ModifierKey.held(fromFlags: event.flags.rawValue)
-            return apply(matcher.handleFlagsChanged(held: held, time: ProcessInfo.processInfo.systemUptime))
+            let time = ProcessInfo.processInfo.systemUptime
+            let dictation = matcher.handleFlagsChanged(held: held, time: time)
+            let ask = askMatcher.handleFlagsChanged(held: held, time: time)
+            return apply(dictation, ask)
 
         case .keyDown:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
@@ -112,26 +130,35 @@ final class HotkeyMonitor {
                 return true
             }
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-            return apply(matcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat))
+            let dictation = matcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat)
+            let ask = askMatcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat)
+            return apply(dictation, ask)
 
         case .keyUp:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            return apply(matcher.handleKeyUp(keyCode: keyCode))
+            return apply(matcher.handleKeyUp(keyCode: keyCode), askMatcher.handleKeyUp(keyCode: keyCode))
 
         default:
             return false
         }
     }
 
-    private func apply(_ action: HotkeyMatcher.Action) -> Bool {
+    /// 依兩個 matcher 的結果呼叫各自的回呼；任一個要吃掉事件就吃掉。
+    private func apply(_ dictation: HotkeyMatcher.Action, _ ask: HotkeyMatcher.Action) -> Bool {
+        let consumeDictation = apply(dictation, trigger: onTrigger)
+        let consumeAsk = apply(ask, trigger: onAskTrigger)
+        return consumeDictation || consumeAsk
+    }
+
+    private func apply(_ action: HotkeyMatcher.Action, trigger: () -> Void) -> Bool {
         switch action {
         case .none:
             return false
         case .trigger:
-            onTrigger()
+            trigger()
             return false
         case .triggerAndConsume:
-            onTrigger()
+            trigger()
             return true
         case .consume:
             return true

@@ -7,6 +7,8 @@ struct HistoryView: View {
     @State private var confirmClear = false
     @State private var query = ""
     @State private var showSearch = false
+    /// 篩選：nil 是全部。
+    @State private var kindFilter: HistoryKind?
     @FocusState private var searchFocused: Bool
 
     private struct DayGroup: Identifiable {
@@ -17,7 +19,7 @@ struct HistoryView: View {
 
     private var grouped: [DayGroup] {
         let calendar = Calendar.current
-        let filtered = HistoryLog.search(state.history, query: query)
+        let filtered = HistoryLog.search(HistoryLog.filter(state.history, kind: kindFilter), query: query)
         let groups = Dictionary(grouping: filtered) { calendar.startOfDay(for: $0.date) }
         return groups
             .map { DayGroup(day: $0.key, entries: $0.value.sorted { $0.date > $1.date }) }
@@ -43,9 +45,18 @@ struct HistoryView: View {
                         .padding(.top, 40)
                         .transition(.opacity)
                 } else if grouped.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                        .padding(.top, 40)
-                        .transition(.opacity)
+                    Group {
+                        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            ContentUnavailableView(
+                                kindFilter == .ask ? "還沒有問答紀錄" : "還沒有口述紀錄",
+                                systemImage: "line.3.horizontal.decrease.circle"
+                            )
+                        } else {
+                            ContentUnavailableView.search(text: query)
+                        }
+                    }
+                    .padding(.top, 40)
+                    .transition(.opacity)
                 } else {
                     ForEach(grouped) { group in
                         VStack(alignment: .leading, spacing: 8) {
@@ -74,6 +85,7 @@ struct HistoryView: View {
             .pageContent()
             .animation(Motion.standard, value: state.history.map(\.id))
             .animation(Motion.standard, value: query)
+            .animation(Motion.standard, value: kindFilter)
         }
         .confirmationDialog("確定要刪除全部的歷史紀錄嗎？", isPresented: $confirmClear) {
             Button("全部刪除", role: .destructive) { state.clearHistory() }
@@ -87,6 +99,14 @@ struct HistoryView: View {
             Text("歷史紀錄")
                 .font(.pageTitle)
             Spacer()
+            Picker("", selection: $kindFilter) {
+                Text("全部").tag(HistoryKind?.none)
+                Text("口述").tag(HistoryKind?.some(.dictation))
+                Text("問答").tag(HistoryKind?.some(.ask))
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .fixedSize()
             Button {
                 setSearch(!showSearch)
             } label: {
@@ -159,6 +179,12 @@ struct HistoryRow: View {
     let entry: HistoryEntry
     @State private var hovering = false
     @State private var copied = false
+    @State private var answerExpanded = false
+
+    /// 複製的內容：問答紀錄複製回答，口述紀錄複製文字。
+    private var copyText: String {
+        entry.kind == .ask ? (entry.answer ?? entry.text) : entry.text
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -168,14 +194,40 @@ struct HistoryRow: View {
                 .frame(width: 64, alignment: .leading)
                 .padding(.top, 2)
 
-            Text(entry.text)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                if entry.kind == .ask {
+                    Label {
+                        Text(entry.text)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "questionmark.bubble")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let answer = entry.answer, !answer.isEmpty {
+                        Text(answer)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(answerExpanded ? nil : 2)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(answerExpanded ? "收合" : "展開回答") {
+                            withAnimation(Motion.quick) { answerExpanded.toggle() }
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                    }
+                } else {
+                    Text(entry.text)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
                 Button {
-                    coordinator?.copy(entry.text)
+                    coordinator?.copy(copyText)
                     withAnimation(Motion.quick) { copied = true }
                     Task {
                         try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -192,7 +244,7 @@ struct HistoryRow: View {
                 .controlSize(.small)
 
                 Menu {
-                    Button("複製") { coordinator?.copy(entry.text) }
+                    Button("複製") { coordinator?.copy(copyText) }
                     Divider()
                     Button("刪除", role: .destructive) { delete() }
                 } label: {
@@ -210,7 +262,7 @@ struct HistoryRow: View {
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
         .contextMenu {
-            Button("複製") { coordinator?.copy(entry.text) }
+            Button("複製") { coordinator?.copy(copyText) }
             Divider()
             Button("刪除", role: .destructive) { delete() }
         }

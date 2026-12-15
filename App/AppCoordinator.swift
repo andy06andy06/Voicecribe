@@ -5,6 +5,9 @@ import VoicecribeCore
 
 /// 聽寫流程的狀態機：idle →（按一下快捷鍵）recording →（再按一下或點 ✓）processing → 插入文字 → idle。
 /// 錄音或處理中按 Esc 或點 ✕ 會取消，並提供「撤銷」把剛才的錄音拿回來轉寫。
+///
+/// 直接問共用同一套錄音與轉寫：按直接問快捷鍵時先抓選取文字，錄完轉寫成問題，送給文字模型，
+/// 回答逐字顯示在浮動卡片上（不插入任何地方）。直接問取消時不提供撤銷。
 @MainActor
 final class AppCoordinator {
     let state: AppState
@@ -30,6 +33,18 @@ final class AppCoordinator {
     private var hotkeyRetryTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
+    /// 這次錄音是口述還是直接問。
+    private enum Mode { case dictation, ask }
+    private var mode: Mode = .dictation
+    /// 直接問：按下快捷鍵時抓到的選取文字。
+    private var askSelection: String?
+    /// 正在抓選取文字（開始錄音之前），這段時間忽略快捷鍵。
+    private var grabbingSelection = false
+    /// 直接問的轉寫加回答串流。
+    private var askTask: Task<Void, Never>?
+    /// 回答卡片顯示中。
+    private var answerVisible = false
+
     /// 短於這個秒數的錄音視為誤觸，直接丟掉。
     private let minimumDuration: TimeInterval = 0.4
     /// 潤飾等這麼久還沒回應，就改插入原文。
@@ -40,8 +55,10 @@ final class AppCoordinator {
         self.permissions = permissions
 
         hotkey.combos = state.settings.dictationHotkeys
+        hotkey.askCombos = state.settings.askHotkeys
         hotkey.onTrigger = { [weak self] in self?.toggle() }
-        hotkey.onEscape = { [weak self] in self?.cancel() }
+        hotkey.onAskTrigger = { [weak self] in self?.toggleAsk() }
+        hotkey.onEscape = { [weak self] in self?.escape() }
 
         recorder.onLevel = { [weak self] level in self?.overlay.push(level: level) }
 
@@ -53,11 +70,19 @@ final class AppCoordinator {
             self?.overlay.showToast(.info("已複製到剪貼簿"), duration: 1.5)
         }
         overlay.model.onClose = { [weak self] in self?.overlay.hide() }
+        overlay.model.onDetachSelection = { [weak self] in self?.detachSelection() }
+        overlay.model.onCopyAnswer = { [weak self] in self?.copyAnswer() }
+        overlay.model.onCloseAnswer = { [weak self] in self?.closeAnswer() }
 
         state.$settings
             .map(\.dictationHotkeys)
             .removeDuplicates()
             .sink { [weak self] combos in self?.hotkey.combos = combos }
+            .store(in: &cancellables)
+        state.$settings
+            .map(\.askHotkeys)
+            .removeDuplicates()
+            .sink { [weak self] combos in self?.hotkey.askCombos = combos }
             .store(in: &cancellables)
     }
 
@@ -86,15 +111,68 @@ final class AppCoordinator {
     // MARK: - 流程
 
     func toggle() {
+        guard !grabbingSelection else { return }
         switch state.phase {
-        case .idle: startRecording()
-        case .recording: stopAndProcess()
-        case .processing: break // 處理中忽略
+        case .idle:
+            // 直接問的回答還在串流時忽略；回答已經完整時，關掉卡片再開始口述。
+            if answerVisible {
+                guard !overlay.model.askStreaming else { return }
+                closeAnswer()
+            }
+            startRecording(mode: .dictation)
+        case .recording:
+            guard mode == .dictation else { return } // 直接問錄音中，口述快捷鍵不作用
+            stopAndProcess()
+        case .processing:
+            break // 處理中忽略
         }
     }
 
-    /// 取消錄音或處理，並顯示「轉錄已取消 ［撤銷］」。
+    /// 直接問快捷鍵：開始錄音（先抓選取文字）、結束錄音，或關閉回答卡片。
+    func toggleAsk() {
+        guard !grabbingSelection else { return }
+        if answerVisible {
+            closeAnswer()
+            return
+        }
+        switch state.phase {
+        case .idle:
+            grabbingSelection = true
+            let target = FrontmostApp.current()
+            if let pid = target.pid {
+                FocusInspector.enableAccessibility(forPID: pid)
+            }
+            Task { [weak self] in
+                let selection = await SelectionGrabber.grab()
+                guard let self else { return }
+                self.grabbingSelection = false
+                guard self.state.phase == .idle else { return }
+                self.askSelection = selection
+                self.startRecording(mode: .ask)
+            }
+        case .recording:
+            guard mode == .ask else { return } // 口述錄音中，直接問快捷鍵不作用
+            stopAndProcess()
+        case .processing:
+            break
+        }
+    }
+
+    /// Esc：回答卡片顯示時關閉卡片，其他時候取消錄音或處理。
+    private func escape() {
+        if answerVisible {
+            closeAnswer()
+        } else {
+            cancel()
+        }
+    }
+
+    /// 取消錄音或處理。口述時顯示「轉錄已取消 ［撤銷］」；直接問不提供撤銷。
     func cancel() {
+        if mode == .ask {
+            cancelAsk()
+            return
+        }
         let audio: AudioPayload?
         switch state.phase {
         case .idle:
@@ -126,7 +204,7 @@ final class AppCoordinator {
         process(undo.audio)
     }
 
-    private func startRecording() {
+    private func startRecording(mode: Mode) {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             permissions.refresh()
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
@@ -141,6 +219,7 @@ final class AppCoordinator {
             FocusInspector.enableAccessibility(forPID: pid)
         }
         pendingUndo = nil
+        if mode == .dictation { askSelection = nil }
 
         do {
             try recorder.start(deviceUID: state.settings.microphoneDeviceUID)
@@ -149,11 +228,13 @@ final class AppCoordinator {
             return
         }
 
+        self.mode = mode
         state.phase = .recording
         hotkey.escapeEnabled = true
         playSound("Tink")
         if state.settings.muteWhileDictating { muter.mute() }
-        overlay.show(.listening)
+        overlay.model.askSelection = mode == .ask ? askSelection : nil
+        overlay.show(mode == .ask ? .asking : .listening)
 
         let limit = state.settings.maxRecordingSeconds
         maxDurationTask?.cancel()
@@ -177,7 +258,11 @@ final class AppCoordinator {
             overlay.hide()
             return
         }
-        process(audio)
+        if mode == .ask {
+            processAsk(audio)
+        } else {
+            process(audio)
+        }
     }
 
     /// 轉寫 →（簡轉繁）→（潤飾）→ 插入。
@@ -330,6 +415,167 @@ final class AppCoordinator {
             NSLog("Voicecribe: 潤飾失敗，改用原文：%@", error.localizedDescription)
             return (text, error.localizedDescription)
         }
+    }
+
+    // MARK: - 直接問
+
+    /// 轉寫 →（簡轉繁）→ 問題送給文字模型 → 回答逐字顯示在卡片上。
+    private func processAsk(_ audio: AudioPayload) {
+        let settings = state.settings
+        let target = targetApp
+        currentAudio = audio
+        state.phase = .processing
+        hotkey.escapeEnabled = true
+        overlay.show(.thinking)
+
+        let request = TranscriptionRequest(audio: audio, language: settings.language)
+        let stt = Self.makeSTT(settings)
+        let llm = Self.makeLLM(settings)
+
+        let task = Task { [weak self] in
+            var question = ""
+            do {
+                question = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !Task.isCancelled else { return }
+                if settings.shouldConvertToTraditional, !question.isEmpty {
+                    question = await Self.toTraditional(question).text
+                    guard !Task.isCancelled else { return }
+                }
+                guard let self else { return }
+                guard !question.isEmpty else {
+                    self.finishSession()
+                    self.overlay.showToast(.error("沒有偵測到語音"), duration: 3)
+                    return
+                }
+                let selection = self.askSelection
+                self.showAnswerCard(question: question, selection: selection)
+
+                let chat = ChatRequest(
+                    systemPrompt: settings.effectiveAskSystemPrompt,
+                    userMessage: AskPrompt.userMessage(question: question, selection: selection)
+                )
+                var raw = ""
+                for try await piece in llm.stream(chat) {
+                    guard !Task.isCancelled else { return }
+                    raw += piece
+                    // 每次都把整段累積的文字轉一次：分段轉換可能在詞的中間斷開。
+                    let shown = settings.shouldConvertToTraditional ? await Self.toTraditional(raw).text : raw
+                    guard !Task.isCancelled else { return }
+                    self.updateAnswer(shown)
+                }
+                guard !Task.isCancelled else { return }
+                let answer = settings.shouldConvertToTraditional ? await Self.toTraditional(raw).text : raw
+                guard !Task.isCancelled else { return }
+                self.completeAnswer(answer, question: question, audio: audio, target: target)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.failAsk(error, question: question)
+            }
+        }
+        askTask = task
+        processingTask = task
+    }
+
+    /// 轉寫完成：回到 idle（可以再錄音），顯示回答卡片，等回答串流進來。
+    private func showAnswerCard(question: String, selection: String?) {
+        finishSession()
+        answerVisible = true
+        hotkey.escapeEnabled = true
+        let model = overlay.model
+        model.askQuestion = question
+        model.askSelection = selection
+        model.askSelectionExpanded = false
+        model.askAnswer = ""
+        model.askError = nil
+        model.askStreaming = true
+        overlay.show(.answer)
+    }
+
+    private func updateAnswer(_ text: String) {
+        guard answerVisible else { return }
+        overlay.model.askAnswer = text
+        overlay.relayout()
+    }
+
+    private func completeAnswer(_ answer: String, question: String, audio: AudioPayload, target: FrontmostApp) {
+        askTask = nil
+        guard answerVisible else { return }
+        overlay.model.askAnswer = answer
+        overlay.model.askStreaming = false
+        overlay.relayout()
+        state.addHistory(HistoryEntry(
+            text: question,
+            duration: audio.duration,
+            appName: target.name,
+            appBundleID: target.bundleID,
+            kind: .ask,
+            answer: answer
+        ))
+    }
+
+    private func failAsk(_ error: Error, question: String) {
+        askTask = nil
+        let message = error.localizedDescription
+        state.lastError = message
+        guard answerVisible else {
+            // 轉寫就失敗了：還沒有卡片，用一般的錯誤提示。
+            finishSession()
+            overlay.showToast(.error(message), duration: 4)
+            return
+        }
+        overlay.model.askStreaming = false
+        overlay.model.askError = message
+        overlay.relayout()
+    }
+
+    /// 直接問在錄音或轉寫中被取消：不保留錄音，不提供撤銷。
+    private func cancelAsk() {
+        switch state.phase {
+        case .idle:
+            return
+        case .recording:
+            _ = recorder.stop()
+        case .processing:
+            break
+        }
+        askTask?.cancel()
+        askTask = nil
+        processingTask?.cancel()
+        maxDurationTask?.cancel()
+        finishSession()
+        mode = .dictation
+        askSelection = nil
+        playSound("Pop")
+        overlay.hide()
+    }
+
+    /// 關閉回答卡片；回答還在串流時停止請求。
+    private func closeAnswer() {
+        askTask?.cancel()
+        askTask = nil
+        answerVisible = false
+        askSelection = nil
+        mode = .dictation
+        overlay.model.askStreaming = false
+        if state.phase == .idle { hotkey.escapeEnabled = false }
+        overlay.hide()
+    }
+
+    /// 錄音中按「已附上選取內容」的 ✕：這次不附上選取內容。
+    private func detachSelection() {
+        askSelection = nil
+        overlay.model.askSelection = nil
+        overlay.relayout()
+    }
+
+    /// 複製回答；出錯時複製問題，讓使用者可以拿去別的地方問。
+    private func copyAnswer() {
+        let model = overlay.model
+        let text = model.askError == nil ? model.askAnswer : model.askQuestion
+        guard !text.isEmpty else { return }
+        inserter.copy(text)
     }
 
     private func fail(_ error: Error) {

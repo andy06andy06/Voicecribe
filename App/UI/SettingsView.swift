@@ -266,7 +266,7 @@ private struct GeneralSettingsPane: View {
     @State private var showMicrophonePicker = false
 
     private var usesFn: Bool {
-        state.settings.dictationHotkeys.contains { $0.modifiers.contains(.fn) }
+        (state.settings.dictationHotkeys + state.settings.askHotkeys).contains { $0.modifiers.contains(.fn) }
     }
 
     var body: some View {
@@ -283,8 +283,29 @@ private struct GeneralSettingsPane: View {
                         }
                         Spacer(minLength: 12)
                         // 視窗變窄時先讓說明文字換行，快捷鍵欄維持固定寬度
-                        HotkeyRecorderView(combos: $state.settings.dictationHotkeys)
-                            .layoutPriority(1)
+                        HotkeyRecorderView(
+                            combos: $state.settings.dictationHotkeys,
+                            reserved: state.settings.askHotkeys,
+                            reservedLabel: "直接問"
+                        )
+                        .layoutPriority(1)
+                    }
+                    Divider()
+                    HStack(alignment: .center, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("直接問")
+                            Text("選取文字後按下，口述問題，回答顯示在浮動卡片。")
+                                .font(.system(size: SettingsFont.detail))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        HotkeyRecorderView(
+                            combos: $state.settings.askHotkeys,
+                            reserved: state.settings.dictationHotkeys,
+                            reservedLabel: "口述"
+                        )
+                        .layoutPriority(1)
                     }
                     if usesFn {
                         FnHintStrip()
@@ -576,6 +597,7 @@ private struct ServicesSettingsPane: View {
     @State private var sttAdvancedExpanded = false
     @State private var llmAdvancedExpanded = false
     @State private var promptExpanded = false
+    @State private var askPromptExpanded = false
 
     var body: some View {
         SettingsPane(title: "服務") {
@@ -626,7 +648,7 @@ private struct ServicesSettingsPane: View {
             ModelSection(
                 number: 2,
                 title: "文字模型",
-                subtitle: "用來潤飾轉寫結果",
+                subtitle: "潤飾轉寫結果、回答直接問",
                 tint: .green
             ) {
                 VStack(spacing: 0) {
@@ -679,6 +701,22 @@ private struct ServicesSettingsPane: View {
                         .overlay(alignment: .bottom) { Divider() }
                         .transition(Motion.reveal)
                     }
+                    DisclosureRow(
+                        title: "直接問指示（System Prompt）",
+                        detail: "告訴文字模型怎麼回答直接問的問題。通常不用改。",
+                        isExpanded: $askPromptExpanded,
+                        summary: isDefaultAskPrompt ? "預設" : "已自訂"
+                    )
+                    if askPromptExpanded {
+                        PromptEditor(
+                            title: "直接問指示",
+                            text: $state.settings.askSystemPrompt,
+                            defaultValue: AppSettings.defaultAskSystemPrompt
+                        )
+                        .background(Color.primary.opacity(0.025))
+                        .overlay(alignment: .bottom) { Divider() }
+                        .transition(Motion.reveal)
+                    }
                     TestRow(
                         label: "測試連線",
                         detail: "送出一句話，確認伺服器有回應。",
@@ -690,7 +728,13 @@ private struct ServicesSettingsPane: View {
             }
             .animation(Motion.standard, value: llmAdvancedExpanded)
             .animation(Motion.standard, value: promptExpanded)
+            .animation(Motion.standard, value: askPromptExpanded)
         }
+    }
+
+    private var isDefaultAskPrompt: Bool {
+        let prompt = state.settings.askSystemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return prompt.isEmpty || prompt == AppSettings.defaultAskSystemPrompt
     }
 
     private var isDefaultPrompt: Bool {
@@ -769,7 +813,7 @@ private struct ModelPipeline: View {
                 PipelineEndpoint(symbol: "character.cursor.ibeam", label: "插入文字")
             }
             .fixedSize(horizontal: false, vertical: true)
-            Text("錄音只送到 ① 的伺服器，不會存檔。轉寫出來的文字會送到 ② 的伺服器潤飾；潤飾失敗時插入原文。")
+            Text("錄音只送到 ① 的伺服器，不會存檔。轉寫出來的文字會送到 ② 的伺服器潤飾，失敗時插入原文；直接問時，問題和選取內容也只送到 ②。")
                 .font(.system(size: SettingsFont.detail))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

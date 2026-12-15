@@ -10,7 +10,7 @@ final class TextInserter {
 
     func insert(_ text: String, restoreClipboard: Bool) {
         let pasteboard = NSPasteboard.general
-        let saved = restoreClipboard ? snapshot(pasteboard) : nil
+        let saved = restoreClipboard ? PasteboardSnapshot.capture(pasteboard) : nil
 
         pasteboard.clearContents()
         let item = NSPasteboardItem()
@@ -29,7 +29,7 @@ final class TextInserter {
             try? await Task.sleep(nanoseconds: 600_000_000)
             // 如果這段時間內使用者自己又複製了東西，就不要覆蓋。
             guard NSPasteboard.general.changeCount == changeCountAfterWrite else { return }
-            Self.restore(saved, to: NSPasteboard.general)
+            saved.restore(to: NSPasteboard.general)
         }
     }
 
@@ -37,27 +37,6 @@ final class TextInserter {
     func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-    }
-
-    private func snapshot(_ pasteboard: NSPasteboard) -> [[NSPasteboard.PasteboardType: Data]] {
-        (pasteboard.pasteboardItems ?? []).map { item in
-            var dict: [NSPasteboard.PasteboardType: Data] = [:]
-            for type in item.types {
-                if let data = item.data(forType: type) { dict[type] = data }
-            }
-            return dict
-        }
-    }
-
-    private static func restore(_ items: [[NSPasteboard.PasteboardType: Data]], to pasteboard: NSPasteboard) {
-        pasteboard.clearContents()
-        guard !items.isEmpty else { return }
-        let restored: [NSPasteboardItem] = items.map { dict in
-            let item = NSPasteboardItem()
-            for (type, data) in dict { item.setData(data, forType: type) }
-            return item
-        }
-        pasteboard.writeObjects(restored)
     }
 
     /// 模擬按下 ⌘V。注意：keyCode 9 是 ANSI 鍵盤上 V 的位置。

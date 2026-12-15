@@ -223,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func copyLast() {
         guard let last = state.history.first else { return }
-        coordinator.copy(last.text)
+        coordinator.copy(last.kind == .ask ? (last.answer ?? last.text) : last.text)
     }
 
     // MARK: - 主選單（讓主視窗裡的文字欄位可以用 ⌘C、⌘V 等快捷鍵）

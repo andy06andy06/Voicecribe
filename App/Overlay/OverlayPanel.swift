@@ -17,7 +17,11 @@ enum OverlayToast: Equatable {
 enum OverlayState: Equatable {
     case hidden
     case listening
+    /// 直接問的錄音膠囊：多一個「問答」標示，有選取內容時上方多一個「已附上選取內容」標示。
+    case asking
     case thinking
+    /// 直接問的回答卡片。
+    case answer
     case toast(OverlayToast)
 }
 
@@ -32,12 +36,27 @@ final class OverlayModel: ObservableObject {
     /// 每顯示一張新卡片就加一，讓同類型的卡片也會重新出現、重新倒數。
     @Published var toastToken = 0
 
+    // 直接問
+    @Published var askQuestion = ""
+    @Published var askSelection: String?
+    @Published var askSelectionExpanded = false
+    @Published var askAnswer = ""
+    @Published var askStreaming = false
+    @Published var askError: String?
+    /// 回答區的高度，由 OverlayController 量好後設定（超過上限時卡片內捲動）。
+    @Published var answerRegionHeight: CGFloat = 0
+
     // 使用者在膠囊或卡片上的操作，由 AppCoordinator 設定。
     var onCancel: () -> Void = {}
     var onConfirm: () -> Void = {}
     var onUndo: () -> Void = {}
     var onCopy: (String) -> Void = { _ in }
     var onClose: () -> Void = {}
+    var onDetachSelection: () -> Void = {}
+    var onCopyAnswer: () -> Void = {}
+    var onCloseAnswer: () -> Void = {}
+    /// 內容大小改變（例如展開選取內容）時呼叫，讓 panel 重新調整大小。
+    var onLayoutChange: () -> Void = {}
 
     func push(level: Float) {
         var next = levels
@@ -94,6 +113,8 @@ final class OverlayController {
     private let host: FirstMouseHostingView<AnyView>
     private var hideTask: Task<Void, Never>?
     private var settleTask: Task<Void, Never>?
+    private var relayoutTask: Task<Void, Never>?
+    private var lastRelayout = Date.distantPast
 
     /// 內容底部到螢幕可用區域底部的距離（另外還有 Metrics.overlayInset 的陰影空間）。
     private static let bottomMargin: CGFloat = 14
@@ -106,6 +127,7 @@ final class OverlayController {
         panel = OverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60))
         host = FirstMouseHostingView(rootView: AnyView(OverlayView().environmentObject(model)))
         panel.contentView = host
+        model.onLayoutChange = { [weak self] in self?.relayout() }
     }
 
     var state: OverlayState { model.state }
@@ -113,8 +135,34 @@ final class OverlayController {
     func show(_ state: OverlayState) {
         hideTask?.cancel()
         hideTask = nil
-        if state == .listening { model.resetLevels() }
+        if state == .listening || state == .asking { model.resetLevels() }
+        if state == .answer { updateAnswerRegion(on: panel.isVisible ? panel.screen : Self.screenUnderMouse()) }
         present(state)
+    }
+
+    /// 內容變了（回答變長、展開選取內容、拿掉選取內容）時重新調整 panel 大小，最多每 100ms 一次。
+    func relayout() {
+        guard relayoutTask == nil else { return }
+        let wait = max(0, 0.1 - Date().timeIntervalSince(lastRelayout))
+        relayoutTask = Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard let self else { return }
+            self.relayoutTask = nil
+            guard !Task.isCancelled, self.panel.isVisible, self.settleTask == nil else { return }
+            self.lastRelayout = Date()
+            let screen = self.panel.screen ?? Self.screenUnderMouse()
+            if self.model.state == .answer { self.updateAnswerRegion(on: screen) }
+            self.place(size: self.measure(self.model.state), on: screen)
+        }
+    }
+
+    /// 回答卡片最高是螢幕可用高度的四分之一；回答區取「回答全文的高度」和「剩下的空間」較小的那個。
+    private func updateAnswerRegion(on screen: NSScreen?) {
+        let cap = ((screen ?? NSScreen.main)?.visibleFrame.height ?? 800) / 4
+        model.answerRegionHeight = 0
+        let chrome = measure(.answer).height - Metrics.overlayInset * 2
+        let content = NSHostingView(rootView: AnswerMeasureView().environmentObject(model)).fittingSize.height
+        model.answerRegionHeight = max(40, min(content.rounded(.up), cap - chrome))
     }
 
     /// 顯示提示卡片，幾秒後自動消失。
@@ -135,6 +183,8 @@ final class OverlayController {
         hideTask = nil
         settleTask?.cancel()
         settleTask = nil
+        relayoutTask?.cancel()
+        relayoutTask = nil
         guard panel.isVisible else {
             model.state = .hidden
             return
@@ -186,7 +236,10 @@ final class OverlayController {
         settleTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.settleDelay)
             guard !Task.isCancelled, let self, self.panel.isVisible else { return }
-            self.place(size: target, on: screen)
+            self.settleTask = nil
+            // 動畫期間內容可能又變了（例如回答開始串流），重新量一次。
+            if self.model.state == .answer { self.updateAnswerRegion(on: screen) }
+            self.place(size: self.measure(self.model.state), on: screen)
         }
     }
 
