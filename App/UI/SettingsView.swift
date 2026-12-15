@@ -402,23 +402,7 @@ private struct GeneralSettingsPane: View {
                     )
                 }
             }
-
-            if let error = state.lastError {
-                SettingsSection(title: "最近的錯誤") {
-                    HStack(alignment: .top) {
-                        Text(error)
-                            .font(.system(size: SettingsFont.detail))
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 12)
-                        Button("清除") { state.lastError = nil }
-                    }
-                    .padding(16)
-                }
-                .transition(Motion.reveal)
-            }
         }
-        .animation(Motion.standard, value: state.lastError)
         .onAppear(perform: reloadDevices)
     }
 
@@ -597,8 +581,7 @@ private struct ServicesSettingsPane: View {
         SettingsPane(title: "服務") {
             ModelPipeline(
                 sttModel: state.settings.sttModel,
-                llmModel: state.settings.llmModel,
-                polishEnabled: state.settings.polishEnabled
+                llmModel: state.settings.llmModel
             )
 
             ModelSection(number: 1, title: "語音轉文字模型", subtitle: "Cohere Transcribe", tint: .accentColor) {
@@ -644,13 +627,8 @@ private struct ServicesSettingsPane: View {
                 number: 2,
                 title: "文字模型",
                 subtitle: "用來潤飾轉寫結果",
-                tint: state.settings.polishEnabled ? .green : .gray
+                tint: .green
             ) {
-                SettingsRow(title: "口述後潤飾", detail: "轉寫完先交給文字模型整理，再插入。失敗時插入原文。") {
-                    Toggle("", isOn: $state.settings.polishEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
                 VStack(spacing: 0) {
                     SettingsRow(title: "伺服器位址", detail: "OpenAI 相容 API") {
                         TextField("", text: $state.settings.llmEndpoint, prompt: Text(AppSettings.defaultLLMEndpoint))
@@ -709,13 +687,9 @@ private struct ServicesSettingsPane: View {
                         action: testLLM
                     )
                 }
-                // 潤飾關閉時，文字模型不會被用到：設定變淡，但不能改。
-                .opacity(state.settings.polishEnabled ? 1 : 0.45)
-                .disabled(!state.settings.polishEnabled)
             }
             .animation(Motion.standard, value: llmAdvancedExpanded)
             .animation(Motion.standard, value: promptExpanded)
-            .animation(Motion.standard, value: state.settings.polishEnabled)
         }
     }
 
@@ -763,11 +737,10 @@ private struct ServicesSettingsPane: View {
     }
 }
 
-/// 服務頁最上面的流程：錄音 → ① 語音轉文字 → ② 文字模型 → 插入文字。潤飾關閉時 ② 變成虛線框，說明改成「略過」。
+/// 服務頁最上面的流程：錄音 → ① 語音轉文字 → ② 文字模型 → 插入文字。
 private struct ModelPipeline: View {
     let sttModel: String
     let llmModel: String
-    let polishEnabled: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -788,20 +761,19 @@ private struct ModelPipeline: View {
                 PipelineModelNode(
                     number: 2,
                     title: "文字模型",
-                    detail: polishEnabled ? "\(llmModel) · 潤飾文字" : "略過 · 潤飾已關閉",
+                    detail: "\(llmModel) · 潤飾文字",
                     tint: .green,
-                    active: polishEnabled
+                    active: true
                 )
                 PipelineArrow()
                 PipelineEndpoint(symbol: "character.cursor.ibeam", label: "插入文字")
             }
             .fixedSize(horizontal: false, vertical: true)
-            Text("錄音只送到 ① 的伺服器，不會存檔。開啟潤飾時，轉寫出來的文字才會送到 ② 的伺服器。")
+            Text("錄音只送到 ① 的伺服器，不會存檔。轉寫出來的文字會送到 ② 的伺服器潤飾；潤飾失敗時插入原文。")
                 .font(.system(size: SettingsFont.detail))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .animation(Motion.standard, value: polishEnabled)
         .accessibilityElement(children: .combine)
     }
 }

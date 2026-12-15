@@ -175,7 +175,6 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertEqual(s.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
         XCTAssertEqual(s.llmModel, "qwen4")
         XCTAssertEqual(s.llmAPIKey, "")
-        XCTAssertFalse(s.polishEnabled)
         XCTAssertEqual(s.polishSystemPrompt, AppSettings.defaultPolishSystemPrompt)
         XCTAssertEqual(s.sttModel, "cohere")
     }
@@ -218,7 +217,6 @@ final class SettingsMigrationTests: XCTestCase {
         s.llmModel = "qwen"
         s.llmAPIKey = "k"
         s.llmSendDictionary = false
-        s.polishEnabled = true
         s.polishSystemPrompt = "P"
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
         XCTAssertEqual(back, s)

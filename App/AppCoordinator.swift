@@ -206,7 +206,7 @@ final class AppCoordinator {
                     conversionError = result.error
                 }
                 var polishError: String?
-                if settings.polishEnabled, !text.isEmpty {
+                if !text.isEmpty {
                     let polished = try await Self.polish(text, settings: settings, dictionary: dictionary)
                     guard !Task.isCancelled else { return }
                     polishError = polished.error
@@ -302,7 +302,7 @@ final class AppCoordinator {
         settings: AppSettings,
         dictionary: [String]
     ) async throws -> (text: String, error: String?) {
-        guard settings.polishEnabled, !text.isEmpty else { return (text, nil) }
+        guard !text.isEmpty else { return (text, nil) }
         let llm = makeLLM(settings)
         let request = ChatRequest(
             systemPrompt: PolishPrompt.system(base: settings.effectivePolishSystemPrompt, dictionary: dictionary),

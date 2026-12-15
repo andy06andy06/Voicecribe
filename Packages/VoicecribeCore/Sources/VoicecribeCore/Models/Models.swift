@@ -147,14 +147,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// 把轉錄結果的簡體中文轉成繁體中文（台灣字形）。語言設為 English 時不轉換。
     public var convertToTraditional: Bool = true
 
-    // 文字模型（OpenAI 相容 chat API），口述後潤飾使用
+    // 文字模型（OpenAI 相容 chat API），口述後一律用它潤飾
     public var llmEndpoint: String = AppSettings.defaultLLMEndpoint
     public var llmModel: String = AppSettings.defaultLLMModel
     public var llmAPIKey: String = ""
     /// 潤飾時把字典詞彙一起送給文字模型，請它照這些寫法。
     public var llmSendDictionary: Bool = true
-    /// 轉寫完先交給文字模型整理，再插入。
-    public var polishEnabled: Bool = false
     /// 潤飾用的 System Prompt；空字串時送出預設值。
     public var polishSystemPrompt: String = AppSettings.defaultPolishSystemPrompt
 
@@ -237,7 +235,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sttEndpoint, sttModel, sttAPIKey, language, convertToTraditional
-        case llmEndpoint, llmModel, llmAPIKey, llmSendDictionary, polishEnabled, polishSystemPrompt
+        case llmEndpoint, llmModel, llmAPIKey, llmSendDictionary, polishSystemPrompt
         case dictationHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
     }
@@ -263,7 +261,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         llmModel = llmName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultLLMModel : llmName
         llmAPIKey = value(.llmAPIKey, d.llmAPIKey)
         llmSendDictionary = value(.llmSendDictionary, d.llmSendDictionary)
-        polishEnabled = value(.polishEnabled, d.polishEnabled)
         // 沒改過的舊版預設潤飾指示換成新的預設；使用者自己改過的不動
         let prompt = value(.polishSystemPrompt, d.polishSystemPrompt)
         polishSystemPrompt = prompt.replacingOccurrences(of: "\r\n", with: "\n") == Self.legacyPolishSystemPrompt
@@ -304,7 +301,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(llmModel, forKey: .llmModel)
         try c.encode(llmAPIKey, forKey: .llmAPIKey)
         try c.encode(llmSendDictionary, forKey: .llmSendDictionary)
-        try c.encode(polishEnabled, forKey: .polishEnabled)
         try c.encode(polishSystemPrompt, forKey: .polishSystemPrompt)
         try c.encode(dictationHotkeys, forKey: .dictationHotkeys)
         try c.encodeIfPresent(microphoneDeviceUID, forKey: .microphoneDeviceUID)

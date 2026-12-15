@@ -19,9 +19,7 @@ struct DictionaryView: View {
     private var dictionaryDescription: String {
         let settings = state.settings
         let detail: String
-        if !settings.polishEnabled {
-            detail = "開啟「口述後潤飾」後，文字模型會照這些寫法整理。"
-        } else if settings.llmSendDictionary {
+        if settings.llmSendDictionary {
             detail = "潤飾時會把這些詞送給文字模型，請它照這些寫法。"
         } else {
             detail = "目前沒有送給文字模型；可以在 設定 › 服務 › ② 文字模型 › 進階設定 開啟「送出字典詞彙」。"
