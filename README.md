@@ -14,7 +14,7 @@ Voicecribe 是 Windows 的語音輸入工具。在任何 App 裡，例如記事�
 - **繁體中文輸出**：伺服器回傳的簡體字會自動轉成繁體（台灣字形）。
 - **開箱即用**：預設已經填好我們提供的伺服器，裝好就能口述；也可以改用自己架設的伺服器。
 - **資料留在你身邊**：錄音只會送到設定裡指定的伺服器，不會存檔。轉錄的文字只存在你的電腦上。
-- **單一執行檔**：打包好的 `Voicecribe.exe` 已經內含執行環境，不需要另外安裝 .NET。
+- **不用另外安裝 .NET**：安裝程式已經內含執行環境，不需要系統管理員權限。
 - **常駐系統匣**：關掉視窗後在右下角背景執行。
 
 > macOS 版請見 [`main`](https://github.com/andy06andy06/Voicecribe/tree/main) branch。
@@ -46,11 +46,10 @@ Voicecribe 是 Windows 的語音輸入工具。在任何 App 裡，例如記事�
 
 ## 安裝
 
-有三種安裝方式：
+有兩種安裝方式：
 
 - **[安裝程式](#方法一安裝程式建議)**（建議）：跟一般應用程式一樣安裝，可以從 Windows 設定解除安裝。
-- **[單一執行檔](#方法二單一執行檔)**：不安裝，自己找地方放 exe。
-- **[從原始碼打包](#方法三從原始碼打包)**：需要 Git 與 .NET 11 SDK。
+- **[從原始碼打包](#方法二從原始碼打包)**：需要 Git 與 .NET 11 SDK。
 
 ### 方法一：安裝程式（建議）
 
@@ -64,13 +63,7 @@ Voicecribe 是 Windows 的語音輸入工具。在任何 App 裡，例如記事�
 - 會出現在 Windows 設定 › 應用程式 › 已安裝的應用程式，可以從那裡解除安裝。
 - 安裝或更新時，如果 Voicecribe 正在執行，會先自動把它關掉。
 
-### 方法二：單一執行檔
-
-1. 到 [Releases](https://github.com/andy06andy06/Voicecribe/releases) 下載最新版的 `Voicecribe-版本-win-x64.exe`。
-2. 照下面的[放到固定位置並執行](#4-放到固定位置並執行)放好並執行。建議把檔名改成 `Voicecribe.exe`，之後更新時直接覆蓋，「登入時自動啟動」才不會失效。
-3. 第一次執行會出現 SmartScreen，見[第一次執行會出現 SmartScreen](#第一次執行會出現-smartscreen)。
-
-### 方法三：從原始碼打包
+### 方法二：從原始碼打包
 
 整個過程只需要在 PowerShell 執行幾個指令，不需要會寫程式。
 
@@ -235,12 +228,10 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen2.5-7b-instruct --po
 
 下載新版的 `Voicecribe-版本-Setup.exe`，直接執行就會覆蓋舊版。正在執行的 Voicecribe 會自動關掉，安裝完勾「啟動 Voicecribe」重新開啟。
 
-### 用單一執行檔或從原始碼打包的
+### 從原始碼打包的
 
 1. 系統匣圖示按右鍵 › **結束 Voicecribe**。
-2. 取得新版的 exe：
-   - **下載執行檔的**：到 [Releases](https://github.com/andy06andy06/Voicecribe/releases) 下載新版，改名成 `Voicecribe.exe`。
-   - **從原始碼打包的**：下載新的原始碼並重新打包：
+2. 下載新的原始碼並重新打包：
 
    ```powershell
    cd $HOME\Developer\Voicecribe
@@ -256,7 +247,7 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen2.5-7b-instruct --po
 
 3. 用新的 `Voicecribe.exe` 覆蓋原本放的那一個（位置要相同），再執行。
 
-想從單一執行檔改用安裝程式：先結束 Voicecribe、刪掉原本的 exe，再執行安裝程式。設定會保留；「登入時自動啟動」在新版第一次啟動時會自動改指向安裝的位置。
+想從自己放的 exe（包括以前 Release 上的 `Voicecribe-版本-win-x64.exe`）改用安裝程式：先結束 Voicecribe、刪掉原本的 exe，再執行安裝程式。設定會保留；「登入時自動啟動」在新版第一次啟動時會自動改指向安裝的位置。
 
 ## 解除安裝
 
@@ -264,7 +255,7 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen2.5-7b-instruct --po
 
 到 Windows 設定 › 應用程式 › 已安裝的應用程式，找到 **Voicecribe** › 解除安裝。正在執行的 Voicecribe 會自動關掉，「登入時自動啟動」和桌面捷徑也會一起移除。
 
-### 用單一執行檔的
+### 自己放 exe 的（從原始碼打包，或以前下載的單一執行檔）
 
 1. 如果有開「登入時自動啟動」，先到 設定 › 一般 關掉。
 2. 系統匣圖示按右鍵 › **結束 Voicecribe**。

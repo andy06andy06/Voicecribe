@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  # 需要寫入權限，才能把 exe 附加到 GitHub Release（見最後的「附加到 Release」）
+  # 需要寫入權限，才能把安裝程式附加到 GitHub Release（見最後的「附加到 Release」）
   contents: write
 
 jobs:
@@ -84,11 +84,11 @@ jobs:
           Write-Host "uninstall exit: $($u.ExitCode); exe left: $(Test-Path $exe); shortcut left: $(Test-Path $lnk); still running: $([bool](Get-Process Voicecribe -ErrorAction SilentlyContinue))"
           if (Test-Path $exe) { Write-Host "::error::解除安裝後檔案還在"; exit 1 }
 
-      # 把 exe 附加到 GitHub Release：版本號取自 Directory.Build.props（例如 0.1.0 → Release v0.1.0）。
+      # 把安裝程式附加到 GitHub Release：版本號取自 Directory.Build.props（例如 0.1.0 → Release v0.1.0）。
       # Release 還沒建立、或已經有這個檔案時略過（不覆蓋已發佈的檔案）。
       # 發佈新版：先改 Version，再建立 Release（Mac 版的 DMG 也放同一個），然後 push 這個 branch。
       # 先 push 才建立 Release 的話，到 Actions 對這個 branch 手動執行（Run workflow）一次即可。
-      - name: Attach exe and installer to GitHub Release
+      - name: Attach installer to GitHub Release
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/claude/windows-wpf'
         shell: pwsh
         env:
@@ -103,8 +103,8 @@ jobs:
             $global:LASTEXITCODE = 0
             exit 0
           }
+          # Release 只放安裝程式；單一 exe 留在 Actions 的 artifact（Voicecribe-win-x64）
           $files = @(
-            @{ Source = "dist/Voicecribe.exe"; Name = "Voicecribe-$version-win-x64.exe" },
             @{ Source = "dist/Voicecribe-$version-Setup.exe"; Name = "Voicecribe-$version-Setup.exe" }
           )
           foreach ($f in $files) {
