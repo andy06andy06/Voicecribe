@@ -122,7 +122,12 @@ private struct SettingsTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(tab.title, systemImage: tab.icon)
+            // 圖示寬度不一（例如 server.rack 比較寬），固定圖示欄寬，文字才會對齊
+            HStack(spacing: 8) {
+                Image(systemName: tab.icon)
+                    .frame(width: 20, alignment: .center)
+                Text(tab.title)
+            }
                 .font(.system(size: SettingsFont.body))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
@@ -747,8 +752,11 @@ private struct ServicesSettingsPane: View {
         Task {
             do {
                 let text = try await provider.transcribe(request)
-                let prefix = settings.sttUseMock ? "✅ Mock 模式正常" : "✅ 伺服器有回應"
-                sttResult = text.isEmpty ? "\(prefix)（靜音沒有轉出文字）" : "\(prefix)：\(text)"
+                if settings.sttUseMock {
+                    sttResult = text.isEmpty ? "✅ Mock 模式正常" : "✅ Mock 模式正常：\(text)"
+                } else {
+                    sttResult = "✅ 已連線"
+                }
             } catch {
                 sttResult = "❌ \(error.localizedDescription)"
             }
@@ -768,8 +776,11 @@ private struct ServicesSettingsPane: View {
         Task {
             do {
                 let text = try await provider.complete(request).trimmingCharacters(in: .whitespacesAndNewlines)
-                let prefix = settings.llmUseMock ? "✅ Mock 模式正常" : "✅ 伺服器有回應"
-                llmResult = text.isEmpty ? "\(prefix)（回應是空的）" : "\(prefix)：\(text)"
+                if settings.llmUseMock {
+                    llmResult = text.isEmpty ? "✅ Mock 模式正常" : "✅ Mock 模式正常：\(text)"
+                } else {
+                    llmResult = "✅ 已連線"
+                }
             } catch {
                 llmResult = "❌ \(error.localizedDescription)"
             }
