@@ -118,6 +118,17 @@ Voicecribe 呼叫 OpenAI 相容的 `POST {伺服器}/v1/audio/transcriptions`（
 
 App 的其他部分只依賴 `STTProvider` protocol；要換成其他後端，實作這個 protocol 即可。
 
+## 文字模型 API
+
+潤飾和直接問都呼叫 OpenAI 相容的 `POST {伺服器}/v1/chat/completions`，送一則 system 和一則 user 訊息。
+
+| 用途 | `stream` | user 訊息 | 讀取 |
+| --- | --- | --- | --- |
+| 潤飾 | `false`，15 秒逾時 | `<transcript>` 標籤包住的轉寫文字 | `choices[0].message.content` |
+| 直接問 | `true`（SSE） | 問題；有選取文字時前面加「以下是我選取的內容：」和程式碼區塊（最多 8,000 字元） | 每個 `data:` 的 `choices[0].delta.content`，`data: [DONE]` 結束 |
+
+SSE 由 `SSEParser` 以位元組累積、遇到換行才解碼，所以網路分包切在中文字中間也不會亂碼。非 2xx 回應取前 300 位元組當錯誤訊息。
+
 ## 專案結構
 
 ```
@@ -130,20 +141,22 @@ scripts/package-dmg.sh          打包給別人下載的 DMG（本機簽章、Ap
 scripts/opencc/                 產生簡轉繁資料的工具
 App/                            macOS App（AppKit + SwiftUI）
   AppDelegate.swift             進入點、選單列、主視窗、外觀與 Dock 顯示
-  AppCoordinator.swift          聽寫狀態機：idle → recording → processing → 插入／複製卡片；取消與撤銷
+  AppCoordinator.swift          聽寫狀態機：idle → recording → processing → 插入／複製卡片；取消與撤銷；直接問的回答串流
   Assets.xcassets/              App 圖示
-  Hotkey/HotkeyMonitor.swift    CGEventTap + HotkeyMatcher：自訂快捷鍵、Esc 取消
+  Hotkey/HotkeyMonitor.swift    CGEventTap + 兩個 HotkeyMatcher（口述、直接問）：自訂快捷鍵、Esc 取消
   Audio/AudioRecorder.swift     AVAudioEngine 錄音，轉成 16 kHz 單聲道；列出麥克風
   Audio/SystemAudioMuter.swift  語音輸入時把系統輸出靜音
   Insert/TextInserter.swift     剪貼簿 + ⌘V 插入，並還原剪貼簿
   Insert/FocusInspector.swift   用輔助使用 API 判斷焦點是不是可輸入的欄位
-  Overlay/                      底部浮動膠囊與提示卡片（NSPanel + SwiftUI）
+  Insert/SelectionGrabber.swift 直接問：讀選取文字（輔助使用 API，讀不到就模擬 ⌘C 再還原剪貼簿）
+  Overlay/                      底部浮動膠囊、提示卡片與直接問的回答卡片（NSPanel + SwiftUI）
   Permissions/                  麥克風與輔助使用權限
   State/AppState.swift          設定、歷史紀錄、字典（JSON 檔）
   UI/                           首頁（熱力圖、圓餅圖）、歷史紀錄、字典、設定、快捷鍵錄製、引導
 Packages/VoicecribeCore/        純 Swift 核心邏輯與單元測試
   Hotkey/                       HotkeyCombo、HotkeyMatcher
   STT/                          STTProvider、測試用 Mock、Cohere Transcribe（vLLM）client
+  LLM/                          文字模型 client（chat completions、SSE 解析）、潤飾與直接問的訊息組合
   Context/                      App 類別（使用情境統計）
   Stats/                        字數、WPM、節省時間、連續天數、熱力圖、類別占比
   Store/                        JSON 儲存、歷史紀錄操作與保留期限
@@ -159,4 +172,5 @@ third_party/OpenCC/             OpenCC 的授權條款（Apache License 2.0）
 - 偵測輸入欄位採保守判斷：拿不到焦點資訊時仍會貼上。
 - 只有修飾鍵的快捷鍵要在 1 秒內放開才算「按一下」（`HotkeyMatcher`）。
 - 「撤銷」只保留最近一次取消的錄音，而且只存在記憶體中。
-- 尚未實作：翻譯模式、對選取文字下指令、字典自動學習、App 公證。
+- 直接問抓選取文字時，模擬的 ⌘C 同樣用 ANSI 鍵位。
+- 尚未實作：翻譯模式、用語音改寫選取文字、字典自動學習、App 公證；Windows 版沒有直接問。
