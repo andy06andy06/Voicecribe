@@ -44,11 +44,51 @@ jobs:
           Get-ChildItem $out | Format-Table Name, Length
           if (-not $p.HasExited -or $p.ExitCode -ne 0) { Write-Host "::error::Smoke test failed"; exit 1 }
 
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $iscc "/DAppVersion=$version" installer/Voicecribe.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Installer test (silent install, launch, uninstall)
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $setup = Get-ChildItem dist -Filter "Voicecribe-*-Setup.exe" | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/TASKS=desktopicon" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { Write-Host "::error::安裝失敗（$($p.ExitCode)）"; exit 1 }
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\Voicecribe"
+          $exe = Join-Path $dir "Voicecribe.exe"
+          if (-not (Test-Path $exe)) { Write-Host "::error::找不到 $exe"; exit 1 }
+          $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Voicecribe.lnk"
+          Write-Host "desktop shortcut: $(Test-Path $lnk)"
+          $entry = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object { $_.DisplayName -eq "Voicecribe" }
+          if (-not $entry) { Write-Host "::error::應用程式清單裡沒有 Voicecribe"; exit 1 }
+          Write-Host "uninstall entry: $($entry.DisplayName) $($entry.DisplayVersion)"
+          # 啟動安裝好的程式，確認能執行，再用解除安裝程式關掉並移除
+          Start-Process $exe -ArgumentList "--background"
+          Start-Sleep -Seconds 5
+          $running = Get-Process Voicecribe -ErrorAction SilentlyContinue
+          Write-Host "running after launch: $([bool]$running)"
+          if (-not $running) { Write-Host "::error::安裝後無法啟動"; exit 1 }
+          $uninstaller = Join-Path $dir "unins000.exe"
+          $u = Start-Process $uninstaller -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
+          Start-Sleep -Seconds 3
+          Write-Host "uninstall exit: $($u.ExitCode); exe left: $(Test-Path $exe); shortcut left: $(Test-Path $lnk); still running: $([bool](Get-Process Voicecribe -ErrorAction SilentlyContinue))"
+          if (Test-Path $exe) { Write-Host "::error::解除安裝後檔案還在"; exit 1 }
+
       # 把 exe 附加到 GitHub Release：版本號取自 Directory.Build.props（例如 0.1.0 → Release v0.1.0）。
       # Release 還沒建立、或已經有這個檔案時略過（不覆蓋已發佈的檔案）。
       # 發佈新版：先改 Version，再建立 Release（Mac 版的 DMG 也放同一個），然後 push 這個 branch。
       # 先 push 才建立 Release 的話，到 Actions 對這個 branch 手動執行（Run workflow）一次即可。
-      - name: Attach exe to GitHub Release
+      - name: Attach exe and installer to GitHub Release
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/claude/windows-wpf'
         shell: pwsh
         env:
@@ -57,22 +97,27 @@ jobs:
           $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if (-not $version) { Write-Host "::error::Directory.Build.props 裡找不到 Version"; exit 1 }
           $tag = "v$version"
-          $name = "Voicecribe-$version-win-x64.exe"
           $assets = gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name' 2>$null
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "::notice::Release $tag 還沒建立，略過附加 $name"
+            Write-Host "::notice::Release $tag 還沒建立，略過附加檔案"
             $global:LASTEXITCODE = 0
             exit 0
           }
-          if ($assets -contains $name) {
-            Write-Host "::notice::Release $tag 已經有 $name，不覆蓋"
-            exit 0
+          $files = @(
+            @{ Source = "dist/Voicecribe.exe"; Name = "Voicecribe-$version-win-x64.exe" },
+            @{ Source = "dist/Voicecribe-$version-Setup.exe"; Name = "Voicecribe-$version-Setup.exe" }
+          )
+          foreach ($f in $files) {
+            if ($assets -contains $f.Name) {
+              Write-Host "::notice::Release $tag 已經有 $($f.Name)，不覆蓋"
+              continue
+            }
+            Copy-Item $f.Source $f.Name
+            $hash = (Get-FileHash $f.Name -Algorithm SHA256).Hash.ToLower()
+            gh release upload $tag $f.Name --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Write-Host "::notice::已附加 $($f.Name) 到 Release $tag（SHA-256：$hash）"
           }
-          Copy-Item dist/Voicecribe.exe $name
-          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
-          gh release upload $tag $name --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Host "::notice::已附加 $name 到 Release $tag（SHA-256：$hash）"
 
       - name: Print screenshots (base64, for remote review)
         if: always()
@@ -89,6 +134,12 @@ jobs:
         with:
           name: Voicecribe-win-x64
           path: dist/Voicecribe.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Voicecribe-Setup
+          path: dist/Voicecribe-*-Setup.exe
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v5
