@@ -70,7 +70,7 @@ public struct MockSTTProvider: STTProvider {
 /// - `model`：伺服器上的模型名稱
 /// - `language`：語言代碼（自動偵測時不送）
 /// - `prompt`：字典詞彙（選用，模型不一定支援）
-/// - `transcript_mode=clean`：請伺服器回傳整理過的逐字稿（選用）
+/// - `transcript_mode=clean`：固定送出，請伺服器回傳整理過的逐字稿
 /// - `response_format=json` → 回應 `{"text": "..."}`
 ///
 /// 規格依據是第一代 cohere-transcribe-03-2026 模型卡上的 vLLM 範例；Transcribe 2 若有差異，只需要改這裡。
@@ -79,17 +79,13 @@ public struct TranscribeHTTPProvider: STTProvider {
     public var model: String
     public var apiKey: String?
     public var sendPrompt: Bool
-    /// 是否送出 `transcript_mode=clean`。
-    public var cleanTranscript: Bool
     public var timeout: TimeInterval
 
-    public init(endpoint: String, model: String, apiKey: String? = nil, sendPrompt: Bool = false,
-                cleanTranscript: Bool = false, timeout: TimeInterval = 60) {
+    public init(endpoint: String, model: String, apiKey: String? = nil, sendPrompt: Bool = false, timeout: TimeInterval = 60) {
         self.endpoint = endpoint
         self.model = model
         self.apiKey = apiKey
         self.sendPrompt = sendPrompt
-        self.cleanTranscript = cleanTranscript
         self.timeout = timeout
     }
 
@@ -131,9 +127,7 @@ public struct TranscribeHTTPProvider: STTProvider {
         var form = MultipartFormData(boundary: boundary)
         form.addField(name: "model", value: model)
         form.addField(name: "response_format", value: "json")
-        if cleanTranscript {
-            form.addField(name: "transcript_mode", value: "clean")
-        }
+        form.addField(name: "transcript_mode", value: "clean")
         if let code = Self.languageCode(request.language) {
             form.addField(name: "language", value: code)
         }

@@ -605,7 +605,7 @@ private struct ServicesSettingsPane: View {
                 .disabled(state.settings.sttUseMock)
                 DisclosureRow(
                     title: "進階設定",
-                    detail: "模型名稱、API Key、字典詞彙、整理逐字稿、Mock",
+                    detail: "模型名稱、API Key、送出字典詞彙、Mock",
                     isExpanded: $sttAdvancedExpanded,
                     summary: state.settings.sttUseMock ? "使用 Mock" : state.settings.sttModel
                 )
@@ -624,11 +624,6 @@ private struct ServicesSettingsPane: View {
                             }
                             SettingsSubRow(title: "送出字典詞彙", detail: "把字典詞彙當作 prompt 一起送出。") {
                                 Toggle("", isOn: $state.settings.sttSendDictionaryPrompt)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                            }
-                            SettingsSubRow(title: "整理逐字稿", detail: "送出 transcript_mode=clean，請伺服器回傳整理過的逐字稿。伺服器不支援時請關閉。") {
-                                Toggle("", isOn: $state.settings.sttCleanTranscript)
                                     .labelsHidden()
                                     .toggleStyle(.switch)
                             }
