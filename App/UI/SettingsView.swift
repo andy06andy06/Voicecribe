@@ -627,6 +627,11 @@ private struct ServicesSettingsPane: View {
                                     .labelsHidden()
                                     .toggleStyle(.switch)
                             }
+                            SettingsSubRow(title: "整理逐字稿", detail: "送出 transcript_mode=clean，請伺服器回傳整理過的逐字稿。伺服器不支援時請關閉。") {
+                                Toggle("", isOn: $state.settings.sttCleanTranscript)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                            }
                         }
                         .disabled(state.settings.sttUseMock)
                         SettingsSubRow(title: "使用 Mock 轉寫", detail: "伺服器還沒架好時，用範例文字測試整個流程。", isLast: true) {

@@ -146,6 +146,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var sttAPIKey: String = ""
     /// 是否把字典詞彙當作 prompt 傳給語音模型（模型不一定支援）。
     public var sttSendDictionaryPrompt: Bool = false
+    /// 送出 `transcript_mode=clean`，請伺服器回傳整理過的逐字稿。不認得這個參數的伺服器可以關掉。
+    public var sttCleanTranscript: Bool = true
     public var language: TranscriptionLanguage = .auto
     /// 把轉錄結果的簡體中文轉成繁體中文（台灣字形）。語言設為 English 時不轉換。
     public var convertToTraditional: Bool = true
@@ -222,7 +224,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case sttUseMock, sttEndpoint, sttModel, sttAPIKey, sttSendDictionaryPrompt, language, convertToTraditional
+        case sttUseMock, sttEndpoint, sttModel, sttAPIKey, sttSendDictionaryPrompt, sttCleanTranscript, language, convertToTraditional
         case llmUseMock, llmEndpoint, llmModel, llmAPIKey, polishEnabled, polishSystemPrompt
         case dictationHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
@@ -241,6 +243,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         sttModel = model == Self.legacySTTModel ? Self.defaultSTTModel : model
         sttAPIKey = value(.sttAPIKey, d.sttAPIKey)
         sttSendDictionaryPrompt = value(.sttSendDictionaryPrompt, d.sttSendDictionaryPrompt)
+        sttCleanTranscript = value(.sttCleanTranscript, d.sttCleanTranscript)
         language = value(.language, d.language)
         convertToTraditional = value(.convertToTraditional, d.convertToTraditional)
         llmUseMock = value(.llmUseMock, d.llmUseMock)
@@ -282,6 +285,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(sttModel, forKey: .sttModel)
         try c.encode(sttAPIKey, forKey: .sttAPIKey)
         try c.encode(sttSendDictionaryPrompt, forKey: .sttSendDictionaryPrompt)
+        try c.encode(sttCleanTranscript, forKey: .sttCleanTranscript)
         try c.encode(language, forKey: .language)
         try c.encode(convertToTraditional, forKey: .convertToTraditional)
         try c.encode(llmUseMock, forKey: .llmUseMock)

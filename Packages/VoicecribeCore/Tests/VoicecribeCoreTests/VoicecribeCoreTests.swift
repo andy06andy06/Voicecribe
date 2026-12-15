@@ -179,6 +179,15 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertFalse(s.polishEnabled)
         XCTAssertEqual(s.polishSystemPrompt, AppSettings.defaultPolishSystemPrompt)
         XCTAssertEqual(s.sttModel, "cohere")
+        XCTAssertTrue(s.sttCleanTranscript)
+    }
+
+    func testCleanTranscriptCanBeTurnedOffAndRoundTrips() throws {
+        var s = AppSettings()
+        XCTAssertTrue(s.sttCleanTranscript)
+        s.sttCleanTranscript = false
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertFalse(decoded.sttCleanTranscript)
     }
 
     func testLegacySTTModelBecomesCohere() throws {
@@ -399,7 +408,7 @@ final class TranscribeHTTPProviderTests: XCTestCase {
     }
 
     func testMultipartRequest() throws {
-        let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere", apiKey: "k", sendPrompt: true)
+        let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere", apiKey: "k", sendPrompt: true, cleanTranscript: true)
         let audio = AudioPayload(samples: [0, 0.5], sampleRate: 16000)
         let request = TranscriptionRequest(audio: audio, language: .zhTW, hints: ["Voicecribe", " "])
         let urlRequest = try provider.makeURLRequest(request, boundary: "B")
@@ -410,6 +419,7 @@ final class TranscribeHTTPProviderTests: XCTestCase {
         XCTAssertTrue(text.contains("name=\"model\"\r\n\r\ncohere\r\n"))
         XCTAssertTrue(text.contains("name=\"language\"\r\n\r\nzh\r\n"))
         XCTAssertTrue(text.contains("name=\"prompt\"\r\n\r\nVoicecribe\r\n"))
+        XCTAssertTrue(text.contains("name=\"transcript_mode\"\r\n\r\nclean\r\n"))
         XCTAssertTrue(text.contains("name=\"file\"; filename=\"audio.wav\""))
         XCTAssertTrue(text.hasSuffix("--B--\r\n"))
         XCTAssertTrue(body.count > audio.wavData.count)
@@ -421,6 +431,7 @@ final class TranscribeHTTPProviderTests: XCTestCase {
         let text = String(decoding: try provider.makeURLRequest(request, boundary: "B").httpBody!, as: UTF8.self)
         XCTAssertFalse(text.contains("name=\"language\""))
         XCTAssertFalse(text.contains("name=\"prompt\""))
+        XCTAssertFalse(text.contains("name=\"transcript_mode\""))
     }
 
     func testParseResponse() throws {

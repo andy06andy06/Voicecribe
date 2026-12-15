@@ -383,7 +383,8 @@ final class AppCoordinator {
             endpoint: settings.sttEndpoint,
             model: settings.sttModel,
             apiKey: settings.sttAPIKey,
-            sendPrompt: settings.sttSendDictionaryPrompt
+            sendPrompt: settings.sttSendDictionaryPrompt,
+            cleanTranscript: settings.sttCleanTranscript
         )
     }
 }

@@ -113,6 +113,7 @@ Voicecribe 呼叫 OpenAI 相容的 `POST {伺服器}/v1/audio/transcriptions`（
 | `response_format` | `json` |
 | `language` | 自動偵測時不送；繁體中文送 `zh`；English 送 `en` |
 | `prompt` | 開啟「送出字典詞彙」時才送；模型不支援時請關閉 |
+| `transcript_mode` | 開啟「整理逐字稿」（預設開啟）時送 `clean`；伺服器不認得這個參數時請關閉 |
 
 有 API Key 時以 `Authorization: Bearer <key>` 送出。回應讀取 `{"text": "..."}`。
 
