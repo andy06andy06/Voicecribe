@@ -332,11 +332,11 @@ public partial class SettingsWindow : Window
         {
             var provider = AppCoordinator.CreateProvider(settings);
             var silence = new AudioPayload(new float[AudioRecorder.TargetSampleRate], AudioRecorder.TargetSampleRate);
-            var text = await provider.TranscribeAsync(new TranscriptionRequest(silence, settings.Language));
+            await provider.TranscribeAsync(new TranscriptionRequest(silence, settings.Language));
             TestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
             TestResult.Text = settings.SttUseMock
                 ? "Mock 正常。關閉 Mock 後才會連到伺服器。"
-                : $"連線成功。{(string.IsNullOrWhiteSpace(text) ? "（靜音沒有回傳文字，這是正常的）" : $"回傳：{text}")}";
+                : "✅ 已連線";
             Motion.Reveal(TestResult, offsetY: 4);
         }
         catch (Exception ex)
@@ -447,7 +447,7 @@ public partial class SettingsWindow : Window
             var text = PolishPrompt.Clean(reply) ?? "（空白）";
             LlmTestResult.Text = settings.LlmUseMock
                 ? $"Mock 正常：{text}。關閉 Mock 後才會連到伺服器。"
-                : $"伺服器有回應：{text}";
+                : "✅ 已連線";
             Motion.Reveal(LlmTestResult, offsetY: 4);
         }
         catch (Exception ex)
