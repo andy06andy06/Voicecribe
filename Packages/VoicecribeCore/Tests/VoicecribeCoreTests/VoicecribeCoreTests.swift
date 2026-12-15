@@ -179,15 +179,6 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertFalse(s.polishEnabled)
         XCTAssertEqual(s.polishSystemPrompt, AppSettings.defaultPolishSystemPrompt)
         XCTAssertEqual(s.sttModel, "cohere")
-        XCTAssertTrue(s.sttCleanTranscript)
-    }
-
-    func testCleanTranscriptCanBeTurnedOffAndRoundTrips() throws {
-        var s = AppSettings()
-        XCTAssertTrue(s.sttCleanTranscript)
-        s.sttCleanTranscript = false
-        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
-        XCTAssertFalse(decoded.sttCleanTranscript)
     }
 
     func testLegacySTTModelBecomesCohere() throws {
@@ -408,7 +399,7 @@ final class TranscribeHTTPProviderTests: XCTestCase {
     }
 
     func testMultipartRequest() throws {
-        let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere", apiKey: "k", sendPrompt: true, cleanTranscript: true)
+        let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere", apiKey: "k", sendPrompt: true)
         let audio = AudioPayload(samples: [0, 0.5], sampleRate: 16000)
         let request = TranscriptionRequest(audio: audio, language: .zhTW, hints: ["Voicecribe", " "])
         let urlRequest = try provider.makeURLRequest(request, boundary: "B")
@@ -425,13 +416,13 @@ final class TranscribeHTTPProviderTests: XCTestCase {
         XCTAssertTrue(body.count > audio.wavData.count)
     }
 
-    func testNoLanguageOrPromptByDefault() throws {
+    func testNoLanguageOrPromptByDefaultButAlwaysCleanTranscript() throws {
         let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere")
         let request = TranscriptionRequest(audio: AudioPayload(samples: [0], sampleRate: 16000), language: .auto, hints: ["X"])
         let text = String(decoding: try provider.makeURLRequest(request, boundary: "B").httpBody!, as: UTF8.self)
         XCTAssertFalse(text.contains("name=\"language\""))
         XCTAssertFalse(text.contains("name=\"prompt\""))
-        XCTAssertFalse(text.contains("name=\"transcript_mode\""))
+        XCTAssertTrue(text.contains("name=\"transcript_mode\"\r\n\r\nclean\r\n"))
     }
 
     func testParseResponse() throws {
