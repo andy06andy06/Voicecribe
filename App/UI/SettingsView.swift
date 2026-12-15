@@ -605,7 +605,7 @@ private struct ServicesSettingsPane: View {
                 .disabled(state.settings.sttUseMock)
                 DisclosureRow(
                     title: "進階設定",
-                    detail: "模型名稱、API Key、送出字典詞彙、Mock",
+                    detail: "模型名稱、API Key、字典詞彙、整理逐字稿、Mock",
                     isExpanded: $sttAdvancedExpanded,
                     summary: state.settings.sttUseMock ? "使用 Mock" : state.settings.sttModel
                 )
