@@ -357,7 +357,7 @@
                                                VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
-                                        <TextBlock Text="模型名稱、API Key、送出字典詞彙、Mock" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                        <TextBlock Text="模型名稱、API Key、字典詞彙、整理逐字稿、Mock" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                             </ToggleButton>
