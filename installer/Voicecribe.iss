@@ -45,11 +45,9 @@ WizardStyle=modern
 CloseApplications=no
 
 [Languages]
-#if FileExists(AddBackslash(CompilerPath) + "Languages\ChineseTraditional.isl")
-Name: "zh_tw"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
-#else
-Name: "en"; MessagesFile: "compiler:Default.isl"
-#endif
+; 繁體中文翻譯取自 Inno Setup 官方原始碼（jrsoftware/issrc 的 Files/Languages/ChineseTraditional.isl），
+; Inno Setup 6.7 安裝時沒有附這個檔案，所以放在 repo 裡
+Name: "zh_tw"; MessagesFile: "Languages\ChineseTraditional.isl"
 
 [CustomMessages]
 DesktopIcon=建立桌面捷徑
