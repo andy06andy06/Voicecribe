@@ -46,7 +46,7 @@ public sealed class MockSttProvider(TimeSpan? delay = null, string? fixedText = 
 /// <summary>
 /// 本地 Cohere Transcribe 伺服器（vLLM）的串接。vLLM 提供 OpenAI 相容的 <c>POST /v1/audio/transcriptions</c>，
 /// 以 multipart/form-data 上傳：file（16 kHz 單聲道 WAV）、model、language（自動偵測時不送）、
-/// prompt（字典詞彙，選用）、transcript_mode=clean（選用）、response_format=json → 回應 <c>{"text": "..."}</c>。
+/// prompt（字典詞彙，選用）、transcript_mode=clean（固定送出，請伺服器回傳整理過的逐字稿）、response_format=json → 回應 <c>{"text": "..."}</c>。
 /// 規格依據是 cohere-transcribe-03-2026 模型卡上的 vLLM 範例；Transcribe 2 若有差異，只需要改這裡。
 /// </summary>
 public sealed class TranscribeHttpProvider : ISttProvider
@@ -55,9 +55,8 @@ public sealed class TranscribeHttpProvider : ISttProvider
     private readonly HttpClient _client;
 
     public TranscribeHttpProvider(string endpoint, string model, string? apiKey = null, bool sendPrompt = false,
-        TimeSpan? timeout = null, HttpClient? client = null, bool cleanTranscript = false)
+        TimeSpan? timeout = null, HttpClient? client = null)
     {
-        CleanTranscript = cleanTranscript;
         Endpoint = endpoint;
         Model = model;
         ApiKey = apiKey;
@@ -70,8 +69,6 @@ public sealed class TranscribeHttpProvider : ISttProvider
     public string Model { get; }
     public string? ApiKey { get; }
     public bool SendPrompt { get; }
-    /// <summary>是否送出 <c>transcript_mode=clean</c>。</summary>
-    public bool CleanTranscript { get; }
     public TimeSpan Timeout { get; }
 
     /// <summary><c>http://host:8000</c> 或 <c>http://host:8000/v1</c> → <c>http://host:8000/v1/audio/transcriptions</c></summary>
@@ -114,7 +111,7 @@ public sealed class TranscribeHttpProvider : ISttProvider
         var form = new MultipartFormData(boundary ?? $"VoicecribeBoundary-{Guid.NewGuid():N}");
         form.AddField("model", Model);
         form.AddField("response_format", "json");
-        if (CleanTranscript) form.AddField("transcript_mode", "clean");
+        form.AddField("transcript_mode", "clean");
         if (LanguageCode(request.Language) is string code) form.AddField("language", code);
 
         var hints = (request.Hints ?? []).Select(h => h.Trim()).Where(h => h.Length > 0).ToList();

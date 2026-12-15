@@ -121,7 +121,6 @@ public partial class SettingsWindow : Window
         LaunchToggle.IsChecked = s.LaunchAtLogin;
         MockToggle.IsChecked = s.SttUseMock;
         PromptToggle.IsChecked = s.SttSendDictionaryPrompt;
-        CleanTranscriptToggle.IsChecked = s.SttCleanTranscript;
         LlmMockToggle.IsChecked = s.LlmUseMock;
         PolishToggle.IsChecked = s.PolishEnabled;
 
@@ -263,7 +262,6 @@ public partial class SettingsWindow : Window
             _services.State.UpdateSettings(s => s with { SttUseMock = on });
         }
         else if (toggle == PromptToggle) _services.State.UpdateSettings(s => s with { SttSendDictionaryPrompt = on });
-        else if (toggle == CleanTranscriptToggle) _services.State.UpdateSettings(s => s with { SttCleanTranscript = on });
         else if (toggle == LlmMockToggle)
         {
             SaveLlmFields();

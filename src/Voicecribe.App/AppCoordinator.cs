@@ -448,8 +448,7 @@ public sealed class AppCoordinator : IDisposable
             ? new MockSttProvider()
             : new TranscribeHttpProvider(settings.SttEndpoint, settings.SttModel,
                 string.IsNullOrWhiteSpace(settings.SttApiKey) ? null : settings.SttApiKey.Trim(),
-                settings.SttSendDictionaryPrompt,
-                cleanTranscript: settings.SttCleanTranscript);
+                settings.SttSendDictionaryPrompt);
 
     internal static ILlmProvider CreateLlmProvider(AppSettings settings) =>
         settings.LlmUseMock

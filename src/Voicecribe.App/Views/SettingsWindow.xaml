@@ -357,7 +357,7 @@
                                                VerticalAlignment="Center" MaxWidth="200" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="進階設定" Style="{StaticResource RowTitle}" />
-                                        <TextBlock Text="模型名稱、API Key、字典詞彙、整理逐字稿、Mock" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                        <TextBlock Text="模型名稱、API Key、送出字典詞彙、Mock" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                             </ToggleButton>
@@ -387,13 +387,6 @@
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="送出字典詞彙" Style="{StaticResource RowTitle}" />
                                                     <TextBlock Text="把字典詞彙當作 prompt 一起送出。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </DockPanel>
-                                            <DockPanel Style="{StaticResource Row}">
-                                                <CheckBox x:Name="CleanTranscriptToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="整理逐字稿" Style="{StaticResource RowTitle}" />
-                                                    <TextBlock Text="送出 transcript_mode=clean，請伺服器回傳整理過的逐字稿。伺服器不支援時請關閉。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
                                         </StackPanel>

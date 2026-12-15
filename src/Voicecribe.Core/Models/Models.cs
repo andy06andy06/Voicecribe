@@ -100,8 +100,6 @@ public sealed record AppSettings
     public string SttApiKey { get; init; } = "";
     /// <summary>是否把字典詞彙當作 prompt 傳給語音模型（模型不一定支援）。</summary>
     public bool SttSendDictionaryPrompt { get; init; }
-    /// <summary>送出 <c>transcript_mode=clean</c>，請伺服器回傳整理過的逐字稿。不認得這個參數的伺服器可以關掉。</summary>
-    public bool SttCleanTranscript { get; init; } = true;
     public TranscriptionLanguage Language { get; init; } = TranscriptionLanguage.Auto;
     /// <summary>把轉錄結果的簡體中文轉成繁體中文（台灣字形）。語言設為 English 時不轉換。</summary>
     public bool ConvertToTraditional { get; init; } = true;
@@ -211,7 +209,6 @@ public sealed record AppSettings
             && SttModel == other.SttModel
             && SttApiKey == other.SttApiKey
             && SttSendDictionaryPrompt == other.SttSendDictionaryPrompt
-            && SttCleanTranscript == other.SttCleanTranscript
             && Language == other.Language
             && ConvertToTraditional == other.ConvertToTraditional
             && LlmUseMock == other.LlmUseMock
