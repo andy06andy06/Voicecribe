@@ -112,10 +112,9 @@ Voicecribe 呼叫 OpenAI 相容的 `POST {伺服器}/v1/audio/transcriptions`（
 | `model` | 設定裡的模型名稱 |
 | `response_format` | `json` |
 | `language` | 自動偵測時不送；繁體中文送 `zh`；English 送 `en` |
-| `prompt` | 開啟「送出字典詞彙」時才送；模型不支援時請關閉 |
 | `transcript_mode` | 固定送 `clean`，請伺服器回傳整理過的逐字稿 |
 
-有 API Key 時以 `Authorization: Bearer <key>` 送出。回應讀取 `{"text": "..."}`。
+有 API Key 時以 `Authorization: Bearer <key>` 送出。回應讀取 `{"text": "..."}`。字典詞彙不送給語音轉文字模型，只在潤飾時（「② 文字模型 › 進階設定 › 送出字典詞彙」開啟時）加進文字模型的 system prompt。
 
 App 的其他部分只依賴 `STTProvider` protocol；要換成其他後端，實作這個 protocol 即可。
 
@@ -144,7 +143,7 @@ App/                            macOS App（AppKit + SwiftUI）
   UI/                           首頁（熱力圖、圓餅圖）、歷史紀錄、字典、設定、快捷鍵錄製、引導
 Packages/VoicecribeCore/        純 Swift 核心邏輯與單元測試
   Hotkey/                       HotkeyCombo、HotkeyMatcher
-  STT/                          STTProvider、Mock、Cohere Transcribe（vLLM）client
+  STT/                          STTProvider、測試用 Mock、Cohere Transcribe（vLLM）client
   Context/                      App 類別（使用情境統計）
   Stats/                        字數、WPM、節省時間、連續天數、熱力圖、類別占比
   Store/                        JSON 儲存、歷史紀錄操作與保留期限

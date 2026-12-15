@@ -16,6 +16,19 @@ struct DictionaryView: View {
         return state.dictionary.filter { $0.term.localizedCaseInsensitiveContains(q) }
     }
 
+    private var dictionaryDescription: String {
+        let settings = state.settings
+        let detail: String
+        if !settings.polishEnabled {
+            detail = "開啟「口述後潤飾」後，文字模型會照這些寫法整理。"
+        } else if settings.llmSendDictionary {
+            detail = "潤飾時會把這些詞送給文字模型，請它照這些寫法。"
+        } else {
+            detail = "目前沒有送給文字模型；可以在 設定 › 服務 › ② 文字模型 › 進階設定 開啟「送出字典詞彙」。"
+        }
+        return "加入人名、公司或產品名稱、專業術語。" + detail
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -35,7 +48,7 @@ struct DictionaryView: View {
                         .buttonStyle(.borderedProminent)
                 }
 
-                Text("加入人名、公司或產品名稱、專業術語。在 設定 › 服務 開啟「送出字典詞彙」後，會提供給語音轉文字伺服器參考。")
+                Text(dictionaryDescription)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 

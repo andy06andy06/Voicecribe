@@ -189,8 +189,9 @@ final class AppCoordinator {
         hotkey.escapeEnabled = true
         overlay.show(.thinking)
 
-        let dictionary = state.dictionaryTerms
-        let request = TranscriptionRequest(audio: audio, language: settings.language, hints: dictionary)
+        // 字典詞彙只在潤飾時送給文字模型
+        let dictionary = settings.llmSendDictionary ? state.dictionaryTerms : []
+        let request = TranscriptionRequest(audio: audio, language: settings.language)
         let stt = Self.makeSTT(settings)
 
         processingTask = Task { [weak self] in
@@ -364,9 +365,6 @@ final class AppCoordinator {
     // MARK: - Providers
 
     nonisolated static func makeLLM(_ settings: AppSettings) -> LLMProvider {
-        if settings.llmUseMock {
-            return MockLLMProvider()
-        }
         let model = settings.llmModel.trimmingCharacters(in: .whitespacesAndNewlines)
         return ChatCompletionsProvider(
             endpoint: settings.llmEndpoint,
@@ -376,14 +374,11 @@ final class AppCoordinator {
     }
 
     static func makeSTT(_ settings: AppSettings) -> STTProvider {
-        if settings.sttUseMock {
-            return MockSTTProvider()
-        }
+        let model = settings.sttModel.trimmingCharacters(in: .whitespacesAndNewlines)
         return TranscribeHTTPProvider(
             endpoint: settings.sttEndpoint,
-            model: settings.sttModel,
-            apiKey: settings.sttAPIKey,
-            sendPrompt: settings.sttSendDictionaryPrompt
+            model: model.isEmpty ? AppSettings.defaultSTTModel : model,
+            apiKey: settings.sttAPIKey
         )
     }
 }

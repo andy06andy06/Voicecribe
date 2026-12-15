@@ -6,13 +6,10 @@ import FoundationNetworking
 public struct TranscriptionRequest: Sendable {
     public var audio: AudioPayload
     public var language: TranscriptionLanguage
-    /// 個人字典裡的詞彙，給支援 prompt 或 hotwords 的 STT 模型參考。
-    public var hints: [String]
 
-    public init(audio: AudioPayload, language: TranscriptionLanguage, hints: [String] = []) {
+    public init(audio: AudioPayload, language: TranscriptionLanguage) {
         self.audio = audio
         self.language = language
-        self.hints = hints
     }
 }
 
@@ -38,7 +35,7 @@ public protocol STTProvider: Sendable {
     func transcribe(_ request: TranscriptionRequest) async throws -> String
 }
 
-/// 開發用的假轉寫：等一下後回傳一段範例文字，方便在伺服器架好前測試整個聽寫與插入流程。
+/// 測試用的假轉寫：等一下後回傳一段範例文字。App 本身不會用到，只給單元測試使用。
 public struct MockSTTProvider: STTProvider {
     public static let samples: [String] = [
         "嗯，那個，我想跟大家說一下，明天的會議改到三點，不對，改到四點，地點在三樓會議室。",
@@ -69,7 +66,6 @@ public struct MockSTTProvider: STTProvider {
 /// - `file`：音訊檔（這裡送 16 kHz 單聲道 WAV）
 /// - `model`：伺服器上的模型名稱
 /// - `language`：語言代碼（自動偵測時不送）
-/// - `prompt`：字典詞彙（選用，模型不一定支援）
 /// - `transcript_mode=clean`：固定送出，請伺服器回傳整理過的逐字稿
 /// - `response_format=json` → 回應 `{"text": "..."}`
 ///
@@ -78,14 +74,12 @@ public struct TranscribeHTTPProvider: STTProvider {
     public var endpoint: String
     public var model: String
     public var apiKey: String?
-    public var sendPrompt: Bool
     public var timeout: TimeInterval
 
-    public init(endpoint: String, model: String, apiKey: String? = nil, sendPrompt: Bool = false, timeout: TimeInterval = 60) {
+    public init(endpoint: String, model: String, apiKey: String? = nil, timeout: TimeInterval = 60) {
         self.endpoint = endpoint
         self.model = model
         self.apiKey = apiKey
-        self.sendPrompt = sendPrompt
         self.timeout = timeout
     }
 
@@ -130,10 +124,6 @@ public struct TranscribeHTTPProvider: STTProvider {
         form.addField(name: "transcript_mode", value: "clean")
         if let code = Self.languageCode(request.language) {
             form.addField(name: "language", value: code)
-        }
-        let hints = request.hints.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        if sendPrompt && !hints.isEmpty {
-            form.addField(name: "prompt", value: hints.joined(separator: ", "))
         }
         form.addFile(name: "file", filename: "audio.wav", contentType: "audio/wav", data: request.audio.wavData)
         urlRequest.httpBody = form.finalize()

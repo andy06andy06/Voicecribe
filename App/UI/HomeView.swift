@@ -29,13 +29,6 @@ struct HomeView: View {
                 }
 
                 HomeDashboard(contentWidth: contentWidth, exporting: false)
-
-                if state.settings.sttUseMock {
-                    Label("目前使用 Mock 轉寫，會插入範例文字。到 設定 › 服務 連接語音轉文字伺服器。", systemImage: "info.circle")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             // 內容寬度固定為算出來的可用寬度：裡面就算有東西太寬，也不會把整排卡片撐出視窗。
             .frame(width: width > 0 ? contentWidth : nil, alignment: .topLeading)

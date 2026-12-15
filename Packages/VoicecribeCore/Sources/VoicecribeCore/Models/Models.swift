@@ -139,22 +139,20 @@ public enum HistoryRetention: String, Codable, CaseIterable, Sendable {
 /// App 的所有設定。新增欄位時記得在 init(from:) 補上預設值，舊的設定檔才讀得進來。
 public struct AppSettings: Codable, Equatable, Sendable {
     // 語音轉文字（Cohere Transcribe 2，vLLM OpenAI 相容 API）
-    public var sttUseMock: Bool = false
     public var sttEndpoint: String = AppSettings.defaultSTTEndpoint
     /// 伺服器上的模型名稱（vLLM 的 `--served-model-name`）。
     public var sttModel: String = AppSettings.defaultSTTModel
     public var sttAPIKey: String = ""
-    /// 是否把字典詞彙當作 prompt 傳給語音模型（模型不一定支援）。
-    public var sttSendDictionaryPrompt: Bool = false
     public var language: TranscriptionLanguage = .auto
     /// 把轉錄結果的簡體中文轉成繁體中文（台灣字形）。語言設為 English 時不轉換。
     public var convertToTraditional: Bool = true
 
     // 文字模型（OpenAI 相容 chat API），口述後潤飾使用
-    public var llmUseMock: Bool = false
     public var llmEndpoint: String = AppSettings.defaultLLMEndpoint
     public var llmModel: String = AppSettings.defaultLLMModel
     public var llmAPIKey: String = ""
+    /// 潤飾時把字典詞彙一起送給文字模型，請它照這些寫法。
+    public var llmSendDictionary: Bool = true
     /// 轉寫完先交給文字模型整理，再插入。
     public var polishEnabled: Bool = false
     /// 潤飾用的 System Prompt；空字串時送出預設值。
@@ -238,8 +236,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case sttUseMock, sttEndpoint, sttModel, sttAPIKey, sttSendDictionaryPrompt, language, convertToTraditional
-        case llmUseMock, llmEndpoint, llmModel, llmAPIKey, polishEnabled, polishSystemPrompt
+        case sttEndpoint, sttModel, sttAPIKey, language, convertToTraditional
+        case llmEndpoint, llmModel, llmAPIKey, llmSendDictionary, polishEnabled, polishSystemPrompt
         case dictationHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
     }
@@ -250,21 +248,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
         func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
             ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
         }
-        sttUseMock = value(.sttUseMock, d.sttUseMock)
         let sttURL = value(.sttEndpoint, d.sttEndpoint)
         sttEndpoint = sttURL == Self.legacySTTEndpoint ? Self.defaultSTTEndpoint : sttURL
         let model = value(.sttModel, d.sttModel)
-        sttModel = model == Self.legacySTTModel ? Self.defaultSTTModel : model
+        sttModel = model == Self.legacySTTModel || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? Self.defaultSTTModel
+            : model
         sttAPIKey = value(.sttAPIKey, d.sttAPIKey)
-        sttSendDictionaryPrompt = value(.sttSendDictionaryPrompt, d.sttSendDictionaryPrompt)
         language = value(.language, d.language)
         convertToTraditional = value(.convertToTraditional, d.convertToTraditional)
-        llmUseMock = value(.llmUseMock, d.llmUseMock)
         let llmURL = value(.llmEndpoint, d.llmEndpoint)
         llmEndpoint = llmURL == Self.legacyLLMEndpoint ? Self.defaultLLMEndpoint : llmURL
         let llmName = value(.llmModel, d.llmModel)
         llmModel = llmName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultLLMModel : llmName
         llmAPIKey = value(.llmAPIKey, d.llmAPIKey)
+        llmSendDictionary = value(.llmSendDictionary, d.llmSendDictionary)
         polishEnabled = value(.polishEnabled, d.polishEnabled)
         // 沒改過的舊版預設潤飾指示換成新的預設；使用者自己改過的不動
         let prompt = value(.polishSystemPrompt, d.polishSystemPrompt)
@@ -297,17 +295,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(sttUseMock, forKey: .sttUseMock)
         try c.encode(sttEndpoint, forKey: .sttEndpoint)
         try c.encode(sttModel, forKey: .sttModel)
         try c.encode(sttAPIKey, forKey: .sttAPIKey)
-        try c.encode(sttSendDictionaryPrompt, forKey: .sttSendDictionaryPrompt)
         try c.encode(language, forKey: .language)
         try c.encode(convertToTraditional, forKey: .convertToTraditional)
-        try c.encode(llmUseMock, forKey: .llmUseMock)
         try c.encode(llmEndpoint, forKey: .llmEndpoint)
         try c.encode(llmModel, forKey: .llmModel)
         try c.encode(llmAPIKey, forKey: .llmAPIKey)
+        try c.encode(llmSendDictionary, forKey: .llmSendDictionary)
         try c.encode(polishEnabled, forKey: .polishEnabled)
         try c.encode(polishSystemPrompt, forKey: .polishSystemPrompt)
         try c.encode(dictationHotkeys, forKey: .dictationHotkeys)

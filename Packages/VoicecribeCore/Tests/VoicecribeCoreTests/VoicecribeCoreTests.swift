@@ -109,7 +109,6 @@ final class JSONStoreTests: XCTestCase {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertEqual(settings.sttModel, "my-model")
         XCTAssertEqual(settings.dictationHotkeys, [.fn])
-        XCTAssertFalse(settings.sttUseMock)
         XCTAssertEqual(settings.sttEndpoint, "https://cohere2.toolmen.bime.ntu.edu.tw")
         XCTAssertTrue(settings.convertToTraditional)
     }
@@ -172,7 +171,7 @@ final class SettingsMigrationTests: XCTestCase {
     func testSettingsWithoutPolishFieldsUseDefaults() throws {
         let json = #"{"sttUseMock":false}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
-        XCTAssertFalse(s.llmUseMock)
+        XCTAssertTrue(s.llmSendDictionary)
         XCTAssertEqual(s.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
         XCTAssertEqual(s.llmModel, "qwen4")
         XCTAssertEqual(s.llmAPIKey, "")
@@ -187,6 +186,8 @@ final class SettingsMigrationTests: XCTestCase {
         let custom = #"{"sttModel":"my-whisper"}"#
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(custom.utf8)).sttModel, "my-whisper")
         XCTAssertEqual(AppSettings().sttModel, "cohere")
+        let empty = #"{"sttModel":"  "}"#
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(empty.utf8)).sttModel, "cohere")
     }
 
     func testLegacyEndpointsAreMigratedButCustomIsKept() throws {
@@ -195,18 +196,12 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertEqual(s.sttEndpoint, "https://cohere2.toolmen.bime.ntu.edu.tw")
         XCTAssertEqual(s.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
         XCTAssertEqual(s.llmModel, "qwen4")
-        // 已存的 Mock 開關不動
-        XCTAssertTrue(s.sttUseMock)
-        XCTAssertTrue(s.llmUseMock)
 
         let customJSON = #"{"sttEndpoint":"http://gpu:8000","llmEndpoint":"http://gpu:8001","llmModel":"my-llm"}"#
         let custom = try JSONDecoder().decode(AppSettings.self, from: Data(customJSON.utf8))
         XCTAssertEqual(custom.sttEndpoint, "http://gpu:8000")
         XCTAssertEqual(custom.llmEndpoint, "http://gpu:8001")
         XCTAssertEqual(custom.llmModel, "my-llm")
-
-        XCTAssertFalse(AppSettings().sttUseMock)
-        XCTAssertFalse(AppSettings().llmUseMock)
     }
 
     func testEmptyPolishPromptFallsBackToDefault() {
@@ -222,7 +217,7 @@ final class SettingsMigrationTests: XCTestCase {
         s.llmEndpoint = "http://gpu:9000"
         s.llmModel = "qwen"
         s.llmAPIKey = "k"
-        s.llmUseMock = false
+        s.llmSendDictionary = false
         s.polishEnabled = true
         s.polishSystemPrompt = "P"
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
@@ -415,9 +410,9 @@ final class TranscribeHTTPProviderTests: XCTestCase {
     }
 
     func testMultipartRequest() throws {
-        let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere", apiKey: "k", sendPrompt: true)
+        let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere", apiKey: "k")
         let audio = AudioPayload(samples: [0, 0.5], sampleRate: 16000)
-        let request = TranscriptionRequest(audio: audio, language: .zhTW, hints: ["Voicecribe", " "])
+        let request = TranscriptionRequest(audio: audio, language: .zhTW)
         let urlRequest = try provider.makeURLRequest(request, boundary: "B")
         XCTAssertEqual(urlRequest.value(forHTTPHeaderField: "Content-Type"), "multipart/form-data; boundary=B")
         XCTAssertEqual(urlRequest.value(forHTTPHeaderField: "Authorization"), "Bearer k")
@@ -425,7 +420,8 @@ final class TranscribeHTTPProviderTests: XCTestCase {
         let text = String(decoding: body, as: UTF8.self)
         XCTAssertTrue(text.contains("name=\"model\"\r\n\r\ncohere\r\n"))
         XCTAssertTrue(text.contains("name=\"language\"\r\n\r\nzh\r\n"))
-        XCTAssertTrue(text.contains("name=\"prompt\"\r\n\r\nVoicecribe\r\n"))
+        // 字典詞彙只送給文字模型，不送給語音轉文字模型
+        XCTAssertFalse(text.contains("name=\"prompt\""))
         XCTAssertTrue(text.contains("name=\"transcript_mode\"\r\n\r\nclean\r\n"))
         XCTAssertTrue(text.contains("name=\"file\"; filename=\"audio.wav\""))
         XCTAssertTrue(text.hasSuffix("--B--\r\n"))
@@ -434,7 +430,7 @@ final class TranscribeHTTPProviderTests: XCTestCase {
 
     func testNoLanguageOrPromptByDefaultButAlwaysCleanTranscript() throws {
         let provider = TranscribeHTTPProvider(endpoint: "http://localhost:8000", model: "cohere")
-        let request = TranscriptionRequest(audio: AudioPayload(samples: [0], sampleRate: 16000), language: .auto, hints: ["X"])
+        let request = TranscriptionRequest(audio: AudioPayload(samples: [0], sampleRate: 16000), language: .auto)
         let text = String(decoding: try provider.makeURLRequest(request, boundary: "B").httpBody!, as: UTF8.self)
         XCTAssertFalse(text.contains("name=\"language\""))
         XCTAssertFalse(text.contains("name=\"prompt\""))

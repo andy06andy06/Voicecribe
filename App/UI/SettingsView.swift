@@ -596,48 +596,34 @@ private struct ServicesSettingsPane: View {
     var body: some View {
         SettingsPane(title: "服務") {
             ModelPipeline(
-                sttModel: state.settings.sttUseMock ? "Mock" : state.settings.sttModel,
-                llmModel: state.settings.llmUseMock ? "Mock" : state.settings.llmModel,
+                sttModel: state.settings.sttModel,
+                llmModel: state.settings.llmModel,
                 polishEnabled: state.settings.polishEnabled
             )
 
             ModelSection(number: 1, title: "語音轉文字模型", subtitle: "Cohere Transcribe", tint: .accentColor) {
-                SettingsRow(title: "伺服器位址", detail: "vLLM 的 OpenAI 相容 API") {
+                SettingsRow(title: "伺服器位址", detail: "OpenAI 相容 API") {
                     TextField("", text: $state.settings.sttEndpoint, prompt: Text(AppSettings.defaultSTTEndpoint))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: SettingsFont.controlWidth)
                 }
-                .disabled(state.settings.sttUseMock)
                 DisclosureRow(
                     title: "進階設定",
-                    detail: "模型名稱、API Key、送出字典詞彙、Mock",
+                    detail: "模型名稱、API Key",
                     isExpanded: $sttAdvancedExpanded,
-                    summary: state.settings.sttUseMock ? "使用 Mock" : state.settings.sttModel
+                    summary: state.settings.sttModel
                 )
                 if sttAdvancedExpanded {
                     VStack(spacing: 0) {
-                        Group {
-                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                                TextField("", text: $state.settings.sttModel, prompt: Text(AppSettings.defaultSTTModel))
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: SettingsFont.controlWidth)
-                            }
-                            SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
-                                SecureField("", text: $state.settings.sttAPIKey)
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: SettingsFont.controlWidth)
-                            }
-                            SettingsSubRow(title: "送出字典詞彙", detail: "把字典詞彙當作 prompt 一起送出。") {
-                                Toggle("", isOn: $state.settings.sttSendDictionaryPrompt)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                            }
+                        SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
+                            TextField("", text: $state.settings.sttModel, prompt: Text(AppSettings.defaultSTTModel))
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: SettingsFont.controlWidth)
                         }
-                        .disabled(state.settings.sttUseMock)
-                        SettingsSubRow(title: "使用 Mock 轉寫", detail: "伺服器還沒架好時，用範例文字測試整個流程。", isLast: true) {
-                            Toggle("", isOn: $state.settings.sttUseMock)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
+                        SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。", isLast: true) {
+                            SecureField("", text: $state.settings.sttAPIKey)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: SettingsFont.controlWidth)
                         }
                     }
                     .background(Color.primary.opacity(0.025))
@@ -666,35 +652,31 @@ private struct ServicesSettingsPane: View {
                         .toggleStyle(.switch)
                 }
                 VStack(spacing: 0) {
-                    SettingsRow(title: "伺服器位址", detail: "OpenAI 相容的 chat API") {
+                    SettingsRow(title: "伺服器位址", detail: "OpenAI 相容 API") {
                         TextField("", text: $state.settings.llmEndpoint, prompt: Text(AppSettings.defaultLLMEndpoint))
                             .textFieldStyle(.roundedBorder)
                             .frame(width: SettingsFont.controlWidth)
                     }
-                    .disabled(state.settings.llmUseMock)
                     DisclosureRow(
                         title: "進階設定",
-                        detail: "模型名稱、API Key、Mock",
+                        detail: "模型名稱、API Key、送出字典詞彙",
                         isExpanded: $llmAdvancedExpanded,
-                        summary: state.settings.llmUseMock ? "使用 Mock" : state.settings.llmModel
+                        summary: state.settings.llmModel
                     )
                     if llmAdvancedExpanded {
                         VStack(spacing: 0) {
-                            Group {
-                                SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                                    TextField("", text: $state.settings.llmModel, prompt: Text(AppSettings.defaultLLMModel))
-                                        .textFieldStyle(.roundedBorder)
-                                        .frame(width: SettingsFont.controlWidth)
-                                }
-                                SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
-                                    SecureField("", text: $state.settings.llmAPIKey)
-                                        .textFieldStyle(.roundedBorder)
-                                        .frame(width: SettingsFont.controlWidth)
-                                }
+                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
+                                TextField("", text: $state.settings.llmModel, prompt: Text(AppSettings.defaultLLMModel))
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: SettingsFont.controlWidth)
                             }
-                            .disabled(state.settings.llmUseMock)
-                            SettingsSubRow(title: "使用 Mock", detail: "伺服器還沒架好時，用範例結果測試整個流程。", isLast: true) {
-                                Toggle("", isOn: $state.settings.llmUseMock)
+                            SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
+                                SecureField("", text: $state.settings.llmAPIKey)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: SettingsFont.controlWidth)
+                            }
+                            SettingsSubRow(title: "送出字典詞彙", detail: "潤飾時把字典裡的詞一起送給文字模型，請它照這些寫法。", isLast: true) {
+                                Toggle("", isOn: $state.settings.llmSendDictionary)
                                     .labelsHidden()
                                     .toggleStyle(.switch)
                             }
@@ -748,15 +730,11 @@ private struct ServicesSettingsPane: View {
         let settings = state.settings
         let provider = AppCoordinator.makeSTT(settings)
         let silence = AudioPayload(samples: [Float](repeating: 0, count: 16_000), sampleRate: 16_000)
-        let request = TranscriptionRequest(audio: silence, language: settings.language, hints: state.dictionaryTerms)
+        let request = TranscriptionRequest(audio: silence, language: settings.language)
         Task {
             do {
-                let text = try await provider.transcribe(request)
-                if settings.sttUseMock {
-                    sttResult = text.isEmpty ? "✅ Mock 模式正常" : "✅ Mock 模式正常：\(text)"
-                } else {
-                    sttResult = "✅ 已連線"
-                }
+                _ = try await provider.transcribe(request)
+                sttResult = "✅ 已連線"
             } catch {
                 sttResult = "❌ \(error.localizedDescription)"
             }
@@ -775,12 +753,8 @@ private struct ServicesSettingsPane: View {
         )
         Task {
             do {
-                let text = try await provider.complete(request).trimmingCharacters(in: .whitespacesAndNewlines)
-                if settings.llmUseMock {
-                    llmResult = text.isEmpty ? "✅ Mock 模式正常" : "✅ Mock 模式正常：\(text)"
-                } else {
-                    llmResult = "✅ 已連線"
-                }
+                _ = try await provider.complete(request)
+                llmResult = "✅ 已連線"
             } catch {
                 llmResult = "❌ \(error.localizedDescription)"
             }

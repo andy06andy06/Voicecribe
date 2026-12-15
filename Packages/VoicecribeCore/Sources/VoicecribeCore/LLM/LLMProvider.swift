@@ -81,9 +81,9 @@ public enum PolishPrompt {
     }
 }
 
-/// 開發用的假文字模型：潤飾時在原文前面加上「（Mock 潤飾）」，其他時候回傳範例回答。
+/// 測試用的假文字模型：潤飾時在原文前面加上「（Mock 潤飾）」，其他時候回傳範例回答。App 本身不會用到。
 public struct MockLLMProvider: LLMProvider {
-    public static let sampleAnswer = "這是 Mock 模式的範例回答。\n- 文字模型伺服器架好之後，到設定 › 服務關閉「使用 Mock」。\n- 之後就會使用真正的模型。"
+    public static let sampleAnswer = "這是測試用的範例回答。"
 
     public var delay: TimeInterval
 
