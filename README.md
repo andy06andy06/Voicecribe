@@ -155,6 +155,7 @@ vllm serve CohereLabs/cohere-transcribe-03-2026 --served-model-name cohere --tru
    - **模型名稱**：填 vLLM 的 `--served-model-name`，預設是 `cohere`。
    - **API Key**：伺服器有設定 `--api-key` 才需要填。
    - **送出字典詞彙**：把字典裡的詞提供給模型參考（要看模型是否支援）。
+   - **整理逐字稿**：預設開啟，會送出 `transcript_mode=clean`，請伺服器回傳整理過的逐字稿。自己架的伺服器不認得這個參數而出錯時，請關閉。
 3. 按「**測試連線**」，確認伺服器有回應。
 
 伺服器在公司內網、需要 VPN 才能連線的話，請先連上 VPN。

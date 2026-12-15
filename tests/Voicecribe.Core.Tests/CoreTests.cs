@@ -295,6 +295,16 @@ public class SettingsAndStoreTests : IDisposable
         Assert.False(settings.SttUseMock);
         Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", settings.SttEndpoint);
         Assert.True(settings.ConvertToTraditional);
+        Assert.True(settings.SttCleanTranscript);
+    }
+
+    [Fact]
+    public void CleanTranscriptCanBeTurnedOff()
+    {
+        var off = JsonSerializer.Deserialize<AppSettings>("""{"sttCleanTranscript":false}""", JsonDefaults.Options)!.Normalized();
+        Assert.False(off.SttCleanTranscript);
+        var json = JsonSerializer.Serialize(off, JsonDefaults.Options);
+        Assert.Contains("\"sttCleanTranscript\": false", json.Replace("\"sttCleanTranscript\":false", "\"sttCleanTranscript\": false"));
     }
 
     [Fact]
@@ -407,7 +417,7 @@ public class TranscribeHttpProviderTests
     [Fact]
     public async Task MultipartRequest()
     {
-        var provider = new TranscribeHttpProvider("http://localhost:8000", "cohere", "k", sendPrompt: true);
+        var provider = new TranscribeHttpProvider("http://localhost:8000", "cohere", "k", sendPrompt: true, cleanTranscript: true);
         using var request = provider.BuildRequest(Request(TranscriptionLanguage.ZhTw, "Voicecribe", " "), "B");
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("Bearer k", request.Headers.Authorization!.ToString());
@@ -418,6 +428,7 @@ public class TranscribeHttpProviderTests
         Assert.Contains("name=\"response_format\"\r\n\r\njson\r\n", text);
         Assert.Contains("name=\"language\"\r\n\r\nzh\r\n", text);
         Assert.Contains("name=\"prompt\"\r\n\r\nVoicecribe\r\n", text);
+        Assert.Contains("name=\"transcript_mode\"\r\n\r\nclean\r\n", text);
         Assert.Contains("name=\"file\"; filename=\"audio.wav\"", text);
         Assert.EndsWith("--B--\r\n", text);
     }
@@ -430,6 +441,7 @@ public class TranscribeHttpProviderTests
         var text = await request.Content!.ReadAsStringAsync();
         Assert.DoesNotContain("name=\"language\"", text);
         Assert.DoesNotContain("name=\"prompt\"", text);
+        Assert.DoesNotContain("name=\"transcript_mode\"", text);
         Assert.Null(request.Headers.Authorization);
     }
 
