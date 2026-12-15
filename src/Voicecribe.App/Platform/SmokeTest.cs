@@ -165,12 +165,10 @@ public static class SmokeTest
                             Capture(window, Path.Combine(outputDirectory, $"settings-service-advanced-{suffix}.png"));
                             window.ScrollToEnd();
                             Capture(window, Path.Combine(outputDirectory, $"settings-service-bottom-{suffix}.png"));
-                            // 潤飾開啟、展開潤飾指示
-                            s.State.UpdateSettings(x => x with { PolishEnabled = true });
+                            // 展開潤飾指示
                             window.ExpandPolishPrompt();
                             window.ScrollToEnd();
                             Capture(window, Path.Combine(outputDirectory, $"settings-service-prompt-{suffix}.png"));
-                            s.State.UpdateSettings(x => x with { PolishEnabled = false });
                         }
                         window.Close();
                     });

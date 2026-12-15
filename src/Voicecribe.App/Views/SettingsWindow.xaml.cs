@@ -120,7 +120,6 @@ public partial class SettingsWindow : Window
         RestoreClipboardToggle.IsChecked = s.RestoreClipboard;
         LaunchToggle.IsChecked = s.LaunchAtLogin;
         DictionaryToggle.IsChecked = s.LlmSendDictionary;
-        PolishToggle.IsChecked = s.PolishEnabled;
 
         if (!EndpointBox.IsKeyboardFocused) EndpointBox.Text = s.SttEndpoint;
         if (!ModelBox.IsKeyboardFocused) ModelBox.Text = s.SttModel;
@@ -134,9 +133,6 @@ public partial class SettingsWindow : Window
         LlmAdvancedSummary.Text = s.LlmModel;
         string prompt = s.PolishSystemPrompt.Trim();
         PolishPromptSummary.Text = prompt.Length == 0 || prompt == AppSettings.DefaultPolishSystemPrompt ? "預設" : "已自訂";
-        // 潤飾關閉時，文字模型不會被用到：設定變淡且不能改
-        LlmBody.Opacity = s.PolishEnabled ? 1 : 0.45;
-        LlmBody.IsEnabled = s.PolishEnabled;
         UpdatePipeline(s);
         UpdateEndpointPreview();
         UpdateMicrophoneWarning();
@@ -250,7 +246,6 @@ public partial class SettingsWindow : Window
         else if (toggle == RestoreClipboardToggle) _services.State.UpdateSettings(s => s with { RestoreClipboard = on });
         else if (toggle == LaunchToggle) _services.State.UpdateSettings(s => s with { LaunchAtLogin = on });
         else if (toggle == DictionaryToggle) _services.State.UpdateSettings(s => s with { LlmSendDictionary = on });
-        else if (toggle == PolishToggle) _services.State.UpdateSettings(s => s with { PolishEnabled = on });
     }
 
     // ---- 服務 ----
@@ -334,19 +329,18 @@ public partial class SettingsWindow : Window
 
     // ---- 文字模型與潤飾 ----
 
-    /// <summary>服務頁上方的流程：顯示兩個模型的名稱；潤飾關閉時 ② 變成虛線框，說明改成「略過」。</summary>
+    /// <summary>服務頁上方的流程：顯示兩個模型的名稱。</summary>
     private void UpdatePipeline(AppSettings s)
     {
         PipelineSttDetail.Text = $"{s.SttModel} · 把聲音轉成文字";
-        bool on = s.PolishEnabled;
-        PipelineLlmDetail.Text = on ? $"{s.LlmModel} · 潤飾文字" : "略過 · 潤飾已關閉";
-        PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "ModelTwoBg" : "CardBg");
-        PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "ModelTwoBorder" : "ModelOffBorder");
-        PipelineLlmFrame.StrokeDashArray = on ? null : new System.Windows.Media.DoubleCollection { 4, 3 };
+        PipelineLlmDetail.Text = $"{s.LlmModel} · 潤飾文字";
+        PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ModelTwoBg");
+        PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ModelTwoBorder");
+        PipelineLlmFrame.StrokeDashArray = null;
         foreach (var (badge, text) in new[] { (PipelineLlmBadge, PipelineLlmBadgeText), (LlmSectionBadge, LlmSectionBadgeText) })
         {
-            badge.SetResourceReference(Border.BackgroundProperty, on ? "ModelTwo" : "ToggleOff");
-            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "ModelTwoBadgeText" : "TextPrimary");
+            badge.SetResourceReference(Border.BackgroundProperty, "ModelTwo");
+            text.SetResourceReference(TextBlock.ForegroundProperty, "ModelTwoBadgeText");
         }
     }
 

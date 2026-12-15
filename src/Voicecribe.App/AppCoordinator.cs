@@ -316,9 +316,8 @@ public sealed class AppCoordinator : IDisposable
             }
         }
 
-        // 口述後潤飾：失敗、逾時或回傳空白時照樣插入原文，不要讓使用者的內容消失。
+        // 口述後潤飾（一律開啟）：失敗、逾時或回傳空白時照樣插入原文，不要讓使用者的內容消失。
         bool polishFailed = false;
-        if (settings.PolishEnabled)
         {
             using var polishCts = new CancellationTokenSource();
             _processing = polishCts;

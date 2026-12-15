@@ -648,7 +648,6 @@ public class PolishSettingsTests
         Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", s.LlmEndpoint);
         Assert.Equal("qwen4", s.LlmModel);
         Assert.Equal("", s.LlmApiKey);
-        Assert.False(s.PolishEnabled);
         Assert.Equal(AppSettings.DefaultPolishSystemPrompt, s.PolishSystemPrompt);
         Assert.Equal("cohere", s.SttModel);
     }
@@ -695,12 +694,11 @@ public class PolishSettingsTests
         var s = new AppSettings() with
         {
             LlmSendDictionary = false, LlmEndpoint = "http://gpu:9000", LlmModel = "qwen", LlmApiKey = "k",
-            PolishEnabled = true, PolishSystemPrompt = "P",
+            PolishSystemPrompt = "P",
         };
         var back = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(s, JsonDefaults.Options), JsonDefaults.Options)!.Normalized();
         Assert.Equal(s, back);
         Assert.NotEqual(s, s with { PolishSystemPrompt = "Q" });
-        Assert.NotEqual(s, s with { PolishEnabled = false });
     }
 
     [Fact]

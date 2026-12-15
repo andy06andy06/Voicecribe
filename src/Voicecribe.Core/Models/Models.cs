@@ -107,8 +107,6 @@ public sealed record AppSettings
     public string LlmApiKey { get; init; } = "";
     /// <summary>潤飾時把字典詞彙附在 System Prompt 後面，請文字模型照這些寫法。</summary>
     public bool LlmSendDictionary { get; init; } = true;
-    /// <summary>轉寫後先交給文字模型整理，再插入。</summary>
-    public bool PolishEnabled { get; init; }
     /// <summary>潤飾用的 System Prompt；空字串時送出預設值。</summary>
     public string PolishSystemPrompt { get; init; } = DefaultPolishSystemPrompt;
 
@@ -232,7 +230,6 @@ public sealed record AppSettings
             && LlmModel == other.LlmModel
             && LlmApiKey == other.LlmApiKey
             && LlmSendDictionary == other.LlmSendDictionary
-            && PolishEnabled == other.PolishEnabled
             && PolishSystemPrompt == other.PolishSystemPrompt
             && DictationHotkeys.SequenceEqual(other.DictationHotkeys)
             && MicrophoneDeviceId == other.MicrophoneDeviceId
