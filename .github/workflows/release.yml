@@ -42,19 +42,19 @@ jobs:
           v="${INPUT_VERSION#v}"
           v="${v#V}"
           if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::版本號格式要像 1.0.2，收到的是「$INPUT_VERSION」"
+            echo "::error::版本號格式要像 1.0.2，收到的是「${INPUT_VERSION}」"
             exit 1
           fi
           mac="$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/p' project.yml | head -1)"
           git fetch --quiet origin claude/windows-wpf
           win="$(git show origin/claude/windows-wpf:Directory.Build.props | sed -nE 's#.*<Version>([^<]+)</Version>.*#\1#p' | head -1)"
-          echo "輸入：$v，Mac（main/project.yml）：$mac，Windows（claude/windows-wpf/Directory.Build.props）：$win"
+          echo "輸入：${v}，Mac（main/project.yml）：${mac}，Windows（claude/windows-wpf/Directory.Build.props）：$win"
           if [[ "$mac" != "$v" ]]; then
-            echo "::error::main 的 project.yml 版本是 $mac，不是 $v。請先改版本號再執行。"
+            echo "::error::main 的 project.yml 版本是 ${mac}，不是 ${v}。請先改版本號再執行。"
             exit 1
           fi
           if [[ "$win" != "$v" ]]; then
-            echo "::error::claude/windows-wpf 的 Directory.Build.props 版本是 $win，不是 $v。請先改版本號再執行。"
+            echo "::error::claude/windows-wpf 的 Directory.Build.props 版本是 ${win}，不是 ${v}。請先改版本號再執行。"
             exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
@@ -74,7 +74,7 @@ jobs:
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Voicecribe $VERSION" --notes-file "$notes"
           else
-            echo "::warning::找不到 $notes，改用 GitHub 自動產生的說明"
+            echo "::warning::找不到 ${notes}，改用 GitHub 自動產生的說明"
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Voicecribe $VERSION" --generate-notes
           fi
