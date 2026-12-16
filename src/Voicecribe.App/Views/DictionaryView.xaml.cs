@@ -19,7 +19,10 @@ public partial class DictionaryView : UserControl
         _services = services;
         InitializeComponent();
         _services.State.DictionaryChanged += Refresh;
-        _services.State.SettingsChanged += (_, _) => Refresh();
+        _services.State.SettingsChanged += (old, updated) =>
+        {
+            if (old.LlmSendDictionary != updated.LlmSendDictionary) UpdateDescription();
+        };
         Terms.SizeChanged += (_, e) => UpdateColumns(e.NewSize.Width);
         Refresh();
     }
@@ -32,12 +35,16 @@ public partial class DictionaryView : UserControl
         if (Terms.Tag is not int current || current != columns) Terms.Tag = columns;
     }
 
-    private void Refresh()
+    private void UpdateDescription()
     {
-        var settings = _services.State.Settings;
-        Description.Text = "加入人名、專有名詞或術語。" + (settings.LlmSendDictionary
+        Description.Text = "加入人名、專有名詞或術語。" + (_services.State.Settings.LlmSendDictionary
             ? "潤飾時會把這些詞送給文字模型，請它照這些寫法。"
             : "目前沒有送給文字模型；可以在「設定 → 服務 › ② 文字模型 › 進階設定」開啟「送出字典詞彙」。");
+    }
+
+    private void Refresh()
+    {
+        UpdateDescription();
 
         var query = SearchBox.Text.Trim();
         var terms = _services.State.Dictionary

@@ -23,6 +23,10 @@ public partial class HomeView : UserControl
     private readonly AppServices _services;
     private readonly HomeDashboard _dashboard;
     private BitmapSource? _shareImage;
+    /// <summary>看不到時有變動：等下次顯示再重畫。</summary>
+    private bool _dirty;
+    /// <summary>上次重畫的日期；跨過午夜時連續天數會變，要重畫。</summary>
+    private DateTime _builtOn;
 
     public HomeView(AppServices services)
     {
@@ -30,17 +34,31 @@ public partial class HomeView : UserControl
         InitializeComponent();
         _dashboard = new HomeDashboard(services);
         DashboardHost.Content = _dashboard;
-        _services.State.HistoryChanged += Refresh;
-        _services.State.SettingsChanged += (_, _) => Refresh();
+        _services.State.HistoryChanged += Invalidate;
+        // 只有打字速度和快捷鍵會影響首頁；其他設定改動不用重畫
+        _services.State.SettingsChanged += (old, updated) =>
+        {
+            if (old.TypingWpm != updated.TypingWpm || !old.DictationHotkeys.SequenceEqual(updated.DictationHotkeys))
+                Invalidate();
+        };
         IsVisibleChanged += (_, _) =>
         {
-            if (IsVisible) Refresh();
+            if (IsVisible && (_dirty || _builtOn != DateTime.Today)) Refresh();
         };
         Refresh();
     }
 
+    /// <summary>看得到就馬上重畫，看不到就記下來等顯示時再畫。</summary>
+    private void Invalidate()
+    {
+        if (IsVisible) Refresh();
+        else _dirty = true;
+    }
+
     private void Refresh()
     {
+        _dirty = false;
+        _builtOn = DateTime.Today;
         _dashboard.Refresh();
     }
 

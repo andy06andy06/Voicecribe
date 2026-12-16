@@ -91,9 +91,10 @@ public partial class SettingsWindow : Window
         base.OnClosing(e);
     }
 
-    private void OnSettingsChanged(AppSettings old, AppSettings updated) => LoadFromSettings();
+    private void OnSettingsChanged(AppSettings old, AppSettings updated) => LoadFromSettings(old);
 
-    private void LoadFromSettings()
+    /// <param name="old">改動前的設定；有給時只更新跟著改的部分（列舉麥克風、重建清單比較花時間）。</param>
+    private void LoadFromSettings(AppSettings? old = null)
     {
         _loading = true;
         var s = _services.State.Settings;
@@ -104,15 +105,18 @@ public partial class SettingsWindow : Window
         AppearanceDark.IsChecked = s.Appearance == AppearanceMode.Dark;
         MaxDurationBox.SelectedIndex = NearestIndex(MaxDurations, s.MaxRecordingSeconds);
 
-        var speeds = TypingSpeeds.ToList();
-        int wpm = (int)Math.Round(s.TypingWpm);
-        if (!speeds.Contains(wpm)) speeds.Add(wpm);
-        speeds.Sort();
-        TypingSpeedBox.ItemsSource = speeds.Select(v => $"{v} 字／分鐘").ToList();
-        TypingSpeedBox.Tag = speeds;
-        TypingSpeedBox.SelectedIndex = speeds.IndexOf(wpm);
+        if (old is null || old.TypingWpm != s.TypingWpm)
+        {
+            var speeds = TypingSpeeds.ToList();
+            int wpm = (int)Math.Round(s.TypingWpm);
+            if (!speeds.Contains(wpm)) speeds.Add(wpm);
+            speeds.Sort();
+            TypingSpeedBox.ItemsSource = speeds.Select(v => $"{v} 字／分鐘").ToList();
+            TypingSpeedBox.Tag = speeds;
+            TypingSpeedBox.SelectedIndex = speeds.IndexOf(wpm);
+        }
 
-        LoadMicrophones();
+        if (old is null || old.MicrophoneDeviceId != s.MicrophoneDeviceId) LoadMicrophones();
 
         TraditionalToggle.IsChecked = s.ConvertToTraditional;
         SoundsToggle.IsChecked = s.InteractionSounds;
@@ -135,7 +139,8 @@ public partial class SettingsWindow : Window
         PolishPromptSummary.Text = prompt.Length == 0 || prompt == AppSettings.DefaultPolishSystemPrompt ? "預設" : "已自訂";
         UpdatePipeline(s);
         UpdateEndpointPreview();
-        UpdateMicrophoneWarning();
+        // 讀登錄檔；視窗切回來（Activated）時也會檢查，設定改動時不用每次讀
+        if (old is null) UpdateMicrophoneWarning();
         _loading = false;
     }
 

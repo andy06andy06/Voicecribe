@@ -364,6 +364,12 @@ public static class SmokeTest
             {
                 using var tray = new TrayIcon(s);
                 Pump(TimeSpan.FromMilliseconds(200));
+                foreach (var mode in new[] { AppearanceMode.Light, AppearanceMode.Dark })
+                {
+                    ThemeManager.Apply(mode);
+                    tray.Flyout.Refresh();
+                    Capture(tray.Flyout, Path.Combine(outputDirectory, $"tray-flyout-{(mode == AppearanceMode.Dark ? "dark" : "light")}.png"), show: false);
+                }
             });
             Step("登入時自動啟動", () =>
             {

@@ -44,7 +44,10 @@ public partial class HistoryView : UserControl
         RetentionBox.ItemsSource = Retentions.Select(r => r.DisplayName()).ToList();
         SyncRetention();
         _services.State.HistoryChanged += Refresh;
-        _services.State.SettingsChanged += (_, _) => SyncRetention();
+        _services.State.SettingsChanged += (old, updated) =>
+        {
+            if (old.HistoryRetention != updated.HistoryRetention) SyncRetention();
+        };
         Refresh();
     }
 

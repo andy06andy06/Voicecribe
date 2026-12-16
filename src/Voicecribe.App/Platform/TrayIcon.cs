@@ -3,41 +3,31 @@ using Forms = System.Windows.Forms;
 
 namespace Voicecribe.App.Platform;
 
-/// <summary>系統匣圖示與右鍵選單。</summary>
+/// <summary>系統匣圖示：左鍵開主視窗，右鍵開卡片（TrayFlyout）。</summary>
 public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
-    private readonly Forms.ToolStripMenuItem _dictateItem;
+    private readonly TrayFlyout _flyout;
     private bool _balloonShown;
 
     public TrayIcon(AppServices services)
     {
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("開啟 Voicecribe", null, (_, _) => services.ShowMain());
-        _dictateItem = new Forms.ToolStripMenuItem("開始口述", null, (_, _) => services.Coordinator.Toggle());
-        menu.Items.Add(_dictateItem);
-        menu.Items.Add("複製最後的轉錄", null, (_, _) => services.Coordinator.CopyLastTranscript());
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("設定…", null, (_, _) => services.ShowSettings(null));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("結束 Voicecribe", null, (_, _) => services.Quit());
-
+        _flyout = new TrayFlyout(services);
         _icon = new Forms.NotifyIcon
         {
             Icon = LoadIcon(),
             Text = "Voicecribe",
-            ContextMenuStrip = menu,
             Visible = true,
         };
-        _icon.MouseClick += (_, e) =>
+        // 左鍵開主視窗；右鍵開自己畫的卡片（取代 Windows 原生的右鍵選單）
+        _icon.MouseUp += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left) services.ShowMain();
+            else if (e.Button == Forms.MouseButtons.Right) _flyout.Toggle();
         };
 
         services.Coordinator.StateChanged += state =>
         {
-            _dictateItem.Text = state == DictationState.Recording ? "結束口述" : "開始口述";
-            _dictateItem.Enabled = state != DictationState.Processing;
             _icon.Text = state switch
             {
                 DictationState.Recording => "Voicecribe – 口述中",
@@ -46,6 +36,9 @@ public sealed class TrayIcon : IDisposable
             };
         };
     }
+
+    /// <summary>右鍵卡片（測試截圖用）。</summary>
+    internal TrayFlyout Flyout => _flyout;
 
     /// <summary>第一次把主視窗關掉時，提醒程式還在系統匣。</summary>
     public void ShowStillRunningHint()
@@ -59,6 +52,7 @@ public sealed class TrayIcon : IDisposable
     {
         _icon.Visible = false;
         _icon.Dispose();
+        _flyout.CloseForExit();
     }
 
     private static System.Drawing.Icon LoadIcon()

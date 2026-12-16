@@ -640,6 +640,8 @@ public sealed class WaveformBars : StackPanel
     private readonly ScaleTransform[] _scales = new ScaleTransform[Heights.Length];
     private readonly bool _animated;
     private bool _running;
+    /// <summary>上一格的時間；動畫限制在每秒約 24 格，不用跟著螢幕更新率一直重畫。</summary>
+    private long _lastFrame;
 
     public WaveformBars(bool animated)
     {
@@ -695,7 +697,10 @@ public sealed class WaveformBars : StackPanel
     /// <summary>每條在 0.3～1 之間來回；速度與起點錯開，看起來像在收音。</summary>
     private void OnRendering(object? sender, EventArgs e)
     {
-        double time = Environment.TickCount64 / 1000.0;
+        long now = Environment.TickCount64;
+        if (now - _lastFrame < 40) return;
+        _lastFrame = now;
+        double time = now / 1000.0;
         for (int i = 0; i < _scales.Length; i++)
         {
             double period = 0.8 + (i % 5) * 0.13;

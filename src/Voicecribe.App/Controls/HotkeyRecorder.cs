@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using Voicecribe.App.Hotkeys;
 using Voicecribe.App.Theme;
 using Voicecribe.Core.Hotkeys;
+using Voicecribe.Core.Models;
 
 namespace Voicecribe.App.Controls;
 
@@ -80,9 +81,24 @@ public sealed class HotkeyRecorder : StackPanel
         Children.Add(line);
         Children.Add(_message);
 
-        _state.SettingsChanged += (_, _) => Rebuild();
-        Unloaded += (_, _) => StopRecording();
+        // 只在畫面上時監聽：設定視窗每開一次就建一個新的，關掉後要取消，不然舊的會一直跟著重建
+        Loaded += (_, _) =>
+        {
+            _state.SettingsChanged -= OnSettingsChanged;
+            _state.SettingsChanged += OnSettingsChanged;
+            Rebuild();
+        };
+        Unloaded += (_, _) =>
+        {
+            _state.SettingsChanged -= OnSettingsChanged;
+            StopRecording();
+        };
         Rebuild();
+    }
+
+    private void OnSettingsChanged(AppSettings old, AppSettings updated)
+    {
+        if (!old.DictationHotkeys.SequenceEqual(updated.DictationHotkeys)) Rebuild();
     }
 
     public void StopRecording()
