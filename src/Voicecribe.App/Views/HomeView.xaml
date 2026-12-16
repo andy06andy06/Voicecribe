@@ -13,9 +13,7 @@
                             <TextBlock Text="分享" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                        <TextBlock Text="說話，不要打字" FontSize="44" FontWeight="ExtraBold" />
-                    </Viewbox>
+                    <TextBlock Text="首頁" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
                 </DockPanel>
 
                 <ContentControl x:Name="DashboardHost" Margin="0,20,0,0" Focusable="False" />
