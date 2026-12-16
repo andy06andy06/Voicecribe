@@ -30,17 +30,24 @@ public sealed class KeyboardHook : IDisposable
     private uint _threadId;
     private bool _escapeConsumed;
 
-    public KeyboardHook(IEnumerable<HotkeyCombo> combos)
+    public KeyboardHook(IEnumerable<HotkeyCombo> combos, IEnumerable<HotkeyCombo>? askCombos = null)
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
         Matcher = new HotkeyMatcher(combos);
+        AskMatcher = new HotkeyMatcher(askCombos ?? [HotkeyCombo.DefaultAsk]);
         _proc = Callback;
     }
 
     private HotkeyMatcher Matcher { get; }
 
+    /// <summary>直接問的快捷鍵。和口述的分開判斷：按 Right Ctrl + Right Alt 時，口述的 Right Alt 不會觸發（按過的鍵不同）。</summary>
+    private HotkeyMatcher AskMatcher { get; }
+
     /// <summary>按下口述快捷鍵。</summary>
     public event Action? Triggered;
+
+    /// <summary>按下直接問快捷鍵。</summary>
+    public event Action? AskTriggered;
 
     /// <summary>按下 Esc，而且 <see cref="ShouldConsumeEscape"/> 回傳 true。</summary>
     public event Action? EscapePressed;
@@ -105,9 +112,23 @@ public sealed class KeyboardHook : IDisposable
         }
     }
 
+    public void UpdateAskCombos(IEnumerable<HotkeyCombo> combos)
+    {
+        var list = combos.ToList();
+        lock (_matcherLock)
+        {
+            AskMatcher.Combos = list;
+            AskMatcher.Reset();
+        }
+    }
+
     public void ResetMatcher()
     {
-        lock (_matcherLock) Matcher.Reset();
+        lock (_matcherLock)
+        {
+            Matcher.Reset();
+            AskMatcher.Reset();
+        }
     }
 
     public void Dispose()
@@ -183,21 +204,27 @@ public sealed class KeyboardHook : IDisposable
         }
 
         double time = info.time / 1000.0;
-        HotkeyAction action;
+        HotkeyAction action, askAction;
         lock (_matcherLock)
+        {
             action = isDown ? Matcher.KeyDown(vk, isRepeat, time) : Matcher.KeyUp(vk, time);
+            askAction = isDown ? AskMatcher.KeyDown(vk, isRepeat, time) : AskMatcher.KeyUp(vk, time);
+        }
 
         bool isModifier = ModifierKeys.FromVirtualKey(vk) is not null;
-        if (action.SuppressMenu || (action.Trigger && !isModifier))
+        bool anyTrigger = action.Trigger || askAction.Trigger;
+        if (action.SuppressMenu || askAction.SuppressMenu || (anyTrigger && !isModifier))
         {
             // 先送出一個沒作用的按鍵，Alt／Win 放開時就不會打開選單列或開始功能表
             SendMaskKey();
         }
         if (action.Trigger)
             _dispatcher.BeginInvoke(() => Triggered?.Invoke());
+        if (askAction.Trigger)
+            _dispatcher.BeginInvoke(() => AskTriggered?.Invoke());
 
         // 修飾鍵不能攔，否則系統會以為它一直按著
-        return action.Consume && !isModifier;
+        return (action.Consume || askAction.Consume) && !isModifier;
     }
 
     private static void SendMaskKey()

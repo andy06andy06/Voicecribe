@@ -54,7 +54,8 @@ public static class TextInserter
         return await RetryAsync(() => Clipboard.SetDataObject(data, copy: true));
     }
 
-    private static DataObject? Snapshot()
+    /// <summary>複製目前剪貼簿的內容（拿得到的格式）。</summary>
+    internal static DataObject? Snapshot()
     {
         try
         {
@@ -84,7 +85,7 @@ public static class TextInserter
         }
     }
 
-    private static Task<bool> RestoreAsync(DataObject saved) =>
+    internal static Task<bool> RestoreAsync(DataObject saved) =>
         RetryAsync(() => Clipboard.SetDataObject(saved, copy: true));
 
     private static async Task<bool> RetryAsync(Action action)
@@ -105,7 +106,7 @@ public static class TextInserter
         return false;
     }
 
-    private static async Task WaitForModifiersReleasedAsync(TimeSpan timeout)
+    internal static async Task WaitForModifiersReleasedAsync(TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)

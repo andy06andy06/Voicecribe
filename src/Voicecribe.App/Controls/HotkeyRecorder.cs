@@ -9,7 +9,8 @@ namespace Voicecribe.App.Controls;
 
 /// <summary>
 /// 顯示與錄製口述快捷鍵（可以有多組）。每組一個框（按鍵膠囊＋✕），框的右邊是「再加一個」。
-/// 在框上按右鍵可以還原成預設的 Right Alt。
+/// 在框上按右鍵可以還原成預設（口述：Right Alt；直接問：Right Ctrl + Right Alt）。
+/// 口述和直接問各用一個；兩邊不能設成同一組。
 /// 按一下框：錄到的按鍵取代這一組；按「再加一個」：錄到的按鍵新增一組。
 /// 錄製時暫時接管全域鍵盤 hook；按 Esc 或再按一下同一個框取消。
 /// </summary>
@@ -37,10 +38,14 @@ public sealed class HotkeyRecorder : StackPanel
     /// <summary>錄製中那個框裡的提示文字。</summary>
     private TextBlock? _prompt;
 
-    public HotkeyRecorder(KeyboardHook hook, AppState state)
+    /// <summary>true：直接問的快捷鍵；false：口述的快捷鍵。</summary>
+    private readonly bool _ask;
+
+    public HotkeyRecorder(KeyboardHook hook, AppState state, bool ask = false)
     {
         _hook = hook;
         _state = state;
+        _ask = ask;
 
         _addButton = new Button
         {
@@ -52,11 +57,11 @@ public sealed class HotkeyRecorder : StackPanel
         };
         _addButton.Click += (_, _) => ToggleRecording(AddTarget);
 
-        var reset = new MenuItem { Header = "還原成 Right Alt" };
+        var reset = new MenuItem { Header = "還原成 " + DefaultCombo.DisplayName };
         reset.Click += (_, _) =>
         {
             StopRecording();
-            _state.UpdateSettings(s => s with { DictationHotkeys = [HotkeyCombo.RightAlt] });
+            _state.UpdateSettings(s => With(s, [DefaultCombo]));
             ShowMessage(null);
         };
         _rows.ContextMenu = new ContextMenu { Items = { reset } };
@@ -98,8 +103,21 @@ public sealed class HotkeyRecorder : StackPanel
 
     private void OnSettingsChanged(AppSettings old, AppSettings updated)
     {
-        if (!old.DictationHotkeys.SequenceEqual(updated.DictationHotkeys)) Rebuild();
+        if (!Hotkeys(old).SequenceEqual(Hotkeys(updated))) Rebuild();
     }
+
+    private HotkeyCombo DefaultCombo => _ask ? HotkeyCombo.DefaultAsk : HotkeyCombo.RightAlt;
+
+    /// <summary>這個框管理的快捷鍵清單。</summary>
+    private List<HotkeyCombo> Hotkeys(AppSettings s) => _ask ? s.AskHotkeys : s.DictationHotkeys;
+
+    /// <summary>另一個功能用掉的快捷鍵（不能重複）。</summary>
+    private List<HotkeyCombo> Reserved(AppSettings s) => _ask ? s.DictationHotkeys : s.AskHotkeys;
+
+    private string ReservedLabel => _ask ? "口述" : "直接問";
+
+    private AppSettings With(AppSettings s, List<HotkeyCombo> list) =>
+        _ask ? s with { AskHotkeys = list } : s with { DictationHotkeys = list };
 
     public void StopRecording()
     {
@@ -124,8 +142,12 @@ public sealed class HotkeyRecorder : StackPanel
         }
     }
 
+    /// <summary>開始錄製（設定視窗用來停掉另一個快捷鍵框的錄製）。</summary>
+    public event Action? RecordingStarted;
+
     private void StartRecording(int target)
     {
+        RecordingStarted?.Invoke();
         _held.Clear();
         _peak.Clear();
         _target = target;
@@ -181,7 +203,12 @@ public sealed class HotkeyRecorder : StackPanel
             ShowMessage($"「{combo.DisplayName}」不能當快捷鍵：一般按鍵需要搭配 Ctrl、Alt、Shift 或 Win（F1–F24 可以單獨使用）。", isError: true);
             return;
         }
-        var current = _state.Settings.DictationHotkeys;
+        if (Reserved(_state.Settings).Contains(combo))
+        {
+            ShowMessage($"「{combo.DisplayName}」已經用在{ReservedLabel}了。", isError: true);
+            return;
+        }
+        var current = Hotkeys(_state.Settings);
         var replacing = target is int i && i >= 0 && i < current.Count ? i : (int?)null;
         if (current.Where((_, index) => index != replacing).Contains(combo))
         {
@@ -192,16 +219,16 @@ public sealed class HotkeyRecorder : StackPanel
         {
             _state.UpdateSettings(s =>
             {
-                var list = s.DictationHotkeys.ToList();
+                var list = Hotkeys(s).ToList();
                 if (r < list.Count) list[r] = combo;
                 else list.Add(combo);
-                return s with { DictationHotkeys = list };
+                return With(s, list);
             });
             ShowMessage($"已改成「{combo.DisplayName}」。", isError: false);
         }
         else
         {
-            _state.UpdateSettings(s => s with { DictationHotkeys = [.. s.DictationHotkeys, combo] });
+            _state.UpdateSettings(s => With(s, [.. Hotkeys(s), combo]));
             ShowMessage($"已加入「{combo.DisplayName}」。", isError: false);
         }
     }
@@ -218,7 +245,7 @@ public sealed class HotkeyRecorder : StackPanel
     {
         _rows.Children.Clear();
         _prompt = null;
-        var hotkeys = _state.Settings.DictationHotkeys;
+        var hotkeys = Hotkeys(_state.Settings);
         var previous = _shown;
         _shown = [.. hotkeys];
         for (var index = 0; index < hotkeys.Count; index++)
@@ -293,7 +320,7 @@ public sealed class HotkeyRecorder : StackPanel
                 e.Handled = true;
                 remove.IsEnabled = false;
                 Motion.CollapseAway(box, () =>
-                    _state.UpdateSettings(s => s with { DictationHotkeys = s.DictationHotkeys.Where(h => !h.Equals(target)).ToList() }));
+                    _state.UpdateSettings(s => With(s, Hotkeys(s).Where(h => !h.Equals(target)).ToList())));
             };
             grid.Children.Add(remove);
         }

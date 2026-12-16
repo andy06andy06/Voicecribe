@@ -145,6 +145,15 @@
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
+                            <DockPanel Margin="0,16,0,16" LastChildFill="True">
+                                <ContentControl x:Name="AskHotkeyHost" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Focusable="False" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="直接問" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Style="{StaticResource SettingsDetail}" TextWrapping="Wrap"
+                                               Text="選取文字後按下，口述問題，回答顯示在浮動卡片。" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource DividerLine}" />
                             <DockPanel Style="{StaticResource Row}">
                                 <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center" SelectionChanged="OnLanguageChanged" />
                                 <StackPanel VerticalAlignment="Center">
@@ -320,7 +329,7 @@
                         </Border>
                     </Grid>
                     <TextBlock Style="{StaticResource SettingsCaption}" Margin="4,10,0,0" TextWrapping="Wrap"
-                               Text="錄音只送到 ① 的伺服器，不會存檔。轉寫出來的文字會送到 ② 的伺服器潤飾；潤飾失敗時插入原文。" />
+                               Text="錄音只送到 ① 的伺服器，不會存檔。轉寫出來的文字會送到 ② 的伺服器潤飾；潤飾失敗時插入原文。直接問的問題和選取的文字只送到 ② 的伺服器。" />
 
                     <!-- ① 語音轉文字模型 -->
                     <StackPanel Orientation="Horizontal" Margin="4,30,0,10">
@@ -405,7 +414,7 @@
                             <TextBlock x:Name="LlmSectionBadgeText" Text="2" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <TextBlock Text="文字模型" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
-                        <TextBlock Text="用來潤飾轉寫結果" Style="{StaticResource SettingsCaption}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="潤飾轉寫結果、回答直接問" Style="{StaticResource SettingsCaption}" Margin="10,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <Border Style="{StaticResource Card}" Padding="22,8">
                         <StackPanel>
@@ -494,6 +503,34 @@
                                         <TextBox x:Name="PolishPromptBox" Height="190" AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap"
                                                  VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" LostFocus="OnPolishPromptLostFocus"
                                                  AutomationProperties.Name="潤飾指示" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource DividerLine}" />
+                                <ToggleButton x:Name="AskPromptToggle" Style="{StaticResource DisclosureRow}" IsChecked="False"
+                                              Checked="OnAskPromptToggled" Unchecked="OnAskPromptToggled"
+                                              AutomationProperties.Name="直接問指示（System Prompt）">
+                                    <DockPanel Style="{StaticResource Row}">
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}" Margin="12,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <RotateTransform x:Name="AskPromptChevronRotation" Angle="0" />
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                        <TextBlock x:Name="AskPromptSummary" DockPanel.Dock="Right" Style="{StaticResource SettingsDetail}" Margin="16,0,0,0"
+                                                   VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="直接問指示（System Prompt）" Style="{StaticResource RowTitle}" />
+                                            <TextBlock Text="告訴文字模型怎麼回答直接問的問題。通常不用改。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </ToggleButton>
+                                <Border x:Name="AskPromptPanel" Background="{DynamicResource SubRowBg}" Margin="-22,0" Padding="52,8,22,14" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <Button HorizontalAlignment="Right" Style="{StaticResource LinkButton}" Content="還原預設" Margin="0,0,0,8"
+                                                Click="OnResetAskPrompt" />
+                                        <TextBox x:Name="AskPromptBox" Height="190" AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap"
+                                                 VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" LostFocus="OnAskPromptLostFocus"
+                                                 AutomationProperties.Name="直接問指示" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource DividerLine}" />

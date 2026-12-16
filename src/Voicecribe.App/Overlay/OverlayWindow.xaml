@@ -16,6 +16,10 @@
         <SolidColorBrush x:Key="HudButtonHover" Color="#40FFFFFF" />
         <SolidColorBrush x:Key="HudAccent" Color="#338CED" />
         <SolidColorBrush x:Key="HudDanger" Color="#EB6263" />
+        <SolidColorBrush x:Key="HudBadgeBg" Color="#40338CED" />
+        <SolidColorBrush x:Key="HudBadgeText" Color="#A9C6FF" />
+        <SolidColorBrush x:Key="HudSubtle" Color="#14FFFFFF" />
+        <SolidColorBrush x:Key="HudDivider" Color="#1FFFFFFF" />
 
         <Style x:Key="HudCircleButton" TargetType="Button">
             <Setter Property="Width" Value="30" />
@@ -147,6 +151,21 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Button x:Name="CancelButton" Style="{StaticResource HudCircleButton}" Content="&#xE711;"
                         ToolTip="取消（Esc）" Click="OnCancelClick" />
+                <!-- 直接問：「問答」標籤，以及「已附上選取內容」（✕ 可以不附上） -->
+                <Border x:Name="AskBadge" Visibility="Collapsed" CornerRadius="9" Padding="8,2" Margin="8,0,0,0"
+                        Background="{StaticResource HudBadgeBg}" VerticalAlignment="Center">
+                    <TextBlock Text="問答" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource HudBadgeText}" />
+                </Border>
+                <Border x:Name="SelectionChip" Visibility="Collapsed" CornerRadius="9" Padding="8,2,3,2" Margin="6,0,0,0"
+                        Background="{StaticResource HudButton}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE723;" FontSize="11"
+                                   Foreground="{StaticResource HudSecondary}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                        <TextBlock Text="已附上選取內容" FontSize="12" Foreground="{StaticResource HudText}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource HudCircleButton}" Width="18" Height="18" FontSize="7" Background="Transparent"
+                                Content="&#xE711;" Margin="4,0,0,0" ToolTip="不要附上選取內容" Click="OnDetachSelectionClick" />
+                    </StackPanel>
+                </Border>
                 <Grid Width="112" Height="30" Margin="8,0">
                     <StackPanel x:Name="Bars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <TextBlock x:Name="ThinkingText" Text="Thinking" FontSize="14" FontWeight="SemiBold"
@@ -198,6 +217,45 @@
                 </Border.RenderTransform>
             </Border>
             </Grid>
+        </Border>
+
+        <!-- 直接問的回答卡片 -->
+        <Border x:Name="AnswerCard" Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}"
+                BorderThickness="1" CornerRadius="14" Padding="16,12" Width="520" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.35" />
+            </Border.Effect>
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource HudCircleButton}" Width="24" Height="24" FontSize="9"
+                            Background="Transparent" Content="&#xE711;" ToolTip="關閉（Esc）" VerticalAlignment="Top"
+                            Click="OnAnswerCloseClick" />
+                    <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" Text="&#xE8F2;" FontSize="14"
+                               Foreground="{StaticResource HudBadgeText}" Margin="0,3,10,0" VerticalAlignment="Top" />
+                    <TextBlock x:Name="AnswerQuestion" Foreground="{StaticResource HudText}" FontWeight="SemiBold" FontSize="14"
+                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40" Margin="0,1,8,0" />
+                </DockPanel>
+                <Border x:Name="AnswerSelection" Visibility="Collapsed" Margin="24,8,0,0" CornerRadius="8"
+                        Background="{StaticResource HudSubtle}" Padding="10,6" Cursor="Hand" ToolTip="按一下展開或收合"
+                        MouseLeftButtonUp="OnAnswerSelectionClick">
+                    <TextBlock x:Name="AnswerSelectionText" Foreground="{StaticResource HudSecondary}" FontSize="12"
+                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="17"
+                               LineStackingStrategy="BlockLineHeight" MaxHeight="17" />
+                </Border>
+                <Border Height="1" Background="{StaticResource HudDivider}" Margin="0,10,0,10" />
+                <TextBlock x:Name="AnswerStatus" Foreground="{StaticResource HudSecondary}" TextWrapping="Wrap" FontSize="14"
+                           Visibility="Collapsed" />
+                <ScrollViewer x:Name="AnswerScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Focusable="False" MaxHeight="200">
+                    <TextBlock x:Name="AnswerText" Foreground="{StaticResource HudText}" FontSize="14" TextWrapping="Wrap"
+                               LineHeight="22" Margin="0,0,6,0" />
+                </ScrollViewer>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                    <Button x:Name="AnswerCopyButton" Style="{StaticResource HudTextButton}" Content="複製" Click="OnAnswerCopyClick" />
+                    <Button Style="{StaticResource HudTextButton}" Content="關閉" Margin="8,0,0,0" Click="OnAnswerCloseClick" />
+                </StackPanel>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>

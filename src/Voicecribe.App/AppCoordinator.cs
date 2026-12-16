@@ -1,3 +1,4 @@
+using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using Voicecribe.App.Audio;
@@ -20,7 +21,18 @@ public enum DictationState
     Processing,
 }
 
-/// <summary>口述流程：快捷鍵 → 錄音 → 轉文字 → 插入或顯示複製卡片。只在 UI 執行緒上使用。</summary>
+/// <summary>這次錄音是口述（插入文字）還是直接問（回答顯示在卡片）。</summary>
+public enum CaptureMode
+{
+    Dictation,
+    Ask,
+}
+
+/// <summary>
+/// 口述流程：快捷鍵 → 錄音 → 轉文字 → 插入或顯示複製卡片。
+/// 直接問：快捷鍵 → 取得選取的文字 → 錄音 → 轉文字 → 問文字模型 → 回答逐字顯示在卡片。
+/// 只在 UI 執行緒上使用。
+/// </summary>
 public sealed class AppCoordinator : IDisposable
 {
     /// <summary>短於這個長度的錄音當作誤觸。</summary>
@@ -40,6 +52,19 @@ public sealed class AppCoordinator : IDisposable
     private PendingDictation? _undoable;
     private int _session;
 
+    // 直接問
+    private CaptureMode _mode = CaptureMode.Dictation;
+    private string? _askSelection;
+    /// <summary>正在取得選取的文字（模擬 Ctrl+C 要等一下），這段時間忽略快捷鍵。</summary>
+    private bool _grabbing;
+    /// <summary>回答卡片開著。鍵盤 hook 執行緒也會讀取（判斷要不要攔 Esc）。</summary>
+    private volatile bool _answerVisible;
+    private bool _askStreaming;
+    private bool _askFailed;
+    private string _askQuestion = "";
+    private string _askAnswer = "";
+    private CancellationTokenSource? _askCts;
+
     private sealed record PendingDictation(AudioPayload Audio, ForegroundAppInfo Target);
 
     public AppCoordinator(AppState state, KeyboardHook hook, OverlayWindow overlay)
@@ -49,8 +74,13 @@ public sealed class AppCoordinator : IDisposable
         _overlay = overlay;
 
         _hook.Triggered += Toggle;
-        _hook.EscapePressed += Cancel;
-        _hook.ShouldConsumeEscape = () => State != DictationState.Idle;
+        _hook.AskTriggered += ToggleAsk;
+        _hook.EscapePressed += OnEscape;
+        _hook.ShouldConsumeEscape = () => State != DictationState.Idle || _answerVisible;
+
+        _overlay.DetachSelectionRequested += DetachSelection;
+        _overlay.AnswerCopyRequested += CopyAnswer;
+        _overlay.AnswerCloseRequested += CloseAnswer;
 
         _overlay.CancelRequested += Cancel;
         _overlay.DoneRequested += () =>
@@ -79,17 +109,26 @@ public sealed class AppCoordinator : IDisposable
 
     public event Action<DictationState>? StateChanged;
 
-    /// <summary>最後一次轉錄的文字（給「複製最後的轉錄」）。</summary>
-    public string? LastTranscript => _state.History.FirstOrDefault()?.Text;
+    /// <summary>最後一筆紀錄要複製的文字（給「複製最後的轉錄」）：口述是轉錄，直接問是回答。</summary>
+    public string? LastTranscript => _state.History.FirstOrDefault()?.CopyText;
 
+    /// <summary>口述快捷鍵。</summary>
     public void Toggle()
     {
+        if (_grabbing) return;
+        if (AnswerShowing)
+        {
+            // 回答還在產生時不打斷；已經回答完就關掉卡片，直接開始口述
+            if (_askStreaming) return;
+            CloseAnswer();
+        }
         switch (State)
         {
             case DictationState.Idle:
                 Start();
                 break;
             case DictationState.Recording:
+                if (_mode == CaptureMode.Ask) return; // 直接問錄音中，要用直接問的快捷鍵結束
                 _ = FinishAsync();
                 break;
             case DictationState.Processing:
@@ -97,11 +136,56 @@ public sealed class AppCoordinator : IDisposable
         }
     }
 
-    public void Start()
+    /// <summary>直接問快捷鍵：開始（先取得選取的文字）或結束錄音；回答卡片開著時關掉卡片。</summary>
+    public void ToggleAsk()
+    {
+        if (_grabbing) return;
+        if (AnswerShowing)
+        {
+            CloseAnswer();
+            return;
+        }
+        switch (State)
+        {
+            case DictationState.Idle:
+                _ = StartAskAsync();
+                break;
+            case DictationState.Recording:
+                if (_mode == CaptureMode.Ask) _ = FinishAsync();
+                break;
+            case DictationState.Processing:
+                break;
+        }
+    }
+
+    private async Task StartAskAsync()
+    {
+        _grabbing = true;
+        string? selection = null;
+        try
+        {
+            selection = await SelectionGrabber.GrabAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("取得選取的文字失敗", ex);
+        }
+        finally
+        {
+            _grabbing = false;
+        }
+        StartCapture(CaptureMode.Ask, string.IsNullOrWhiteSpace(selection) ? null : selection);
+    }
+
+    public void Start() => StartCapture(CaptureMode.Dictation, null);
+
+    private void StartCapture(CaptureMode mode, string? selection)
     {
         if (State != DictationState.Idle) return;
         var settings = _state.Settings;
         _undoable = null;
+        _mode = mode;
+        _askSelection = selection;
         _target = ForegroundApp.Capture();
 
         if (MicrophonePermission.IsBlocked())
@@ -124,7 +208,7 @@ public sealed class AppCoordinator : IDisposable
         _session++;
         _recordingStarted = DateTime.UtcNow;
         SetState(DictationState.Recording);
-        _overlay.ShowListening();
+        _overlay.ShowListening(asking: mode == CaptureMode.Ask, selection);
 
         if (settings.InteractionSounds) Sounds.PlayStart();
         if (settings.MuteWhileDictating)
@@ -172,14 +256,39 @@ public sealed class AppCoordinator : IDisposable
             return;
         }
 
-        await ProcessAsync(new PendingDictation(audio, _target));
+        if (_mode == CaptureMode.Ask) await ProcessAskAsync(audio, _target);
+        else await ProcessAsync(new PendingDictation(audio, _target));
     }
 
-    /// <summary>Esc 或 ✕：取消錄音或轉錄，可以在 4 秒內撤銷。</summary>
+    /// <summary>Esc：回答卡片開著時關掉卡片，否則取消錄音或轉錄。</summary>
+    private void OnEscape()
+    {
+        if (State == DictationState.Idle && _answerVisible) CloseAnswer();
+        else Cancel();
+    }
+
+    /// <summary>Esc 或 ✕：取消錄音或轉錄，可以在 4 秒內撤銷（直接問不能撤銷）。</summary>
     public async void Cancel()
     {
         switch (State)
         {
+            case DictationState.Recording when _mode == CaptureMode.Ask:
+            {
+                _maxDurationTimer.Stop();
+                SetState(DictationState.Processing);
+                try
+                {
+                    await _recorder.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("取消時停止錄音失敗", ex);
+                }
+                _muter.Restore();
+                SetState(DictationState.Idle);
+                _overlay.ShowToast(ToastKind.Info, "已取消提問。");
+                break;
+            }
             case DictationState.Recording:
             {
                 _maxDurationTimer.Stop();
@@ -220,6 +329,7 @@ public sealed class AppCoordinator : IDisposable
     public void Dispose()
     {
         _processing?.Cancel();
+        _askCts?.Cancel();
         _recorder.Dispose();
         _muter.Restore();
     }
@@ -235,6 +345,183 @@ public sealed class AppCoordinator : IDisposable
 
     /// <summary>只給自我檢查用：按下「撤銷」。</summary>
     internal void UndoForTesting() => Undo();
+
+    /// <summary>只給自我檢查用：跳過取得選取文字與錄音，直接用這段音訊和選取內容跑直接問。</summary>
+    internal async Task AskForTestingAsync(AudioPayload audio, string? selection)
+    {
+        if (State != DictationState.Idle) return;
+        _mode = CaptureMode.Ask;
+        _askSelection = selection;
+        SetState(DictationState.Processing);
+        _overlay.ShowThinking();
+        await ProcessAskAsync(audio, ForegroundApp.Capture());
+    }
+
+    /// <summary>只給自我檢查用：回答卡片是否開著。</summary>
+    internal bool IsAnswerVisibleForTesting => _answerVisible;
+
+    // ---- 直接問 ----
+
+    /// <summary>回答卡片真的還在畫面上（可能被其他提示卡片換掉了）。</summary>
+    private bool AnswerShowing
+    {
+        get
+        {
+            if (_answerVisible && !_overlay.IsShowingAnswer)
+            {
+                _askCts?.Cancel();
+                _answerVisible = false;
+                _askStreaming = false;
+            }
+            return _answerVisible;
+        }
+    }
+
+    private async Task ProcessAskAsync(AudioPayload audio, ForegroundAppInfo target)
+    {
+        var settings = _state.Settings;
+        var selection = _askSelection;
+        string question;
+        using (var cts = new CancellationTokenSource())
+        {
+            _processing = cts;
+            try
+            {
+                var request = new TranscriptionRequest(audio, settings.Language);
+                question = (await CreateProvider(settings).TranscribeAsync(request, cts.Token)).Trim();
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                SetState(DictationState.Idle);
+                _overlay.ShowToast(ToastKind.Info, "已取消提問。");
+                return;
+            }
+            catch (SttException ex)
+            {
+                Log.Error("直接問：轉文字失敗", ex);
+                EndWithError(ex.Message);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("直接問：轉文字失敗", ex);
+                EndWithError("轉文字失敗：" + ex.Message);
+                return;
+            }
+            finally
+            {
+                _processing = null;
+            }
+        }
+
+        if (settings.ShouldConvertToTraditional) question = ToTraditional(question);
+        if (question.Length == 0)
+        {
+            SetState(DictationState.Idle);
+            _overlay.ShowToast(ToastKind.Info, "沒有偵測到語音。");
+            return;
+        }
+
+        SetState(DictationState.Idle);
+        _askQuestion = question;
+        _askAnswer = "";
+        _askFailed = false;
+        _askStreaming = true;
+        _answerVisible = true;
+        _overlay.ShowAnswer(question, selection);
+
+        var askCts = new CancellationTokenSource();
+        _askCts = askCts;
+        var raw = new StringBuilder();
+        long lastUpdate = 0;
+        try
+        {
+            var request = new ChatRequest(settings.EffectiveAskSystemPrompt, AskPrompt.UserMessage(question, selection));
+            await foreach (var piece in CreateLlmProvider(settings).StreamAsync(request, askCts.Token))
+            {
+                raw.Append(piece);
+                long now = Environment.TickCount64;
+                if (now - lastUpdate < 50) continue; // 太頻繁地重畫會卡
+                lastUpdate = now;
+                var partial = raw.ToString();
+                _overlay.UpdateAnswer(settings.ShouldConvertToTraditional ? ToTraditional(partial) : partial, streaming: true);
+            }
+
+            var answer = raw.ToString().Trim();
+            if (settings.ShouldConvertToTraditional) answer = ToTraditional(answer);
+            _askStreaming = false;
+            if (answer.Length == 0) throw LlmException.EmptyResponse();
+            _askAnswer = answer;
+            _overlay.UpdateAnswer(answer, streaming: false);
+            _state.AddHistory(new HistoryEntry
+            {
+                Date = DateTimeOffset.Now,
+                Kind = HistoryKind.Ask,
+                Text = question,
+                Answer = answer,
+                Duration = audio.Duration,
+                AppName = target.DisplayName,
+                AppId = target.ProcessName,
+            });
+        }
+        catch (OperationCanceledException) when (askCts.IsCancellationRequested)
+        {
+            // 使用者關掉了卡片
+        }
+        catch (Exception ex)
+        {
+            Log.Error("直接問：文字模型回答失敗", ex);
+            _askFailed = true;
+            if (_answerVisible && _askCts == askCts)
+                _overlay.ShowAnswerError(ex is LlmException ? ex.Message : "文字模型回答失敗：" + ex.Message);
+        }
+        finally
+        {
+            _askStreaming = false;
+            if (_askCts == askCts) _askCts = null;
+            askCts.Dispose();
+        }
+    }
+
+    /// <summary>簡轉繁；失敗時用原文，不要讓內容消失。</summary>
+    private static string ToTraditional(string text)
+    {
+        try
+        {
+            return ChineseConverter.SimplifiedToTaiwan.Convert(text);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("簡轉繁失敗，改用原本的文字", ex);
+            return text;
+        }
+    }
+
+    /// <summary>關掉回答卡片；回答還在產生的話停止。</summary>
+    public void CloseAnswer()
+    {
+        _askCts?.Cancel();
+        _askStreaming = false;
+        if (!_answerVisible) return;
+        _answerVisible = false;
+        if (_overlay.IsShowingAnswer) _overlay.HideOverlay();
+    }
+
+    /// <summary>直接問錄音中：不附上選取的文字。</summary>
+    public void DetachSelection()
+    {
+        if (State != DictationState.Recording || _mode != CaptureMode.Ask) return;
+        _askSelection = null;
+        _overlay.HideSelectionChip();
+    }
+
+    /// <summary>複製回答；回答失敗時複製問題（可以貼到別的地方再問）。</summary>
+    public async void CopyAnswer()
+    {
+        var text = _askFailed || _askAnswer.Length == 0 ? _askQuestion : _askAnswer;
+        if (text.Length == 0) return;
+        if (await TextInserter.CopyAsync(text)) _overlay.ShowAnswerCopied();
+    }
 
     private void ShowCancelled(PendingDictation? pending)
     {

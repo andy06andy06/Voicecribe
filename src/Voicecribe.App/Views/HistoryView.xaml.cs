@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,19 +13,49 @@ namespace Voicecribe.App.Views;
 
 public sealed record HistoryHeader(string Title);
 
-public sealed record HistoryRow(HistoryEntry Entry)
+public sealed class HistoryRow(HistoryEntry entry) : INotifyPropertyChanged
 {
+    /// <summary>回答收合時最多顯示兩行。</summary>
+    private const double CollapsedAnswerHeight = 40;
+    private bool _expanded;
+
+    public HistoryEntry Entry { get; } = entry;
     public string Time => Entry.Date.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
     public string Text => Entry.Text;
+    public bool IsAsk => Entry.Kind == HistoryKind.Ask;
+    public string Answer => Entry.Answer ?? "";
+    public Visibility AskVisibility => IsAsk ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>回答可能超過兩行時才顯示「展開回答」。</summary>
+    public Visibility ExpandVisibility => IsAsk && (Answer.Length > 60 || Answer.Contains('\n')) ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool Expanded
+    {
+        get => _expanded;
+        set
+        {
+            if (_expanded == value) return;
+            _expanded = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AnswerMaxHeight)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpandLabel)));
+        }
+    }
+
+    public double AnswerMaxHeight => _expanded ? double.PositiveInfinity : CollapsedAnswerHeight;
+    public string ExpandLabel => _expanded ? "收合" : "展開回答";
+
     public string Detail
     {
         get
         {
-            var parts = new List<string> { $"{WordCounter.Count(Entry.Text)} 字" };
+            var parts = new List<string>();
+            if (IsAsk) parts.Add("直接問");
+            parts.Add($"{WordCounter.Count(Entry.Text)} 字");
             if (Entry.Duration > 0) parts.Add($"{Entry.Duration:0.#} 秒");
             return string.Join(" · ", parts);
         }
     }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 public partial class HistoryView : UserControl
@@ -35,6 +66,8 @@ public partial class HistoryView : UserControl
 
     private readonly AppServices _services;
     private bool _updatingRetention;
+    /// <summary>只顯示某一種紀錄；null 是全部。</summary>
+    private HistoryKind? _kindFilter;
 
     public HistoryView(AppServices services)
     {
@@ -61,7 +94,7 @@ public partial class HistoryView : UserControl
     private void Refresh()
     {
         var all = _services.State.History;
-        var entries = HistoryLog.Search(all, SearchBox.Text);
+        var entries = HistoryLog.Search(HistoryLog.Filter(all, _kindFilter), SearchBox.Text);
         var items = new List<object>(entries.Count + 32);
         var today = DateTime.Today;
         DateTime? currentDay = null;
@@ -87,6 +120,16 @@ public partial class HistoryView : UserControl
             EmptyText.Text = $"還沒有任何紀錄。\n按一下 {_services.State.Settings.PrimaryHotkeyName} 開始口述。";
             EmptyText.Visibility = Visibility.Visible;
         }
+        else if (entries.Count == 0 && SearchBox.Text.Trim().Length == 0 && _kindFilter == HistoryKind.Ask)
+        {
+            EmptyText.Text = $"還沒有問答紀錄。\n選取文字後按 {_services.State.Settings.PrimaryAskHotkeyName}，說出你的問題。";
+            EmptyText.Visibility = Visibility.Visible;
+        }
+        else if (entries.Count == 0 && SearchBox.Text.Trim().Length == 0 && _kindFilter == HistoryKind.Dictation)
+        {
+            EmptyText.Text = "還沒有口述紀錄。";
+            EmptyText.Visibility = Visibility.Visible;
+        }
         else if (entries.Count == 0)
         {
             EmptyText.Text = "找不到符合的紀錄。";
@@ -99,6 +142,22 @@ public partial class HistoryView : UserControl
     }
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    private void OnKindChecked(object sender, RoutedEventArgs e)
+    {
+        if (List is null) return; // InitializeComponent 途中
+        _kindFilter = sender == KindDictation ? HistoryKind.Dictation : sender == KindAsk ? HistoryKind.Ask : null;
+        Refresh();
+    }
+
+    /// <summary>切換篩選（測試截圖用）。</summary>
+    internal void ShowKind(HistoryKind? kind) =>
+        (kind switch { HistoryKind.Dictation => KindDictation, HistoryKind.Ask => KindAsk, _ => KindAll }).IsChecked = true;
+
+    private void OnExpandClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: HistoryRow row }) row.Expanded = !row.Expanded;
+    }
 
     private void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
@@ -139,7 +198,7 @@ public partial class HistoryView : UserControl
     {
         if (sender is Button { Tag: HistoryRow row } button)
         {
-            if (await TextInserter.CopyAsync(row.Text))
+            if (await TextInserter.CopyAsync(row.Entry.CopyText))
             {
                 button.Content = ""; // 打勾
                 Motion.Pop(button, 0.85);

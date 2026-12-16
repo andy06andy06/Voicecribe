@@ -86,7 +86,7 @@ public partial class App : Application
             LaunchAtLogin.Apply(state.Settings.LaunchAtLogin);
 
         var overlay = new OverlayWindow();
-        var hook = new KeyboardHook(state.Settings.DictationHotkeys);
+        var hook = new KeyboardHook(state.Settings.DictationHotkeys, state.Settings.AskHotkeys);
         var coordinator = new AppCoordinator(state, hook, overlay);
         _services = new AppServices(state, hook, overlay, coordinator) { Quit = Quit };
         // 在背景先載入簡轉繁資料，第一次口述時就不用等。
@@ -131,6 +131,8 @@ public partial class App : Application
         if (_services is null) return;
         if (!old.DictationHotkeys.SequenceEqual(updated.DictationHotkeys))
             _services.Hook.UpdateCombos(updated.DictationHotkeys);
+        if (!old.AskHotkeys.SequenceEqual(updated.AskHotkeys))
+            _services.Hook.UpdateAskCombos(updated.AskHotkeys);
         if (old.Appearance != updated.Appearance)
             ThemeManager.Apply(updated.Appearance);
         if (old.LaunchAtLogin != updated.LaunchAtLogin)

@@ -81,11 +81,45 @@ public partial class OverlayWindow : Window
     /// <summary>按下 ✓。</summary>
     public event Action? DoneRequested;
 
+    /// <summary>直接問：按下「已附上選取內容」的 ✕。</summary>
+    public event Action? DetachSelectionRequested;
+
+    /// <summary>回答卡片：按下「複製」。</summary>
+    public event Action? AnswerCopyRequested;
+
+    /// <summary>回答卡片：按下 ✕ 或「關閉」。</summary>
+    public event Action? AnswerCloseRequested;
+
     public bool IsShowingToast => IsVisible && !_hiding && _current == Toast;
+
+    public bool IsShowingAnswer => IsVisible && !_hiding && _current == AnswerCard;
+
+    /// <summary>膠囊、提示卡片、回答卡片疊在同一格，一次只顯示一個。</summary>
+    private FrameworkElement[] Surfaces => [Pill, Toast, AnswerCard];
 
     // ---- 狀態 ----
 
-    public void ShowListening()
+    /// <summary>口述中。asking 時顯示「問答」標籤；selection 不是 null 時顯示「已附上選取內容」。</summary>
+    public void ShowListening(bool asking = false, string? selection = null)
+    {
+        AskBadge.Visibility = asking ? Visibility.Visible : Visibility.Collapsed;
+        SelectionChip.Visibility = asking && selection is not null ? Visibility.Visible : Visibility.Collapsed;
+        SelectionChip.ToolTip = selection is null ? null : Preview(selection, 3);
+        ShowListeningCore();
+    }
+
+    /// <summary>直接問：不附上選取內容（標籤淡出）。</summary>
+    public void HideSelectionChip()
+    {
+        if (SelectionChip.Visibility != Visibility.Visible) return;
+        Motion.Animate(SelectionChip, OpacityProperty, 0, Motion.Quick, completed: () =>
+        {
+            SelectionChip.Visibility = Visibility.Collapsed;
+            Motion.Set(SelectionChip, OpacityProperty, 1);
+        });
+    }
+
+    private void ShowListeningCore()
     {
         StopToast();
         StopThinking();
@@ -101,7 +135,7 @@ public partial class OverlayWindow : Window
         DoneButton.Visibility = Visibility.Visible;
         ClearPillWidth();
         _waveTimer.Start();
-        Present(Pill, Toast);
+        Present(Pill);
     }
 
     /// <summary>從任何執行緒呼叫都可以。</summary>
@@ -116,6 +150,7 @@ public partial class OverlayWindow : Window
         {
             // 口述中 → Thinking：波形淡出、文字淡入，✓ 淡出，膠囊寬度縮短
             double from = Pill.ActualWidth;
+            SelectionChip.Visibility = Visibility.Collapsed;
             Bars.Visibility = Visibility.Collapsed;
             ThinkingText.Visibility = Visibility.Visible;
             DoneButton.Visibility = Visibility.Collapsed;
@@ -126,12 +161,13 @@ public partial class OverlayWindow : Window
         }
         else
         {
+            SelectionChip.Visibility = Visibility.Collapsed;
             Bars.Visibility = Visibility.Collapsed;
             ThinkingText.Visibility = Visibility.Visible;
             Motion.Set(ThinkingText, OpacityProperty, 1);
             DoneButton.Visibility = Visibility.Collapsed;
             ClearPillWidth();
-            Present(Pill, Toast);
+            Present(Pill);
         }
 
         var animation = new DoubleAnimation(-1, 1, TimeSpan.FromSeconds(1.4)) { RepeatBehavior = RepeatBehavior.Forever };
@@ -146,7 +182,7 @@ public partial class OverlayWindow : Window
     {
         _waveTimer.Stop();
         StopThinking();
-        bool replacing = IsVisible && !_hiding && Toast.Visibility == Visibility.Visible && Pill.Visibility != Visibility.Visible;
+        bool replacing = IsVisible && !_hiding && _current == Toast;
 
         ToastIcon.Text = kind switch
         {
@@ -180,9 +216,105 @@ public partial class OverlayWindow : Window
         }
         else
         {
-            Present(Toast, Pill);
+            Present(Toast);
         }
     }
+
+    // ---- 直接問的回答卡片 ----
+
+    private bool _selectionExpanded;
+    private string _answer = "";
+    private bool _streaming;
+
+    /// <summary>顯示回答卡片：問題、選取內容（可展開），回答區先顯示「思考中…」。</summary>
+    public void ShowAnswer(string question, string? selection)
+    {
+        _waveTimer.Stop();
+        StopThinking();
+        StopToast();
+        AnswerQuestion.Text = question;
+        AnswerQuestion.ToolTip = question;
+        _selectionExpanded = false;
+        if (string.IsNullOrWhiteSpace(selection))
+        {
+            AnswerSelection.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            AnswerSelectionText.Text = Preview(selection, 6);
+            AnswerSelectionText.MaxHeight = 17;
+            AnswerSelection.Visibility = Visibility.Visible;
+        }
+        _answer = "";
+        _streaming = true;
+        AnswerText.Inlines.Clear();
+        AnswerScroll.Visibility = Visibility.Collapsed;
+        AnswerStatus.Text = "思考中…";
+        AnswerStatus.Foreground = (Brush)FindResource("HudSecondary");
+        AnswerStatus.Visibility = Visibility.Visible;
+        AnswerCopyButton.Content = "複製";
+        AnswerCopyButton.IsEnabled = false;
+        UpdateAnswerHeight();
+        Present(AnswerCard);
+    }
+
+    /// <summary>更新回答（目前為止的全文）。streaming 時在最後顯示游標。</summary>
+    public void UpdateAnswer(string text, bool streaming)
+    {
+        _answer = text;
+        _streaming = streaming;
+        bool atBottom = AnswerScroll.Visibility != Visibility.Visible
+            || AnswerScroll.VerticalOffset >= AnswerScroll.ScrollableHeight - 4;
+        AnswerStatus.Visibility = Visibility.Collapsed;
+        AnswerScroll.Visibility = Visibility.Visible;
+        AnswerFormatter.Render(AnswerText, text, streaming);
+        AnswerCopyButton.IsEnabled = !streaming && text.Length > 0;
+        // 使用者沒有往上捲的話，跟著新的內容捲到最下面
+        if (atBottom && streaming)
+            Dispatcher.BeginInvoke(() => AnswerScroll.ScrollToEnd(), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>回答失敗：顯示錯誤，「複製」改成複製問題。</summary>
+    public void ShowAnswerError(string message)
+    {
+        _streaming = false;
+        AnswerStatus.Text = message;
+        AnswerStatus.Foreground = (Brush)FindResource("HudDanger");
+        AnswerStatus.Visibility = Visibility.Visible;
+        AnswerScroll.Visibility = string.IsNullOrEmpty(_answer) ? Visibility.Collapsed : Visibility.Visible;
+        if (!string.IsNullOrEmpty(_answer)) AnswerFormatter.Render(AnswerText, _answer, false);
+        AnswerCopyButton.Content = "複製問題";
+        AnswerCopyButton.IsEnabled = true;
+    }
+
+    /// <summary>「複製」按下後短暫顯示「已複製」。</summary>
+    public async void ShowAnswerCopied()
+    {
+        var original = AnswerCopyButton.Content;
+        AnswerCopyButton.Content = "已複製";
+        await Task.Delay(1500);
+        if (Equals(AnswerCopyButton.Content, "已複製")) AnswerCopyButton.Content = original;
+    }
+
+    /// <summary>回答區最多佔螢幕工作區高度的四分之一（扣掉問題列與按鈕），超過就捲動。</summary>
+    private void UpdateAnswerHeight()
+    {
+        GetCursorPos(out var cursor);
+        var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(cursor.X, cursor.Y)).WorkingArea;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        if (scale <= 0) scale = 1;
+        double heightDip = area.Height / scale;
+        AnswerScroll.MaxHeight = Math.Max(120, heightDip / 4 - 100);
+    }
+
+    /// <summary>前幾行（給提示與收合時顯示）。</summary>
+    private static string Preview(string text, int lines)
+    {
+        var parts = text.Replace("\r\n", "\n").Trim().Split('\n');
+        var shown = string.Join("\n", parts.Take(lines));
+        return parts.Length > lines ? shown + "…" : shown;
+    }
+
 
     /// <summary>縮小淡出，播完才隱藏視窗。</summary>
     public void HideOverlay()
@@ -216,6 +348,7 @@ public partial class OverlayWindow : Window
         StopCountdown();
         Pill.Visibility = Visibility.Collapsed;
         Toast.Visibility = Visibility.Collapsed;
+        AnswerCard.Visibility = Visibility.Collapsed;
         ClearPillWidth();
         Hide();
     }
@@ -226,17 +359,22 @@ public partial class OverlayWindow : Window
     /// 顯示 incoming。視窗沒顯示（或正在消失）時整個淡入放大；
     /// 已經顯示另一個元件時，兩個疊在一起交叉淡入淡出，舊的淡出後才收起來（視窗大小跟著縮回）。
     /// </summary>
-    private void Present(FrameworkElement incoming, FrameworkElement outgoing)
+    private void Present(FrameworkElement incoming)
     {
         int token = ++_transition;
+        var previous = _current;
         _current = incoming;
         bool appearing = !IsVisible || _hiding;
         _hiding = false;
 
         if (appearing)
         {
-            outgoing.Visibility = Visibility.Collapsed;
-            Motion.Set(outgoing, OpacityProperty, 1);
+            foreach (var other in Surfaces)
+            {
+                if (other == incoming) continue;
+                other.Visibility = Visibility.Collapsed;
+                Motion.Set(other, OpacityProperty, 1);
+            }
             incoming.Visibility = Visibility.Visible;
             Motion.Set(incoming, OpacityProperty, 1);
             if (!IsVisible) ShowOnCursorScreen();
@@ -251,10 +389,11 @@ public partial class OverlayWindow : Window
         }
 
         incoming.Visibility = Visibility.Visible;
-        if (incoming == outgoing) return;
+        if (incoming == previous) return;
         Motion.Animate(incoming, OpacityProperty, 1, Motion.Standard, from: 0);
-        if (outgoing.Visibility == Visibility.Visible)
+        foreach (var outgoing in Surfaces)
         {
+            if (outgoing == incoming || outgoing.Visibility != Visibility.Visible) continue;
             Motion.Animate(outgoing, OpacityProperty, 0, Motion.Quick, completed: () =>
             {
                 if (token != _transition) return;
@@ -354,6 +493,18 @@ public partial class OverlayWindow : Window
     }
 
     private void OnToastCloseClick(object sender, RoutedEventArgs e) => HideOverlay();
+
+    private void OnDetachSelectionClick(object sender, RoutedEventArgs e) => DetachSelectionRequested?.Invoke();
+
+    private void OnAnswerCopyClick(object sender, RoutedEventArgs e) => AnswerCopyRequested?.Invoke();
+
+    private void OnAnswerCloseClick(object sender, RoutedEventArgs e) => AnswerCloseRequested?.Invoke();
+
+    private void OnAnswerSelectionClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _selectionExpanded = !_selectionExpanded;
+        AnswerSelectionText.MaxHeight = _selectionExpanded ? 17 * 6 : 17;
+    }
 
     // ---- 視窗 ----
 

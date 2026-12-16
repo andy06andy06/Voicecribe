@@ -23,6 +23,7 @@ public partial class SettingsWindow : Window
 
     private readonly AppServices _services;
     private readonly HotkeyRecorder _recorder;
+    private readonly HotkeyRecorder _askRecorder;
     private bool _loading;
 
     public SettingsWindow(AppServices services)
@@ -34,6 +35,11 @@ public partial class SettingsWindow : Window
 
         _recorder = new HotkeyRecorder(services.Hook, services.State);
         HotkeyHost.Content = _recorder;
+        _askRecorder = new HotkeyRecorder(services.Hook, services.State, ask: true);
+        AskHotkeyHost.Content = _askRecorder;
+        // 兩個框共用鍵盤 hook：一個開始錄製時，另一個停下來
+        _recorder.RecordingStarted += () => _askRecorder.StopRecording();
+        _askRecorder.RecordingStarted += () => _recorder.StopRecording();
 
         LanguageBox.ItemsSource = Languages.Select(l => l.DisplayName()).ToList();
         MaxDurationBox.ItemsSource = MaxDurations.Select(s => $"{s / 60} 分鐘").ToList();
@@ -47,7 +53,11 @@ public partial class SettingsWindow : Window
         LoadFromSettings();
         _services.State.SettingsChanged += OnSettingsChanged;
         Closed += (_, _) => _services.State.SettingsChanged -= OnSettingsChanged;
-        Deactivated += (_, _) => _recorder.StopRecording();
+        Deactivated += (_, _) =>
+        {
+            _recorder.StopRecording();
+            _askRecorder.StopRecording();
+        };
         Activated += (_, _) =>
         {
             UpdateMicrophoneWarning();
@@ -60,6 +70,9 @@ public partial class SettingsWindow : Window
 
     /// <summary>展開潤飾指示（測試截圖用）。</summary>
     internal void ExpandPolishPrompt() => PolishPromptToggle.IsChecked = true;
+
+    /// <summary>展開直接問指示（測試截圖用）。</summary>
+    internal void ExpandAskPrompt() => AskPromptToggle.IsChecked = true;
 
     /// <summary>捲到最下面（測試截圖用）。</summary>
     internal void ScrollToEnd()
@@ -87,7 +100,9 @@ public partial class SettingsWindow : Window
         SaveServiceFields();
         SaveLlmFields();
         SavePolishPrompt();
+        SaveAskPrompt();
         _recorder.StopRecording();
+        _askRecorder.StopRecording();
         base.OnClosing(e);
     }
 
@@ -134,6 +149,9 @@ public partial class SettingsWindow : Window
         if (!LlmModelBox.IsKeyboardFocused) LlmModelBox.Text = s.LlmModel;
         if (!LlmApiKeyBox.IsKeyboardFocused) LlmApiKeyBox.Password = s.LlmApiKey;
         if (!PolishPromptBox.IsKeyboardFocused) PolishPromptBox.Text = s.PolishSystemPrompt;
+        if (!AskPromptBox.IsKeyboardFocused) AskPromptBox.Text = s.AskSystemPrompt;
+        string askPrompt = s.AskSystemPrompt.Trim();
+        AskPromptSummary.Text = askPrompt.Length == 0 || askPrompt == AppSettings.DefaultAskSystemPrompt ? "預設" : "已自訂";
         LlmAdvancedSummary.Text = s.LlmModel;
         string prompt = s.PolishSystemPrompt.Trim();
         PolishPromptSummary.Text = prompt.Length == 0 || prompt == AppSettings.DefaultPolishSystemPrompt ? "預設" : "已自訂";
@@ -161,7 +179,11 @@ public partial class SettingsWindow : Window
         ServicePanel.Visibility = TabService.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         AboutPanel.Visibility = TabAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         Scroller.ScrollToTop();
-        if (TabGeneral.IsChecked != true) _recorder.StopRecording();
+        if (TabGeneral.IsChecked != true)
+        {
+            _recorder.StopRecording();
+            _askRecorder.StopRecording();
+        }
     }
 
     // ---- 一般 ----
@@ -338,7 +360,7 @@ public partial class SettingsWindow : Window
     private void UpdatePipeline(AppSettings s)
     {
         PipelineSttDetail.Text = $"{s.SttModel} · 把聲音轉成文字";
-        PipelineLlmDetail.Text = $"{s.LlmModel} · 潤飾文字";
+        PipelineLlmDetail.Text = $"{s.LlmModel} · 潤飾文字、回答直接問";
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ModelTwoBg");
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ModelTwoBorder");
         PipelineLlmFrame.StrokeDashArray = null;
@@ -400,6 +422,32 @@ public partial class SettingsWindow : Window
         string prompt = PolishPromptBox.Text;
         if (prompt == _services.State.Settings.PolishSystemPrompt) return;
         _services.State.UpdateSettings(s => s with { PolishSystemPrompt = prompt });
+    }
+
+    private void OnAskPromptToggled(object sender, RoutedEventArgs e)
+    {
+        if (AskPromptPanel is null) return;
+        bool open = AskPromptToggle.IsChecked == true;
+        AskPromptPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        AskPromptSummary.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        AskPromptChevronRotation.Angle = open ? 90 : 0;
+        if (open && IsLoaded) Motion.Reveal(AskPromptPanel, offsetY: 4);
+    }
+
+    private void OnAskPromptLostFocus(object sender, RoutedEventArgs e) => SaveAskPrompt();
+
+    private void SaveAskPrompt()
+    {
+        if (_loading) return;
+        string prompt = AskPromptBox.Text;
+        if (prompt == _services.State.Settings.AskSystemPrompt) return;
+        _services.State.UpdateSettings(s => s with { AskSystemPrompt = prompt });
+    }
+
+    private void OnResetAskPrompt(object sender, RoutedEventArgs e)
+    {
+        AskPromptBox.Text = AppSettings.DefaultAskSystemPrompt;
+        _services.State.UpdateSettings(s => s with { AskSystemPrompt = AppSettings.DefaultAskSystemPrompt });
     }
 
     private void OnResetPolishPrompt(object sender, RoutedEventArgs e)

@@ -3,6 +3,35 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Voicecribe.App.Views">
     <UserControl.Resources>
+        <!-- 全部／口述／問答 的分段選項 -->
+        <Style x:Key="KindOption" TargetType="RadioButton">
+            <Setter Property="Margin" Value="1,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bg" CornerRadius="8" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="14,5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource HoverBg}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SegmentSelected}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate DataType="{x:Type local:HistoryHeader}">
             <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" FontWeight="SemiBold"
                        Margin="12,18,0,6" />
@@ -18,8 +47,19 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding Time}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
                     <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"
-                                   Foreground="{DynamicResource TextPrimary}" />
+                        <DockPanel>
+                            <!-- 直接問：問題前面加圖示，下面是回答（預設兩行，可展開） -->
+                            <TextBlock DockPanel.Dock="Left" Visibility="{Binding AskVisibility}" Style="{StaticResource Icon}"
+                                       Text="&#xE8F2;" FontSize="14" Foreground="{DynamicResource Accent}" Margin="0,2,8,0"
+                                       VerticalAlignment="Top" ToolTip="直接問" />
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="14"
+                                       Foreground="{DynamicResource TextPrimary}" />
+                        </DockPanel>
+                        <TextBlock Visibility="{Binding AskVisibility}" Text="{Binding Answer}" TextWrapping="Wrap" FontSize="13"
+                                   Foreground="{DynamicResource TextSecondary}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"
+                                   MaxHeight="{Binding AnswerMaxHeight}" />
+                        <Button Visibility="{Binding ExpandVisibility}" Style="{StaticResource LinkButton}" Content="{Binding ExpandLabel}"
+                                HorizontalAlignment="Left" Margin="0,4,0,0" Click="OnExpandClick" Tag="{Binding}" />
                         <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="0,4,0,0"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
@@ -67,7 +107,20 @@
             </DockPanel>
             <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,16"
                        Text="只會保存轉錄後的文字，不會保存錄音。" />
-            <TextBox x:Name="SearchBox" Tag="搜尋紀錄（Esc 清除）" TextChanged="OnSearchChanged" KeyDown="OnSearchKeyDown" />
+            <DockPanel>
+                <Border DockPanel.Dock="Left" Background="{DynamicResource SegmentBg}" CornerRadius="11" Padding="2,3" Margin="0,0,10,0"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="KindAll" GroupName="HistoryKind" Style="{StaticResource KindOption}" Content="全部"
+                                     IsChecked="True" Checked="OnKindChecked" />
+                        <RadioButton x:Name="KindDictation" GroupName="HistoryKind" Style="{StaticResource KindOption}" Content="口述"
+                                     Checked="OnKindChecked" />
+                        <RadioButton x:Name="KindAsk" GroupName="HistoryKind" Style="{StaticResource KindOption}" Content="問答"
+                                     Checked="OnKindChecked" />
+                    </StackPanel>
+                </Border>
+                <TextBox x:Name="SearchBox" Tag="搜尋紀錄（Esc 清除）" TextChanged="OnSearchChanged" KeyDown="OnSearchKeyDown" />
+            </DockPanel>
         </StackPanel>
 
         <Grid Margin="0,8,0,0">

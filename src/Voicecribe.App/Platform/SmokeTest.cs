@@ -107,6 +107,12 @@ public static class SmokeTest
                         main.ShowPage(page);
                         Trace("page " + page);
                         Capture(s.Main, Path.Combine(outputDirectory, $"main-{page}-{suffix}.png"));
+                        if (page == "history" && s.Main.PageHost.Content is HistoryView history)
+                        {
+                            history.ShowKind(HistoryKind.Ask);
+                            Capture(s.Main, Path.Combine(outputDirectory, $"main-history-ask-{suffix}.png"));
+                            history.ShowKind(null);
+                        }
                     });
                 }
                 // 幾個中間寬度：確認每個切換點前後都不會跑版（只拍淺色，深色排版一樣）
@@ -169,6 +175,9 @@ public static class SmokeTest
                             window.ExpandPolishPrompt();
                             window.ScrollToEnd();
                             Capture(window, Path.Combine(outputDirectory, $"settings-service-prompt-{suffix}.png"));
+                            window.ExpandAskPrompt();
+                            window.ScrollToEnd();
+                            Capture(window, Path.Combine(outputDirectory, $"settings-service-askprompt-{suffix}.png"));
                         }
                         window.Close();
                     });
@@ -216,6 +225,37 @@ public static class SmokeTest
                 s.Overlay.ShowThinking();
                 Pump(TimeSpan.FromMilliseconds(300));
                 Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-thinking.png"), show: false);
+            });
+            Step("浮動膠囊：直接問", () =>
+            {
+                s.Overlay.ShowListening(asking: true, selection: "The meeting has been moved to 4 PM.");
+                for (int i = 0; i < 13; i++)
+                {
+                    s.Overlay.SetLevel((float)(0.3 + 0.6 * Math.Abs(Math.Sin(i))));
+                    Pump(TimeSpan.FromMilliseconds(40));
+                }
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-asking.png"), show: false);
+                s.Overlay.ShowThinking();
+                Pump(TimeSpan.FromMilliseconds(300));
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-asking-thinking.png"), show: false);
+            });
+            Step("回答卡片", () =>
+            {
+                s.Overlay.ShowAnswer("這段在說什麼？幫我用一句話說明。", "The meeting has been moved to 4 PM, same room on the third floor.\nPlease bring the Q3 report.");
+                Pump(TimeSpan.FromMilliseconds(300));
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-thinking.png"), show: false);
+                s.Overlay.UpdateAnswer("會議改到**下午四點**，地點不變。\n- 記得帶", streaming: true);
+                Pump(TimeSpan.FromMilliseconds(200));
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-streaming.png"), show: false);
+                var longAnswer = string.Join("\n", Enumerable.Range(1, 30).Select(i => $"- 第 {i} 點：這是一段比較長的回答內容，用來確認卡片會限制高度並且可以捲動。"));
+                s.Overlay.UpdateAnswer(longAnswer, streaming: false);
+                Pump(TimeSpan.FromMilliseconds(200));
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-long.png"), show: false);
+                s.Overlay.ShowAnswerError("無法連線到文字模型伺服器：No such host is known.");
+                Pump(TimeSpan.FromMilliseconds(200));
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-error.png"), show: false);
+                s.Overlay.HideOverlay();
+                Pump(TimeSpan.FromMilliseconds(400));
             });
             Step("提示卡片：已取消", () =>
             {
@@ -371,6 +411,23 @@ public static class SmokeTest
                     Capture(tray.Flyout, Path.Combine(outputDirectory, $"tray-flyout-{(mode == AppearanceMode.Dark ? "dark" : "light")}.png"), show: false);
                 }
             });
+            Step("直接問：完整流程", () =>
+            {
+                int before = s.State.History.Count;
+                var audio = new Voicecribe.Core.Audio.AudioPayload(new float[16_000 * 2], 16_000);
+                Wait(s.Coordinator.AskForTestingAsync(audio, "選取的文字").ContinueWith(_ => true), TimeSpan.FromSeconds(15));
+                Pump(TimeSpan.FromMilliseconds(300));
+                var last = s.State.History[0];
+                Trace($"history {before} -> {s.State.History.Count} (expect +1), kind {last.Kind}, answer = \"{last.Answer}\", visible {s.Coordinator.IsAnswerVisibleForTesting}");
+                if (s.State.History.Count != before + 1 || last.Kind != HistoryKind.Ask || last.Answer?.Contains("第一點") != true)
+                    throw new InvalidOperationException("沒有新增問答紀錄");
+                if (!s.Coordinator.IsAnswerVisibleForTesting) throw new InvalidOperationException("回答卡片沒有顯示");
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-e2e.png"), show: false);
+                if (s.Coordinator.LastTranscript != last.Answer) throw new InvalidOperationException("複製最後一筆應該複製回答");
+                s.Coordinator.CloseAnswer();
+                Pump(TimeSpan.FromMilliseconds(400));
+                if (s.Coordinator.IsAnswerVisibleForTesting) throw new InvalidOperationException("回答卡片沒有關閉");
+            });
             Step("登入時自動啟動", () =>
             {
                 bool before = LaunchAtLogin.IsEnabled();
@@ -441,6 +498,26 @@ public static class SmokeTest
                     AppName = names[app],
                 });
             }
+        }
+        // 幾筆直接問的紀錄
+        (string Question, string Answer)[] asks =
+        [
+            ("這段程式碼為什麼會回傳 null？", "因為使用者還沒登入時，`currentUser` 是 null。\n- 先檢查登入狀態\n- 或改用 **可為 null** 的型別"),
+            ("幫我把選取的內容翻譯成英文。", "The meeting has been moved to 4 PM, same room on the third floor."),
+            ("這封信的重點是什麼？", "1. 下週一前要交報告\n2. 預算再減 10%\n3. 需要你確認時程"),
+        ];
+        for (int i = 0; i < asks.Length; i++)
+        {
+            state.AddHistory(new HistoryEntry
+            {
+                Date = now.AddMinutes(-20 - i * 90),
+                Kind = HistoryKind.Ask,
+                Text = asks[i].Question,
+                Answer = asks[i].Answer,
+                Duration = 3 + i,
+                AppId = "code.exe",
+                AppName = "Visual Studio Code",
+            });
         }
         foreach (var term in new[] { "Voicecribe", "Cohere", "vLLM", "王小明", "Kubernetes", "台積電" })
             state.AddTerm(term);
