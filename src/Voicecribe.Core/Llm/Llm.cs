@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
@@ -22,6 +23,63 @@ public interface ILlmProvider
 {
     /// <summary>送出對話，等完整回應後回傳模型的文字。</summary>
     Task<string> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>送出對話，邊產生邊回傳文字片段（直接問用）。</summary>
+    IAsyncEnumerable<string> StreamAsync(ChatRequest request, CancellationToken cancellationToken = default);
+}
+
+/// <summary>直接問：把口述的問題和選取的文字組成使用者訊息。</summary>
+public static class AskPrompt
+{
+    /// <summary>選取的文字最多送出這麼多字，太長的截斷。</summary>
+    public const int MaxSelectionLength = 8000;
+
+    public static string UserMessage(string question, string? selection)
+    {
+        var selected = (selection ?? "").Trim();
+        if (selected.Length == 0) return question;
+        if (selected.Length > MaxSelectionLength) selected = selected[..MaxSelectionLength] + "（已截斷）";
+        return $"以下是我選取的內容：\n```\n{selected}\n```\n\n{question}";
+    }
+}
+
+/// <summary>OpenAI 相容串流回應（Server-Sent Events）的一行。</summary>
+public abstract record SseEvent
+{
+    public sealed record Delta(string Text) : SseEvent;
+    public sealed record Done : SseEvent;
+}
+
+/// <summary>解析 SSE 的一行：<c>data: {...}</c> 取出 choices[0].delta.content，<c>data: [DONE]</c> 表示結束。</summary>
+public static class SseParser
+{
+    public static SseEvent? ParseLine(string? line)
+    {
+        var text = (line ?? "").TrimEnd('\r');
+        if (!text.StartsWith("data:", StringComparison.Ordinal)) return null;
+        var data = text[5..].Trim();
+        if (data == "[DONE]") return new SseEvent.Done();
+        try
+        {
+            using var doc = JsonDocument.Parse(data);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("choices", out var choices)
+                && choices.ValueKind == JsonValueKind.Array
+                && choices.GetArrayLength() > 0
+                && choices[0].TryGetProperty("delta", out var delta)
+                && delta.ValueKind == JsonValueKind.Object
+                && delta.TryGetProperty("content", out var content)
+                && content.ValueKind == JsonValueKind.String)
+            {
+                var piece = content.GetString() ?? "";
+                return piece.Length == 0 ? null : new SseEvent.Delta(piece);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return null;
+    }
 }
 
 /// <summary>口述後潤飾：組 System Prompt 與使用者訊息、清理模型的回應。</summary>
@@ -51,9 +109,25 @@ public static class PolishPrompt
 }
 
 /// <summary>測試用的假文字模型：潤飾時在原文前面加上「（Mock 潤飾）」，其他時候回傳範例回答。只給單元測試和 CI 的自我檢查使用。</summary>
-public sealed class MockLlmProvider(TimeSpan? delay = null) : ILlmProvider
+public sealed class MockLlmProvider(TimeSpan? delay = null, TimeSpan? chunkDelay = null) : ILlmProvider
 {
     public const string SampleAnswer = "這是測試用的範例回答。";
+    /// <summary>串流時回傳的範例回答（含條列，測試畫面用）。</summary>
+    public const string SampleStreamAnswer = "這是測試用的範例回答。\n- 第一點\n- **第二點**";
+
+    /// <summary>每次回傳三個字。</summary>
+    public async IAsyncEnumerable<string> StreamAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var wait = delay ?? TimeSpan.FromMilliseconds(500);
+        if (wait > TimeSpan.Zero) await Task.Delay(wait, cancellationToken);
+        var step = chunkDelay ?? TimeSpan.FromMilliseconds(40);
+        for (int i = 0; i < SampleStreamAnswer.Length; i += 3)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (step > TimeSpan.Zero) await Task.Delay(step, cancellationToken);
+            yield return SampleStreamAnswer.Substring(i, Math.Min(3, SampleStreamAnswer.Length - i));
+        }
+    }
 
     public async Task<string> CompleteAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {
@@ -120,12 +194,12 @@ public sealed class ChatCompletionsProvider : ILlmProvider
         return uri;
     }
 
-    public HttpRequestMessage CreateRequest(ChatRequest request)
+    public HttpRequestMessage CreateRequest(ChatRequest request, bool stream = false)
     {
         var body = new
         {
             model = Model,
-            stream = false,
+            stream,
             messages = new[]
             {
                 new { role = "system", content = request.SystemPrompt },
@@ -189,6 +263,67 @@ public sealed class ChatCompletionsProvider : ILlmProvider
             if (!response.IsSuccessStatusCode)
                 throw LlmException.Server((int)response.StatusCode, body.Length > 300 ? body[..300] : body);
             return ParseCompletion(body);
+        }
+    }
+
+    /// <summary>串流（<c>stream: true</c>）：讀 SSE，每收到一段文字就回傳。整個回答超過 Timeout 也會中止。</summary>
+    public async IAsyncEnumerable<string> StreamAsync(ChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        using var message = CreateRequest(request, stream: true);
+        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Timeout);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new LlmException($"文字模型伺服器超過 {(int)Timeout.TotalSeconds} 秒沒有回應。");
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new LlmException($"無法連線到文字模型伺服器：{ex.Message}");
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                throw LlmException.Server((int)response.StatusCode, body.Length > 300 ? body[..300] : body);
+            }
+
+            using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            bool any = false;
+            while (true)
+            {
+                string? line;
+                try
+                {
+                    line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new LlmException($"文字模型伺服器超過 {(int)Timeout.TotalSeconds} 秒沒有回完。");
+                }
+                catch (IOException ex)
+                {
+                    throw new LlmException($"和文字模型伺服器的連線中斷：{ex.Message}");
+                }
+                if (line is null) break;
+                var parsed = SseParser.ParseLine(line);
+                if (parsed is SseEvent.Done) break;
+                if (parsed is SseEvent.Delta delta)
+                {
+                    any = true;
+                    yield return delta.Text;
+                }
+            }
+            if (!any) throw LlmException.EmptyResponse();
         }
     }
 }

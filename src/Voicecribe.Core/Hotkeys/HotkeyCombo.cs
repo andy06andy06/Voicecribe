@@ -107,6 +107,9 @@ public sealed class HotkeyCombo : IEquatable<HotkeyCombo>
 
     public static HotkeyCombo RightAlt => new([ModifierKey.RightAlt]);
 
+    /// <summary>直接問的預設快捷鍵：Right Ctrl + Right Alt。</summary>
+    public static HotkeyCombo DefaultAsk => new([ModifierKey.RightCtrl, ModifierKey.RightAlt]);
+
     [JsonIgnore]
     public bool IsModifierOnly => KeyCode is null;
 

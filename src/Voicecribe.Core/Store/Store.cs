@@ -100,8 +100,13 @@ public static class HistoryLog
         if (q.Length == 0) return entries.ToList();
         return entries.Where(e =>
             e.Text.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+            || (e.Answer?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)
             || (e.AppName?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToList();
     }
+
+    /// <summary>只留某一種紀錄；kind 是 null 時全部保留。</summary>
+    public static List<HistoryEntry> Filter(IEnumerable<HistoryEntry> entries, HistoryKind? kind) =>
+        kind is { } k ? entries.Where(e => e.Kind == k).ToList() : entries.ToList();
 }
 
 /// <summary>字典的純邏輯操作。</summary>

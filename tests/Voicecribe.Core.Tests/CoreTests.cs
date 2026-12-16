@@ -823,3 +823,180 @@ public class MicrophoneFilterTests
     [InlineData("", false)]
     public void DetectsVirtualDevices(string name, bool expected) => Assert.Equal(expected, MicrophoneFilter.IsVirtual(name));
 }
+
+public class AskTests
+{
+    private const int RAlt = 0xA5, RCtrl = 0xA3;
+
+    [Fact]
+    public void UserMessageWithoutSelectionIsTheQuestion() =>
+        Assert.Equal("這是什麼？", AskPrompt.UserMessage("這是什麼？", "  "));
+
+    [Fact]
+    public void UserMessageIncludesSelection() =>
+        Assert.Equal("以下是我選取的內容：\n```\nhello\n```\n\n翻譯成中文", AskPrompt.UserMessage("翻譯成中文", "  hello \n"));
+
+    [Fact]
+    public void LongSelectionIsTruncated()
+    {
+        var message = AskPrompt.UserMessage("Q", new string('a', AskPrompt.MaxSelectionLength + 50));
+        Assert.Contains(new string('a', AskPrompt.MaxSelectionLength) + "（已截斷）", message);
+        Assert.DoesNotContain(new string('a', AskPrompt.MaxSelectionLength + 1), message);
+    }
+
+    [Theory]
+    [InlineData("data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}", "你好")]
+    [InlineData("data:{\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\r", "a")]
+    public void ParsesDelta(string line, string expected) =>
+        Assert.Equal(new SseEvent.Delta(expected), SseParser.ParseLine(line));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(": keep-alive")]
+    [InlineData("event: message")]
+    [InlineData("data: not json")]
+    [InlineData("data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}")]
+    [InlineData("data: {\"choices\":[{\"delta\":{\"content\":\"\"}}]}")]
+    public void IgnoresOtherLines(string line) => Assert.Null(SseParser.ParseLine(line));
+
+    [Fact]
+    public void ParsesDone() => Assert.IsType<SseEvent.Done>(SseParser.ParseLine("data: [DONE]"));
+
+    [Fact]
+    public async Task StreamingRequestBody()
+    {
+        using var request = new ChatCompletionsProvider("http://h:8001", "m").CreateRequest(new ChatRequest("S", "Q"), stream: true);
+        using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("stream").GetBoolean());
+    }
+
+    [Fact]
+    public async Task StreamsFromServer()
+    {
+        var sse = "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n"
+                  + "data: {\"choices\":[{\"delta\":{\"content\":\"你\"}}]}\n\n"
+                  + "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}\n\n"
+                  + "data: [DONE]\n\n";
+        using var client = new HttpClient(new FixedHandler(System.Net.HttpStatusCode.OK, sse));
+        var provider = new ChatCompletionsProvider("http://h:8001", "m", client: client);
+        var pieces = new List<string>();
+        await foreach (var piece in provider.StreamAsync(new ChatRequest("S", "Q"))) pieces.Add(piece);
+        Assert.Equal(["你", "好"], pieces);
+    }
+
+    [Fact]
+    public async Task StreamServerErrorThrows()
+    {
+        using var client = new HttpClient(new FixedHandler(System.Net.HttpStatusCode.InternalServerError, "boom"));
+        var provider = new ChatCompletionsProvider("http://h:8001", "m", client: client);
+        var ex = await Assert.ThrowsAsync<LlmException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(new ChatRequest("S", "Q"))) { }
+        });
+        Assert.Equal(500, ex.Status);
+    }
+
+    [Fact]
+    public async Task StreamWithoutContentThrows()
+    {
+        using var client = new HttpClient(new FixedHandler(System.Net.HttpStatusCode.OK, "data: [DONE]\n\n"));
+        var provider = new ChatCompletionsProvider("http://h:8001", "m", client: client);
+        await Assert.ThrowsAsync<LlmException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(new ChatRequest("S", "Q"))) { }
+        });
+    }
+
+    [Fact]
+    public async Task MockStreamsSampleAnswer()
+    {
+        var mock = new MockLlmProvider(TimeSpan.Zero, TimeSpan.Zero);
+        var text = new StringBuilder();
+        await foreach (var piece in mock.StreamAsync(new ChatRequest("S", "Q"))) text.Append(piece);
+        Assert.Equal(MockLlmProvider.SampleStreamAnswer, text.ToString());
+    }
+
+    [Fact]
+    public void AskHotkeyTriggersOnlyAskMatcher()
+    {
+        var dictation = new HotkeyMatcher([HotkeyCombo.RightAlt]);
+        var ask = new HotkeyMatcher([HotkeyCombo.DefaultAsk]);
+        foreach (var m in new[] { dictation, ask })
+        {
+            m.KeyDown(RCtrl, false, 0);
+            m.KeyDown(RAlt, false, 0.05);
+        }
+        Assert.False(dictation.KeyUp(RAlt, 0.2).Trigger || dictation.KeyUp(RCtrl, 0.25).Trigger);
+        Assert.False(ask.KeyUp(RAlt, 0.2).Trigger);
+        Assert.True(ask.KeyUp(RCtrl, 0.25).Trigger);
+    }
+
+    [Fact]
+    public void DictationHotkeyDoesNotTriggerAsk()
+    {
+        var ask = new HotkeyMatcher([HotkeyCombo.DefaultAsk]);
+        ask.KeyDown(RAlt, false, 0);
+        Assert.False(ask.KeyUp(RAlt, 0.1).Trigger);
+    }
+
+    [Fact]
+    public void AskSettingsDefaultsAndRoundTrip()
+    {
+        var legacy = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"cohere"}""", JsonDefaults.Options)!.Normalized();
+        Assert.Equal([HotkeyCombo.DefaultAsk], legacy.AskHotkeys);
+        Assert.Equal(AppSettings.DefaultAskSystemPrompt, legacy.AskSystemPrompt);
+
+        var custom = new AppSettings { AskHotkeys = [new([ModifierKey.LeftCtrl, ModifierKey.LeftShift])], AskSystemPrompt = "自訂" };
+        var json = JsonSerializer.Serialize(custom, JsonDefaults.Options);
+        var back = JsonSerializer.Deserialize<AppSettings>(json, JsonDefaults.Options)!.Normalized();
+        Assert.Equal(custom, back);
+        Assert.Equal("自訂", back.EffectiveAskSystemPrompt);
+        Assert.Equal(AppSettings.DefaultAskSystemPrompt, (custom with { AskSystemPrompt = " " }).EffectiveAskSystemPrompt);
+    }
+
+    [Fact]
+    public void AskHotkeysCannotDuplicateDictation()
+    {
+        var s = new AppSettings
+        {
+            DictationHotkeys = [HotkeyCombo.RightAlt],
+            AskHotkeys = [HotkeyCombo.RightAlt, HotkeyCombo.DefaultAsk],
+        }.Normalized();
+        Assert.Equal([HotkeyCombo.DefaultAsk], s.AskHotkeys);
+        var empty = new AppSettings { AskHotkeys = [] }.Normalized();
+        Assert.Equal([HotkeyCombo.DefaultAsk], empty.AskHotkeys);
+    }
+
+    [Fact]
+    public void LegacyHistoryEntryIsDictation()
+    {
+        var entry = JsonSerializer.Deserialize<HistoryEntry>("""{"text":"你好","duration":1}""", JsonDefaults.Options)!;
+        Assert.Equal(HistoryKind.Dictation, entry.Kind);
+        Assert.Null(entry.Answer);
+        Assert.Equal("你好", entry.CopyText);
+    }
+
+    [Fact]
+    public void AskEntryRoundTripSearchAndFilter()
+    {
+        var ask = new HistoryEntry { Text = "什麼是 SSE？", Kind = HistoryKind.Ask, Answer = "伺服器推送事件" };
+        var json = JsonSerializer.Serialize(ask, JsonDefaults.Options);
+        Assert.Contains("\"kind\": \"ask\"", json);
+        var back = JsonSerializer.Deserialize<HistoryEntry>(json, JsonDefaults.Options)!;
+        Assert.Equal(ask, back);
+        Assert.Equal("伺服器推送事件", back.CopyText);
+
+        var dictation = new HistoryEntry { Text = "口述的內容" };
+        List<HistoryEntry> all = [ask, dictation];
+        Assert.Equal([ask], HistoryLog.Search(all, "推送"));
+        Assert.Equal([ask], HistoryLog.Filter(all, HistoryKind.Ask));
+        Assert.Equal([dictation], HistoryLog.Filter(all, HistoryKind.Dictation));
+        Assert.Equal(2, HistoryLog.Filter(all, null).Count);
+    }
+
+    private sealed class FixedHandler(System.Net.HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "text/event-stream") });
+    }
+}
