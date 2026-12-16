@@ -245,7 +245,7 @@
                 </Border>
                 <Border Height="1" Background="{StaticResource HudDivider}" Margin="0,10,0,10" />
                 <TextBlock x:Name="AnswerStatus" Foreground="{StaticResource HudSecondary}" TextWrapping="Wrap" FontSize="14"
-                           Visibility="Collapsed" />
+                           Margin="0,0,0,8" Visibility="Collapsed" />
                 <ScrollViewer x:Name="AnswerScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               Focusable="False" MaxHeight="200">
                     <TextBlock x:Name="AnswerText" Foreground="{StaticResource HudText}" FontSize="14" TextWrapping="Wrap"
