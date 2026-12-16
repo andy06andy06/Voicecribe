@@ -9,6 +9,7 @@ using Voicecribe.Core.Stats;
 using Voicecribe.Core.Store;
 using Voicecribe.Core.Stt;
 using Voicecribe.Core.Text;
+using Voicecribe.Core.Update;
 using Xunit;
 
 namespace Voicecribe.Core.Tests;
@@ -998,5 +999,136 @@ public class AskTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "text/event-stream") });
+    }
+}
+
+public class UpdateTests
+{
+    private static string Release(string tag, bool prerelease = false, string? assetName = null, string? digest = null, long size = 1234) => $$"""
+        {
+          "tag_name": "{{tag}}",
+          "draft": false,
+          "prerelease": {{(prerelease ? "true" : "false")}},
+          "assets": [
+            { "name": "Voicecribe-{{tag.TrimStart('v')}}.dmg", "size": 99, "browser_download_url": "https://github.com/a/b/releases/download/{{tag}}/x.dmg" },
+            { "name": "{{assetName ?? $"Voicecribe-{tag.TrimStart('v')}-Setup.exe"}}", "size": {{size}},
+              {{(digest is null ? "" : $"\"digest\": \"{digest}\",")}}
+              "browser_download_url": "https://github.com/a/b/releases/download/{{tag}}/setup.exe" }
+          ]
+        }
+        """;
+
+    [Theory]
+    [InlineData("v1.2.3", 1, 2, 3)]
+    [InlineData("1.2", 1, 2, 0)]
+    [InlineData("V2.0.1-beta", 2, 0, 1)]
+    [InlineData("3", 3, 0, 0)]
+    public void ParsesVersionTags(string tag, int major, int minor, int build)
+    {
+        Assert.True(UpdateCheck.TryParseVersion(tag, out var v));
+        Assert.Equal(new Version(major, minor, build), v);
+    }
+
+    [Fact]
+    public void RejectsBadVersion() => Assert.False(UpdateCheck.TryParseVersion("latest", out _));
+
+    [Fact]
+    public void FindsNewerSetup()
+    {
+        var info = UpdateCheck.ParseLatest(Release("v1.1.0", digest: "sha256:ABCDEF"), new Version(1, 0, 0, 0));
+        Assert.NotNull(info);
+        Assert.Equal(new Version(1, 1, 0), info!.Version);
+        Assert.Equal("Voicecribe-1.1.0-Setup.exe", info.FileName);
+        Assert.Equal("abcdef", info.Sha256);
+        Assert.Equal(1234, info.Size);
+        Assert.EndsWith("setup.exe", info.DownloadUrl);
+    }
+
+    [Fact]
+    public void SameOrOlderVersionIsNotAnUpdate()
+    {
+        Assert.Null(UpdateCheck.ParseLatest(Release("v1.0.0"), new Version(1, 0, 0, 0)));
+        Assert.Null(UpdateCheck.ParseLatest(Release("v0.9.9"), new Version(1, 0, 0)));
+    }
+
+    [Fact]
+    public void IgnoresPrereleaseAndMissingSetup()
+    {
+        Assert.Null(UpdateCheck.ParseLatest(Release("v2.0.0", prerelease: true), new Version(1, 0, 0)));
+        Assert.Null(UpdateCheck.ParseLatest(Release("v2.0.0", assetName: "Voicecribe-2.0.0.zip"), new Version(1, 0, 0)));
+    }
+
+    [Fact]
+    public void FallsBackToAnySetupAsset()
+    {
+        var info = UpdateCheck.ParseLatest(Release("v2.0.0", assetName: "Voicecribe-Setup.exe"), new Version(1, 0, 0));
+        Assert.Equal("Voicecribe-Setup.exe", info?.FileName);
+        Assert.Null(info?.Sha256);
+    }
+
+    [Fact]
+    public void AutoUpdateDefaultsOnAndRoundTrips()
+    {
+        Assert.True(new AppSettings().AutoUpdate);
+        var legacy = JsonSerializer.Deserialize<AppSettings>("{}", JsonDefaults.Options)!;
+        Assert.True(legacy.AutoUpdate);
+        var off = new AppSettings() with { AutoUpdate = false };
+        Assert.NotEqual(new AppSettings(), off);
+        Assert.False(JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(off, JsonDefaults.Options), JsonDefaults.Options)!.AutoUpdate);
+    }
+
+    [Fact]
+    public async Task CheckReturnsUpdateFromServer()
+    {
+        using var http = new HttpClient(new BytesHandler(System.Net.HttpStatusCode.OK, Encoding.UTF8.GetBytes(Release("v1.5.0"))));
+        var info = await UpdateCheck.CheckAsync(http, new Version(1, 0, 0));
+        Assert.Equal(new Version(1, 5, 0), info?.Version);
+    }
+
+    [Fact]
+    public async Task CheckWithoutReleasesReturnsNull()
+    {
+        using var http = new HttpClient(new BytesHandler(System.Net.HttpStatusCode.NotFound, []));
+        Assert.Null(await UpdateCheck.CheckAsync(http, new Version(1, 0, 0)));
+    }
+
+    [Fact]
+    public async Task CheckServerErrorThrows()
+    {
+        using var http = new HttpClient(new BytesHandler(System.Net.HttpStatusCode.Forbidden, []));
+        await Assert.ThrowsAsync<UpdateException>(() => UpdateCheck.CheckAsync(http, new Version(1, 0, 0)));
+    }
+
+    [Fact]
+    public async Task DownloadVerifiesHash()
+    {
+        var bytes = Encoding.UTF8.GetBytes("installer bytes");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        var dir = Path.Combine(Path.GetTempPath(), "vc-update-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var http = new HttpClient(new BytesHandler(System.Net.HttpStatusCode.OK, bytes));
+            var good = new UpdateInfo(new Version(1, 1, 0), "v1.1.0", "Voicecribe-1.1.0-Setup.exe", "https://example.com/s.exe", bytes.Length, hash);
+            var path = await UpdateCheck.DownloadAsync(http, good, dir);
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+
+            var bad = good with { FileName = "other.exe", Sha256 = new string('0', 64) };
+            await Assert.ThrowsAsync<UpdateException>(() => UpdateCheck.DownloadAsync(http, bad, dir));
+            Assert.False(File.Exists(Path.Combine(dir, "other.exe")));
+
+            var wrongSize = good with { FileName = "size.exe", Size = bytes.Length + 1, Sha256 = null };
+            await Assert.ThrowsAsync<UpdateException>(() => UpdateCheck.DownloadAsync(http, wrongSize, dir));
+            Assert.Empty(Directory.GetFiles(dir, "*.part"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    private sealed class BytesHandler(System.Net.HttpStatusCode status, byte[] body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent(body) });
     }
 }

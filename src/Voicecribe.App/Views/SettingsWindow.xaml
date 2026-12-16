@@ -558,7 +558,29 @@
                         </StackPanel>
                     </StackPanel>
                     <TextBlock Style="{StaticResource SettingsDetail}" Margin="0,16,0,0"
-                               Text="按一下快捷鍵開始說話，再按一下，文字就會出現在游標的位置。語音轉文字使用你自己架設的 Cohere Transcribe 服務。" />
+                               Text="按一下快捷鍵開始說話，再按一下，文字就會出現在游標的位置。" />
+
+                    <TextBlock Text="更新" Style="{StaticResource GroupTitle}" />
+                    <Border Style="{StaticResource Card}" Padding="22,8">
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <CheckBox x:Name="AutoUpdateToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="自動更新" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="有新版本時自動下載，沒在口述時安裝並重新開啟。" Style="{StaticResource SettingsDetail}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource DividerLine}" />
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button x:Name="UpdateButton" DockPanel.Dock="Right" Margin="16,0,0,0" Content="檢查更新" MinWidth="104"
+                                        VerticalAlignment="Center" Click="OnUpdateButtonClick" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="UpdateTitle" Text="檢查更新" Style="{StaticResource RowTitle}" />
+                                    <TextBlock x:Name="UpdateStatusText" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
 
                     <TextBlock Text="資料" Style="{StaticResource GroupTitle}" />
                     <Border Style="{StaticResource Card}" Padding="22,8">

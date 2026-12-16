@@ -20,6 +20,7 @@ public partial class App : Application
     private AppServices? _services;
     private TrayIcon? _tray;
     private DispatcherTimer? _pruneTimer;
+    private AutoUpdater? _updater;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -93,6 +94,16 @@ public partial class App : Application
         Voicecribe.Core.Text.ChineseConverter.Preload();
         _tray = new TrayIcon(_services);
         _services.Tray = _tray;
+        AutoUpdater.CleanUpOldInstallers();
+        _updater = new AutoUpdater(_services);
+        _services.Updater = _updater;
+        _updater.Start();
+        if (e.Args.Contains(AutoUpdater.UpdatedArgument, StringComparer.OrdinalIgnoreCase))
+        {
+            var version = AutoUpdater.CurrentVersion.ToString(3);
+            Log.Info($"已更新到 {version}");
+            _tray.ShowBalloon("Voicecribe 已更新", $"目前版本是 {version}。");
+        }
 
         try
         {
@@ -148,6 +159,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _pruneTimer?.Stop();
+        _updater?.Dispose();
         _services?.Hook.Dispose();
         _services?.Coordinator.Dispose();
         _tray?.Dispose();

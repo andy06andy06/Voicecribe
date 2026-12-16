@@ -64,6 +64,8 @@ Name: "{userdesktop}\Voicecribe"; Filename: "{app}\Voicecribe.exe"; Tasks: deskt
 
 [Run]
 Filename: "{app}\Voicecribe.exe"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+; App 內的自動更新以 /VERYSILENT /RELAUNCH=1 執行，裝完在背景重新開啟並顯示「已更新」通知
+Filename: "{app}\Voicecribe.exe"; Parameters: "--background --updated"; Flags: nowait; Check: ShouldRelaunch
 
 [Code]
 // 安裝或升級前、解除安裝前，先關掉正在執行的 Voicecribe（它常駐在系統匣，檔案會被鎖住）
@@ -73,6 +75,11 @@ var
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im Voicecribe.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(500);
+end;
+
+function ShouldRelaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

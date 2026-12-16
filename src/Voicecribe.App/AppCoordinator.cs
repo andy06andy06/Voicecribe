@@ -109,6 +109,9 @@ public sealed class AppCoordinator : IDisposable
 
     public event Action<DictationState>? StateChanged;
 
+    /// <summary>正在口述、處理、抓選取內容，或顯示直接問的回答（自動更新會等到不忙時才安裝）。</summary>
+    public bool IsBusy => State != DictationState.Idle || _answerVisible || _grabbing;
+
     /// <summary>最後一筆紀錄要複製的文字（給「複製最後的轉錄」）：口述是轉錄，直接問是回答。</summary>
     public string? LastTranscript => _state.History.FirstOrDefault()?.CopyText;
 

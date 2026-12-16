@@ -26,6 +26,7 @@ public sealed class AppServices
     public OverlayWindow Overlay { get; }
     public AppCoordinator Coordinator { get; }
     public TrayIcon? Tray { get; set; }
+    public AutoUpdater? Updater { get; set; }
 
     /// <summary>結束 App（由 App 設定）。</summary>
     public Action Quit { get; set; } = () => Application.Current.Shutdown();

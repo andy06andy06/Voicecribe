@@ -44,7 +44,13 @@ public partial class SettingsWindow : Window
         LanguageBox.ItemsSource = Languages.Select(l => l.DisplayName()).ToList();
         MaxDurationBox.ItemsSource = MaxDurations.Select(s => $"{s / 60} 分鐘").ToList();
 
-        VersionText.Text = "版本 " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0");
+        VersionText.Text = "版本 " + AutoUpdater.CurrentVersion.ToString(3);
+        if (services.Updater is { } updater)
+        {
+            updater.Changed += RefreshUpdate;
+            Closed += (_, _) => updater.Changed -= RefreshUpdate;
+        }
+        RefreshUpdate();
         DataFolderText.Text = services.State.DataDirectory;
 
         // 只記住大小；位置每次都置中在主視窗上
@@ -138,6 +144,7 @@ public partial class SettingsWindow : Window
         MuteToggle.IsChecked = s.MuteWhileDictating;
         RestoreClipboardToggle.IsChecked = s.RestoreClipboard;
         LaunchToggle.IsChecked = s.LaunchAtLogin;
+        AutoUpdateToggle.IsChecked = s.AutoUpdate;
         DictionaryToggle.IsChecked = s.LlmSendDictionary;
 
         if (!EndpointBox.IsKeyboardFocused) EndpointBox.Text = s.SttEndpoint;
@@ -272,7 +279,28 @@ public partial class SettingsWindow : Window
         else if (toggle == MuteToggle) _services.State.UpdateSettings(s => s with { MuteWhileDictating = on });
         else if (toggle == RestoreClipboardToggle) _services.State.UpdateSettings(s => s with { RestoreClipboard = on });
         else if (toggle == LaunchToggle) _services.State.UpdateSettings(s => s with { LaunchAtLogin = on });
+        else if (toggle == AutoUpdateToggle) _services.State.UpdateSettings(s => s with { AutoUpdate = on });
         else if (toggle == DictionaryToggle) _services.State.UpdateSettings(s => s with { LlmSendDictionary = on });
+    }
+
+    // ---- 更新 ----
+
+    private void RefreshUpdate()
+    {
+        var updater = _services.Updater;
+        var phase = updater?.Phase ?? UpdatePhase.NotInstalled;
+        UpdateStatusText.Text = updater?.StatusText ?? "只有用安裝程式安裝的版本可以自動更新。";
+        UpdateTitle.Text = phase == UpdatePhase.Ready ? "有新版本" : "檢查更新";
+        UpdateButton.Content = phase == UpdatePhase.Ready ? "立即更新" : "檢查更新";
+        UpdateButton.IsEnabled = phase is UpdatePhase.Idle or UpdatePhase.UpToDate or UpdatePhase.Failed or UpdatePhase.Ready;
+        AutoUpdateToggle.IsEnabled = phase != UpdatePhase.NotInstalled;
+    }
+
+    private void OnUpdateButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (_services.Updater is not { } updater) return;
+        if (updater.Phase == UpdatePhase.Ready) updater.InstallNow();
+        else _ = updater.CheckNowAsync();
     }
 
     // ---- 服務 ----

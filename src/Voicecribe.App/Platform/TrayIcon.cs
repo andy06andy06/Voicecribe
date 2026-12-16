@@ -41,6 +41,10 @@ public sealed class TrayIcon : IDisposable
     internal TrayFlyout Flyout => _flyout;
 
     /// <summary>第一次把主視窗關掉時，提醒程式還在系統匣。</summary>
+    /// <summary>系統匣通知（例如「已更新到新版」）。</summary>
+    public void ShowBalloon(string title, string text) =>
+        _icon.ShowBalloonTip(5000, title, text, Forms.ToolTipIcon.None);
+
     public void ShowStillRunningHint()
     {
         if (_balloonShown) return;

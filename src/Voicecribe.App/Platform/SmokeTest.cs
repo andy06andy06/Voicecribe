@@ -89,6 +89,7 @@ public static class SmokeTest
                 var overlay = new OverlayWindow();
                 var hook = new KeyboardHook(state.Settings.DictationHotkeys);
                 services = new AppServices(state, hook, overlay, new AppCoordinator(state, hook, overlay));
+                services.Updater = new AutoUpdater(services);
             });
             if (services is null) return Finish(reportPath, failures + 1);
             var s = services;
@@ -160,6 +161,14 @@ public static class SmokeTest
                         Trace("settings created");
                         window.ShowTab(tab);
                         Capture(window, Path.Combine(outputDirectory, $"settings-{tab}-{suffix}.png"));
+                        if (tab == "about" && s.Updater is { } updater)
+                        {
+                            updater.SetForTesting(UpdatePhase.Ready, new Version(1, 0, 1));
+                            Capture(window, Path.Combine(outputDirectory, $"settings-about-update-ready-{suffix}.png"));
+                            updater.SetForTesting(UpdatePhase.Downloading, new Version(1, 0, 1));
+                            Capture(window, Path.Combine(outputDirectory, $"settings-about-update-downloading-{suffix}.png"));
+                            updater.SetForTesting(UpdatePhase.NotInstalled, null);
+                        }
                         if (tab == "general")
                         {
                             window.ScrollToEnd();

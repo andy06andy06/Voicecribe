@@ -141,6 +141,8 @@ public sealed record AppSettings
     public AppearanceMode Appearance { get; init; } = AppearanceMode.System;
     public bool RestoreClipboard { get; init; } = true;
     public bool LaunchAtLogin { get; init; }
+    /// <summary>有新版時自動下載，沒在口述時安裝並重新開啟（只有用安裝程式安裝的版本會更新）。</summary>
+    public bool AutoUpdate { get; init; } = true;
     public bool OnboardingCompleted { get; init; }
     public HistoryRetention HistoryRetention { get; init; } = HistoryRetention.Forever;
     /// <summary>用來計算「節省時間」的打字速度（每分鐘字數）。</summary>
@@ -280,6 +282,7 @@ public sealed record AppSettings
             && Appearance == other.Appearance
             && RestoreClipboard == other.RestoreClipboard
             && LaunchAtLogin == other.LaunchAtLogin
+            && AutoUpdate == other.AutoUpdate
             && OnboardingCompleted == other.OnboardingCompleted
             && HistoryRetention == other.HistoryRetention
             && TypingWpm.Equals(other.TypingWpm);
