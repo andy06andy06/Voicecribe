@@ -19,11 +19,8 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .center, spacing: 16) {
-                    Text("說話，不要打字")
-                        .font(.system(size: 44, weight: .heavy))
-                        .tracking(-1)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    Text("首頁")
+                        .font(.pageTitle)
                     Spacer(minLength: 12)
                     ShareButton()
                 }
