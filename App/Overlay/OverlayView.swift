@@ -258,23 +258,34 @@ private struct AskingPill: View {
 
 // MARK: - 直接問：回答卡片
 
-private enum AnswerStyle {
-    static let width: CGFloat = 520
+enum AnswerStyle {
+    static let minWidth: CGFloat = 520
+    static let maxWidth: CGFloat = 900
+    static let screenRatio: CGFloat = 0.45
     static let padding: CGFloat = 14
-    static var textWidth: CGFloat { width - padding * 2 }
+
+    /// 卡片寬度：螢幕可用寬度的 45%，介於 520 與 900 之間。
+    static func width(forScreenWidth screenWidth: CGFloat) -> CGFloat {
+        min(maxWidth, max(minWidth, (screenWidth * screenRatio).rounded()))
+    }
+
+    static func textWidth(for width: CGFloat) -> CGFloat { width - padding * 2 }
 }
 
 /// 回答文字：Markdown 只處理行內格式並保留換行，條列與段落照原樣顯示。串流中末端加一個游標。
+/// 回答可以用滑鼠選取，再用 ⌘C 或右鍵「拷貝」複製。
 struct AnswerText: View {
     let text: String
     let streaming: Bool
+    let width: CGFloat
 
     var body: some View {
         Text(Self.render(text + (streaming ? " ▍" : "")))
             .font(.system(size: 13))
             .foregroundStyle(Color.white.opacity(0.92))
             .lineSpacing(3)
-            .frame(width: AnswerStyle.textWidth, alignment: .leading)
+            .textSelection(.enabled)
+            .frame(width: AnswerStyle.textWidth(for: width), alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -293,7 +304,8 @@ struct AnswerMeasureView: View {
     @EnvironmentObject var model: OverlayModel
 
     var body: some View {
-        AnswerText(text: model.askAnswer.isEmpty ? " " : model.askAnswer, streaming: model.askStreaming)
+        AnswerText(text: model.askAnswer.isEmpty ? " " : model.askAnswer, streaming: model.askStreaming,
+                   width: model.answerWidth)
             .fixedSize()
     }
 }
@@ -354,11 +366,11 @@ private struct AnswerCard: View {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
                         VStack(spacing: 0) {
-                            AnswerText(text: model.askAnswer, streaming: model.askStreaming)
+                            AnswerText(text: model.askAnswer, streaming: model.askStreaming, width: model.answerWidth)
                             Color.clear.frame(height: 1).id("answer-end")
                         }
                     }
-                    .frame(width: AnswerStyle.textWidth, height: model.answerRegionHeight)
+                    .frame(width: AnswerStyle.textWidth(for: model.answerWidth), height: model.answerRegionHeight)
                     .onChange(of: model.askAnswer) { _, _ in
                         // 串流中自動捲到最後；使用者看完後往上捲不會被拉回來（串流結束後不再捲）。
                         if model.askStreaming { proxy.scrollTo("answer-end", anchor: .bottom) }
@@ -379,7 +391,7 @@ private struct AnswerCard: View {
             }
         }
         .padding(AnswerStyle.padding)
-        .frame(width: AnswerStyle.width)
+        .frame(width: model.answerWidth)
         .background {
             ToastBackground()
                 .matchedGeometryEffect(id: OverlayStyle.chromeID, in: chrome)

@@ -45,6 +45,8 @@ final class OverlayModel: ObservableObject {
     @Published var askError: String?
     /// 回答區的高度，由 OverlayController 量好後設定（超過上限時卡片內捲動）。
     @Published var answerRegionHeight: CGFloat = 0
+    /// 回答卡片的寬度，由 OverlayController 依螢幕寬度設定。
+    @Published var answerWidth: CGFloat = AnswerStyle.minWidth
 
     // 使用者在膠囊或卡片上的操作，由 AppCoordinator 設定。
     var onCancel: () -> Void = {}
@@ -72,7 +74,15 @@ final class OverlayModel: ObservableObject {
 
 /// 不會搶走焦點的浮動視窗：在所有桌面與全螢幕 App 上方顯示。
 /// 是 nonactivating panel，所以點膠囊上的按鈕時，前景 App 仍保有焦點。
+/// 顯示回答卡片時（allowsKey），點一下卡片才成為 key window，這樣才能選取回答並用 ⌘C 複製；
+/// 前景 App 仍然是使用中的 App。
 final class OverlayPanel: NSPanel {
+    var allowsKey = false {
+        didSet {
+            if !allowsKey, isKeyWindow { resignKey() }
+        }
+    }
+
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
@@ -92,8 +102,15 @@ final class OverlayPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
     }
 
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if allowsKey, !isKeyWindow, event.type == .leftMouseDown || event.type == .rightMouseDown {
+            makeKey()
+        }
+        super.sendEvent(event)
+    }
 }
 
 /// 讓第一次點擊就能按到按鈕（不需要先點一下讓視窗取得焦點）。
@@ -156,9 +173,12 @@ final class OverlayController {
         }
     }
 
-    /// 回答卡片最高是螢幕可用高度的四分之一；回答區取「回答全文的高度」和「剩下的空間」較小的那個。
+    /// 回答卡片寬度依螢幕可用寬度（45%，介於 520 與 900 之間）；
+    /// 最高是螢幕可用高度的四分之一，回答區取「回答全文的高度」和「剩下的空間」較小的那個。
     private func updateAnswerRegion(on screen: NSScreen?) {
-        let cap = ((screen ?? NSScreen.main)?.visibleFrame.height ?? 800) / 4
+        let visible = (screen ?? NSScreen.main)?.visibleFrame
+        model.answerWidth = AnswerStyle.width(forScreenWidth: visible?.width ?? 1280)
+        let cap = (visible?.height ?? 800) / 4
         model.answerRegionHeight = 0
         let chrome = measure(.answer).height - Metrics.overlayInset * 2
         let content = NSHostingView(rootView: AnswerMeasureView().environmentObject(model)).fittingSize.height
@@ -185,6 +205,7 @@ final class OverlayController {
         settleTask = nil
         relayoutTask?.cancel()
         relayoutTask = nil
+        panel.allowsKey = false
         guard panel.isVisible else {
             model.state = .hidden
             return
@@ -225,6 +246,7 @@ final class OverlayController {
         )
 
         place(size: transitional, on: screen)
+        panel.allowsKey = newState == .answer
         panel.alphaValue = 1
         if !wasVisible { panel.orderFrontRegardless() }
 
