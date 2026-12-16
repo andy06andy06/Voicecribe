@@ -29,3 +29,18 @@ jobs:
           xcodebuild -project Voicecribe.xcodeproj -scheme Voicecribe \
             -configuration Debug -destination 'platform=macOS' \
             CODE_SIGNING_ALLOWED=NO build
+
+  # 和「發佈新版」用同一個腳本打包 DMG，確認在 GitHub 的 Mac 上也能打包；DMG 留在 artifact，不會發佈
+  dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Package DMG
+        run: ./scripts/package-dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Voicecribe-dmg
+          path: dist/*.dmg
+          retention-days: 7

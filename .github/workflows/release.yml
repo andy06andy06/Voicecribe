@@ -1,0 +1,118 @@
+name: 發佈新版
+
+# 到 GitHub › Actions › 發佈新版 › Run workflow，輸入版本號（例如 1.0.2）後執行：
+#   1. 檢查 main 的 project.yml 和 claude/windows-wpf 的 Directory.Build.props 都已經是這個版本號；
+#   2. 建立 tag v<版本> 和 Release（指向 main 目前的 commit）。說明取自 docs/release-notes/<版本>.md，
+#      沒有這個檔案時由 GitHub 自動產生；Release 已經存在時不會重建；
+#   3. 在 macOS 上打包 DMG（本機簽章）並附加到 Release；
+#   4. 觸發 claude/windows-wpf 的「Windows build」，它會編譯、測試、打包安裝程式並附加到 Release。
+# 已經附加過的檔案不會覆蓋。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本號（例如 1.0.2），要和程式裡的版本號相同"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 檢查版本號
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          v="${INPUT_VERSION#v}"
+          v="${v#V}"
+          if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::版本號格式要像 1.0.2，收到的是「$INPUT_VERSION」"
+            exit 1
+          fi
+          mac="$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/p' project.yml | head -1)"
+          git fetch --quiet origin claude/windows-wpf
+          win="$(git show origin/claude/windows-wpf:Directory.Build.props | sed -nE 's#.*<Version>([^<]+)</Version>.*#\1#p' | head -1)"
+          echo "輸入：$v，Mac（main/project.yml）：$mac，Windows（claude/windows-wpf/Directory.Build.props）：$win"
+          if [[ "$mac" != "$v" ]]; then
+            echo "::error::main 的 project.yml 版本是 $mac，不是 $v。請先改版本號再執行。"
+            exit 1
+          fi
+          if [[ "$win" != "$v" ]]; then
+            echo "::error::claude/windows-wpf 的 Directory.Build.props 版本是 $win，不是 $v。請先改版本號再執行。"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: 建立 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Release $tag 已經存在，不重建，只補上缺少的檔案"
+            exit 0
+          fi
+          notes="docs/release-notes/$VERSION.md"
+          if [[ -f "$notes" ]]; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Voicecribe $VERSION" --notes-file "$notes"
+          else
+            echo "::warning::找不到 $notes，改用 GitHub 自動產生的說明"
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Voicecribe $VERSION" --generate-notes
+          fi
+          echo "::notice::已建立 Release $tag"
+
+      - name: 建置 Windows 安裝程式
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run windows.yml --repo "$GITHUB_REPOSITORY" --ref claude/windows-wpf
+          echo "::notice::已觸發 claude/windows-wpf 的 Windows build，完成後會把安裝程式附加到 Release（約 5–10 分鐘）"
+
+  mac-dmg:
+    needs: release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: 打包 DMG
+        run: ./scripts/package-dmg.sh
+
+      - name: 附加 DMG 到 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          dmg="dist/Voicecribe-$VERSION.dmg"
+          if [[ ! -f "$dmg" ]]; then
+            echo "::error::找不到 $dmg"
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "Voicecribe-$VERSION.dmg"; then
+            echo "::notice::Release $tag 已經有 Voicecribe-$VERSION.dmg，不覆蓋"
+            exit 0
+          fi
+          gh release upload "$tag" "$dmg" --repo "$GITHUB_REPOSITORY"
+          echo "::notice::已附加 Voicecribe-$VERSION.dmg（SHA-256：$(shasum -a 256 "$dmg" | cut -d' ' -f1)）"

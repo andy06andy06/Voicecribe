@@ -141,11 +141,9 @@ cat <<EOF
 完成：$DMG（$SIZE）
 SHA-256：$SHA256
 
-接下來發佈到 GitHub Releases：
-  1. 打開 https://github.com/andy06andy06/Voicecribe/releases/new
-  2. Tag 填 v$VERSION（選 Create new tag），Target 選 main。
-  3. 標題填 Voicecribe $VERSION（macOS），說明寫這一版改了什麼，可以附上上面的 SHA-256。
-  4. 把 $(basename "$DMG") 拖到下方的附件區，按 Publish release。
+發佈新版通常不用自己打包：到 GitHub › Actions › 發佈新版 › Run workflow，
+會自動建立 Release，並附上 DMG 和 Windows 安裝程式。
+手動發佈的話，把 $(basename "$DMG") 拖到 Release 的附件區。
 
 發佈新版前記得先改 project.yml 的 CFBundleShortVersionString（例如 0.1.0 → 0.2.0）。
 EOF
