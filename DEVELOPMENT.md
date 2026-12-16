@@ -26,10 +26,10 @@ powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 安裝程式用 [Inno Setup 6](https://jrsoftware.org/isdl.php) 從這個 exe 產生，腳本在 `installer/Voicecribe.iss`：
 
 ```powershell
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=0.2.0 installer\Voicecribe.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 installer\Voicecribe.iss
 ```
 
-產生 `dist\Voicecribe-0.2.0-Setup.exe`。安裝到 `%LOCALAPPDATA%\Programs\Voicecribe`（不需要系統管理員權限），在 HKCU 寫入解除安裝資訊；`AppId` 固定不變，升級時才會覆蓋同一份安裝。GitHub Actions 每次建置都會產生安裝程式，並做一次靜默安裝、啟動、解除安裝的測試。
+產生 `dist\Voicecribe-1.0.0-Setup.exe`。安裝到 `%LOCALAPPDATA%\Programs\Voicecribe`（不需要系統管理員權限），在 HKCU 寫入解除安裝資訊；`AppId` 固定不變，升級時才會覆蓋同一份安裝。GitHub Actions 每次建置都會產生安裝程式，並做一次靜默安裝、啟動、解除安裝的測試。
 
 在 macOS 或 Linux 上也可以交叉編譯：
 

@@ -99,10 +99,10 @@ powershell -ExecutionPolicy Bypass -File scripts\publish.ps1
 想要自己做安裝程式的話，另外安裝 [Inno Setup 6](https://jrsoftware.org/isdl.php)，在打包完之後執行（版本號換成 `Directory.Build.props` 裡的 `Version`）：
 
 ```powershell
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=0.2.0 installer\Voicecribe.iss
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.0 installer\Voicecribe.iss
 ```
 
-完成後會產生 `dist\Voicecribe-0.2.0-Setup.exe`。
+完成後會產生 `dist\Voicecribe-1.0.0-Setup.exe`。
 
 ### 第一次執行會出現 SmartScreen
 
