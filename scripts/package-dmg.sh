@@ -138,8 +138,8 @@ SIZE="$(du -h "$DMG" | cut -f1)"
 
 cat <<EOF
 
-完成：$DMG（$SIZE）
-SHA-256：$SHA256
+完成：${DMG}（${SIZE}）
+SHA-256：${SHA256}
 
 發佈新版通常不用自己打包：到 GitHub › Actions › 發佈新版 › Run workflow，
 會自動建立 Release，並附上 DMG 和 Windows 安裝程式。
