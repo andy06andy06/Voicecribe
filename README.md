@@ -207,7 +207,7 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen2.5-7b-instruct --po
 
 - 選取內容優先用 UI Automation 讀取；讀不到時會模擬一次 Ctrl+C，之後還原剪貼簿。終端機（Windows Terminal、cmd、PowerShell 等）不會模擬 Ctrl+C，避免中斷正在執行的程式。
 - 回答方式可以在 設定 › 服務 › ② 文字模型 展開「**直接問指示（System Prompt）**」修改。
-- 問題和回答會存進歷史紀錄，可以用上方的「全部／口述／直接問」篩選。
+- 問題和回答會存進歷史紀錄，可以用上方的「全部／口述／問答」篩選。
 - 直接問的快捷鍵不能和口述的快捷鍵相同。
 
 ## 功能一覽

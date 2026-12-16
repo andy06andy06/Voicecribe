@@ -20,7 +20,7 @@ public sealed class HotkeyRecorder : StackPanel
     /// <summary>錄製目標：新增一組。</summary>
     private const int AddTarget = -1;
     /// <summary>快捷鍵框的寬度。</summary>
-    public const double BoxWidth = 165;
+    public const double BoxWidth = 180;
     /// <summary>快捷鍵框的高度。</summary>
     private const double BoxHeight = 36;
 
@@ -286,9 +286,9 @@ public sealed class HotkeyRecorder : StackPanel
             var keys = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             foreach (var part in hotkey.Parts)
             {
-                var text = new TextBlock { Text = part, FontSize = 13, FontWeight = FontWeights.SemiBold };
+                var text = new TextBlock { Text = part, FontSize = 12.5, FontWeight = FontWeights.SemiBold };
                 text.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-                var pill = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0, 1, 6, 1), BorderThickness = new Thickness(1), Child = text };
+                var pill = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 1, 4, 1), BorderThickness = new Thickness(1), Child = text };
                 pill.SetResourceReference(Border.BackgroundProperty, "SidebarBg");
                 pill.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
                 keys.Children.Add(pill);
