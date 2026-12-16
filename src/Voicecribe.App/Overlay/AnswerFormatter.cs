@@ -7,7 +7,7 @@ using System.Windows.Media;
 namespace Voicecribe.App.Overlay;
 
 /// <summary>
-/// 把文字模型的回答（簡單的 Markdown）畫進 TextBlock：
+/// 把文字模型的回答（簡單的 Markdown）畫進一段文字（TextBlock 或 Paragraph 的 Inlines）：
 /// 標題（#）變粗體、條列（- * 1.）加上項目符號、**粗體**、`程式碼`。其他照原樣顯示。
 /// </summary>
 public static partial class AnswerFormatter
@@ -23,15 +23,15 @@ public static partial class AnswerFormatter
     [GeneratedRegex(@"(\*\*[^*]+\*\*|`[^`]+`)")]
     private static partial Regex InlineMarks();
 
-    public static void Render(TextBlock target, string text, bool streaming)
+    public static void Render(InlineCollection inlines, string text, bool streaming)
     {
-        target.Inlines.Clear();
+        inlines.Clear();
         var lines = (text ?? "").Replace("\r\n", "\n").Split('\n');
         bool inCode = false;
         for (int i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
-            if (i > 0) target.Inlines.Add(new LineBreak());
+            if (i > 0) inlines.Add(new LineBreak());
 
             if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
             {
@@ -40,26 +40,26 @@ public static partial class AnswerFormatter
             }
             if (inCode)
             {
-                target.Inlines.Add(new Run(line) { FontFamily = CodeFont, FontSize = 13 });
+                inlines.Add(new Run(line) { FontFamily = CodeFont, FontSize = 13 });
                 continue;
             }
 
             if (Heading().Match(line) is { Success: true } heading)
             {
-                AddInline(target.Inlines, heading.Groups[1].Value, bold: true);
+                AddInline(inlines, heading.Groups[1].Value, bold: true);
                 continue;
             }
             if (ListItem().Match(line) is { Success: true } item)
             {
                 int indent = item.Groups[1].Value.Replace("\t", "  ").Length / 2;
                 string marker = char.IsDigit(item.Groups[2].Value[0]) ? item.Groups[2].Value : "•";
-                target.Inlines.Add(new Run(new string(' ', indent * 4) + marker + " "));
-                AddInline(target.Inlines, item.Groups[3].Value, bold: false);
+                inlines.Add(new Run(new string(' ', indent * 4) + marker + " "));
+                AddInline(inlines, item.Groups[3].Value, bold: false);
                 continue;
             }
-            AddInline(target.Inlines, line, bold: false);
+            AddInline(inlines, line, bold: false);
         }
-        if (streaming) target.Inlines.Add(new Run(" ▍") { Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF)) });
+        if (streaming) inlines.Add(new Run(" ▍") { Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF)) });
     }
 
     private static void AddInline(InlineCollection inlines, string text, bool bold)

@@ -1,9 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Voicecribe.App.Insert;
 using Voicecribe.App.Theme;
 using static Voicecribe.App.Native.NativeMethods;
 
@@ -24,6 +27,11 @@ public enum ToastKind
 /// </summary>
 public partial class OverlayWindow : Window
 {
+    /// <summary>回答卡片的寬度：螢幕工作區寬度的 45%，介於 520 與 900 之間。</summary>
+    public const double MinAnswerWidth = 520;
+    public const double MaxAnswerWidth = 900;
+    private const double AnswerWidthRatio = 0.45;
+
     private const int BarCount = 13;
     private const double BarWidth = 4;
     private const double BarGap = 4;
@@ -51,6 +59,7 @@ public partial class OverlayWindow : Window
     public OverlayWindow()
     {
         InitializeComponent();
+        DataObject.AddCopyingHandler(AnswerText, OnAnswerCopying);
 
         for (int i = 0; i < BarCount; i++)
         {
@@ -225,6 +234,7 @@ public partial class OverlayWindow : Window
     private bool _selectionExpanded;
     private string _answer = "";
     private bool _streaming;
+    private bool _activatable;
 
     /// <summary>顯示回答卡片：問題、選取內容（可展開），回答區先顯示「思考中…」。</summary>
     public void ShowAnswer(string question, string? selection)
@@ -247,14 +257,14 @@ public partial class OverlayWindow : Window
         }
         _answer = "";
         _streaming = true;
-        AnswerText.Inlines.Clear();
-        AnswerScroll.Visibility = Visibility.Collapsed;
+        AnswerParagraph.Inlines.Clear();
+        AnswerText.Visibility = Visibility.Collapsed;
         AnswerStatus.Text = "思考中…";
         AnswerStatus.Foreground = (Brush)FindResource("HudSecondary");
         AnswerStatus.Visibility = Visibility.Visible;
         AnswerCopyButton.Content = "複製";
         AnswerCopyButton.IsEnabled = false;
-        UpdateAnswerHeight();
+        UpdateAnswerSize();
         Present(AnswerCard);
     }
 
@@ -263,15 +273,15 @@ public partial class OverlayWindow : Window
     {
         _answer = text;
         _streaming = streaming;
-        bool atBottom = AnswerScroll.Visibility != Visibility.Visible
-            || AnswerScroll.VerticalOffset >= AnswerScroll.ScrollableHeight - 4;
+        bool atBottom = AnswerText.Visibility != Visibility.Visible
+            || AnswerText.VerticalOffset >= AnswerText.ExtentHeight - AnswerText.ViewportHeight - 4;
         AnswerStatus.Visibility = Visibility.Collapsed;
-        AnswerScroll.Visibility = Visibility.Visible;
-        AnswerFormatter.Render(AnswerText, text, streaming);
+        AnswerText.Visibility = Visibility.Visible;
+        AnswerFormatter.Render(AnswerParagraph.Inlines, text, streaming);
         AnswerCopyButton.IsEnabled = !streaming && text.Length > 0;
         // 使用者沒有往上捲的話，跟著新的內容捲到最下面
         if (atBottom && streaming)
-            Dispatcher.BeginInvoke(() => AnswerScroll.ScrollToEnd(), DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(() => AnswerText.ScrollToEnd(), DispatcherPriority.Loaded);
     }
 
     /// <summary>回答失敗：顯示錯誤，「複製」改成複製問題。</summary>
@@ -281,8 +291,8 @@ public partial class OverlayWindow : Window
         AnswerStatus.Text = message;
         AnswerStatus.Foreground = (Brush)FindResource("HudDanger");
         AnswerStatus.Visibility = Visibility.Visible;
-        AnswerScroll.Visibility = string.IsNullOrEmpty(_answer) ? Visibility.Collapsed : Visibility.Visible;
-        if (!string.IsNullOrEmpty(_answer)) AnswerFormatter.Render(AnswerText, _answer, false);
+        AnswerText.Visibility = string.IsNullOrEmpty(_answer) ? Visibility.Collapsed : Visibility.Visible;
+        if (!string.IsNullOrEmpty(_answer)) AnswerFormatter.Render(AnswerParagraph.Inlines, _answer, false);
         AnswerCopyButton.Content = "複製問題";
         AnswerCopyButton.IsEnabled = true;
     }
@@ -296,15 +306,34 @@ public partial class OverlayWindow : Window
         if (Equals(AnswerCopyButton.Content, "已複製")) AnswerCopyButton.Content = original;
     }
 
-    /// <summary>回答區最多佔螢幕工作區高度的四分之一（扣掉問題列與按鈕），超過就捲動。</summary>
-    private void UpdateAnswerHeight()
+    /// <summary>
+    /// 卡片寬度依螢幕工作區寬度（45%，介於 520 與 900 之間）；
+    /// 回答區最多佔螢幕工作區高度的四分之一（扣掉問題列與按鈕），超過就捲動。
+    /// </summary>
+    private void UpdateAnswerSize()
     {
         GetCursorPos(out var cursor);
         var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(cursor.X, cursor.Y)).WorkingArea;
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        if (scale <= 0) scale = 1;
-        double heightDip = area.Height / scale;
-        AnswerScroll.MaxHeight = Math.Max(120, heightDip / 4 - 100);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1;
+        double scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1;
+        AnswerCard.Width = AnswerWidthFor(area.Width / scaleX);
+        AnswerText.MaxHeight = Math.Max(120, area.Height / scaleY / 4 - 100);
+    }
+
+    /// <summary>工作區寬度（DIP）對應的卡片寬度。</summary>
+    internal static double AnswerWidthFor(double workAreaWidth) =>
+        Math.Clamp(Math.Round(workAreaWidth * AnswerWidthRatio), MinAnswerWidth, MaxAnswerWidth);
+
+    /// <summary>目前回答區選取的文字（純文字）。</summary>
+    internal string SelectedAnswerText => AnswerText.Selection.IsEmpty ? "" : AnswerText.Selection.Text.Trim();
+
+    /// <summary>測試用：選取回答的第 start 個字開始的 length 個字。</summary>
+    internal void SelectAnswerForTesting(int start, int length)
+    {
+        var from = AnswerText.Document.ContentStart.GetPositionAtOffset(start + 2) ?? AnswerText.Document.ContentStart;
+        var to = from.GetPositionAtOffset(length) ?? AnswerText.Document.ContentEnd;
+        AnswerText.Selection.Select(from, to);
     }
 
     /// <summary>前幾行（給提示與收合時顯示）。</summary>
@@ -350,6 +379,7 @@ public partial class OverlayWindow : Window
         Toast.Visibility = Visibility.Collapsed;
         AnswerCard.Visibility = Visibility.Collapsed;
         ClearPillWidth();
+        RestoreNonActivating();
         Hide();
     }
 
@@ -500,6 +530,67 @@ public partial class OverlayWindow : Window
 
     private void OnAnswerCloseClick(object sender, RoutedEventArgs e) => AnswerCloseRequested?.Invoke();
 
+    // ---- 選取回答 ----
+
+    /// <summary>
+    /// 卡片平常不搶焦點。按在回答區時才讓視窗取得焦點，
+    /// 這樣才能用滑鼠選取、Ctrl+C、Ctrl+A。卡片收起來時恢復成不搶焦點。
+    /// </summary>
+    private void OnAnswerTextMouseDown(object sender, MouseButtonEventArgs e) => AllowActivation();
+
+    private void AllowActivation()
+    {
+        if (_activatable) return;
+        _activatable = true;
+        SetNoActivate(false);
+        if (!IsActive) Activate();
+    }
+
+    private void RestoreNonActivating()
+    {
+        if (!_activatable) return;
+        _activatable = false;
+        SetNoActivate(true);
+    }
+
+    private void SetNoActivate(bool on)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        long style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+        style = on ? style | WS_EX_NOACTIVATE : style & ~(long)WS_EX_NOACTIVATE;
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(style));
+    }
+
+    /// <summary>複製一律只放純文字（RichTextBox 預設會帶 RTF，貼到 Word 會是白字）。</summary>
+    private void OnAnswerCopying(object sender, DataObjectCopyingEventArgs e)
+    {
+        e.CancelCommand();
+        if (e.IsDragDrop) return;
+        CopySelectedAnswer();
+    }
+
+    private async void CopySelectedAnswer()
+    {
+        var text = SelectedAnswerText;
+        if (text.Length == 0) return;
+        if (await TextInserter.CopyAsync(text)) ShowAnswerCopied();
+    }
+
+    private void OnAnswerMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        AllowActivation();
+        AnswerMenuCopy.IsEnabled = !AnswerText.Selection.IsEmpty;
+    }
+
+    private void OnAnswerMenuCopy(object sender, RoutedEventArgs e) => CopySelectedAnswer();
+
+    private void OnAnswerMenuSelectAll(object sender, RoutedEventArgs e)
+    {
+        AnswerText.Focus();
+        AnswerText.SelectAll();
+    }
+
     private void OnAnswerSelectionClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         _selectionExpanded = !_selectionExpanded;
@@ -517,12 +608,19 @@ public partial class OverlayWindow : Window
         HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
     }
 
-    private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM_MOUSEACTIVATE)
         {
             handled = true;
-            return new IntPtr(MA_NOACTIVATE);
+            // 按在回答區（選取文字）時才讓卡片取得焦點，其他地方一律不搶焦點
+            bool onAnswer = _current == AnswerCard && AnswerText.IsVisible && AnswerText.IsMouseOver;
+            if (onAnswer && !_activatable)
+            {
+                _activatable = true;
+                SetNoActivate(false);
+            }
+            return new IntPtr(_activatable ? MA_ACTIVATE : MA_NOACTIVATE);
         }
         return IntPtr.Zero;
     }

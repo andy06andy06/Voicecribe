@@ -251,6 +251,14 @@ public static class SmokeTest
                 s.Overlay.UpdateAnswer(longAnswer, streaming: false);
                 Pump(TimeSpan.FromMilliseconds(200));
                 Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-long.png"), show: false);
+                s.Overlay.SelectAnswerForTesting(4, 12);
+                Pump(TimeSpan.FromMilliseconds(100));
+                if (s.Overlay.SelectedAnswerText.Length == 0) throw new InvalidOperationException("回答區選取不到文字");
+                Trace("selected answer: " + s.Overlay.SelectedAnswerText);
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-selected.png"), show: false);
+                if (OverlayWindow.AnswerWidthFor(1280) != 576 || OverlayWindow.AnswerWidthFor(800) != OverlayWindow.MinAnswerWidth
+                    || OverlayWindow.AnswerWidthFor(3840) != OverlayWindow.MaxAnswerWidth)
+                    throw new InvalidOperationException("回答卡片寬度計算不對");
                 s.Overlay.ShowAnswerError("無法連線到文字模型伺服器：No such host is known.");
                 Pump(TimeSpan.FromMilliseconds(200));
                 Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-error.png"), show: false);
