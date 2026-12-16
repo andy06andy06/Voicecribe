@@ -3,7 +3,13 @@ import VoicecribeCore
 
 /// 每日使用熱力圖：7 列（週日到週六）× N 週，可以用左右箭頭往前後翻。
 /// 顯示的週數依可用寬度決定，視窗變窄時減少週數，不會超出卡片。
-struct HeatmapView: View {
+struct HeatmapView: View, Equatable {
+    static func == (lhs: HeatmapView, rhs: HeatmapView) -> Bool {
+        lhs.availableWidth == rhs.availableWidth
+            && lhs.showsControls == rhs.showsControls
+            && lhs.entries == rhs.entries
+    }
+
     let entries: [HistoryEntry]
     /// 呼叫端算好的可用寬度（由視窗寬度推算）。有給就用它決定週數，不依賴量測，
     /// 避免還沒量到寬度時先用預設週數把卡片撐寬。0 代表沒給，改用量測的寬度。

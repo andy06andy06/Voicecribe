@@ -608,7 +608,7 @@ private struct ServicesSettingsPane: View {
 
             ModelSection(number: 1, title: "語音轉文字模型", subtitle: "Cohere Transcribe", tint: .accentColor) {
                 SettingsRow(title: "伺服器位址", detail: "OpenAI 相容 API") {
-                    TextField("", text: $state.settings.sttEndpoint, prompt: Text(AppSettings.defaultSTTEndpoint))
+                    BufferedTextField(text: $state.settings.sttEndpoint, prompt: AppSettings.defaultSTTEndpoint)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: SettingsFont.controlWidth)
                 }
@@ -621,12 +621,12 @@ private struct ServicesSettingsPane: View {
                 if sttAdvancedExpanded {
                     VStack(spacing: 0) {
                         SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                            TextField("", text: $state.settings.sttModel, prompt: Text(AppSettings.defaultSTTModel))
+                            BufferedTextField(text: $state.settings.sttModel, prompt: AppSettings.defaultSTTModel)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: SettingsFont.controlWidth)
                         }
                         SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。", isLast: true) {
-                            SecureField("", text: $state.settings.sttAPIKey)
+                            BufferedTextField(text: $state.settings.sttAPIKey, secure: true)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: SettingsFont.controlWidth)
                         }
@@ -653,7 +653,7 @@ private struct ServicesSettingsPane: View {
             ) {
                 VStack(spacing: 0) {
                     SettingsRow(title: "伺服器位址", detail: "OpenAI 相容 API") {
-                        TextField("", text: $state.settings.llmEndpoint, prompt: Text(AppSettings.defaultLLMEndpoint))
+                        BufferedTextField(text: $state.settings.llmEndpoint, prompt: AppSettings.defaultLLMEndpoint)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: SettingsFont.controlWidth)
                     }
@@ -666,12 +666,12 @@ private struct ServicesSettingsPane: View {
                     if llmAdvancedExpanded {
                         VStack(spacing: 0) {
                             SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                                TextField("", text: $state.settings.llmModel, prompt: Text(AppSettings.defaultLLMModel))
+                                BufferedTextField(text: $state.settings.llmModel, prompt: AppSettings.defaultLLMModel)
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: SettingsFont.controlWidth)
                             }
                             SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
-                                SecureField("", text: $state.settings.llmAPIKey)
+                                BufferedTextField(text: $state.settings.llmAPIKey, secure: true)
                                     .textFieldStyle(.roundedBorder)
                                     .frame(width: SettingsFont.controlWidth)
                             }
@@ -1032,17 +1032,95 @@ private struct SettingsSubRow<Control: View>: View {
 }
 
 /// 可編輯的多行 Prompt：右上角「還原預設」，下方是可捲動的編輯框。
+/// 設定的文字欄位：打字時先放在 draft，停下來一下、按 Return、離開欄位或關掉設定時才寫回。
+/// 每打一個字就寫回設定的話，整個 App 有用到設定的畫面都會跟著重畫一次。
+private struct BufferedEdit: ViewModifier {
+    @Binding var text: String
+    @Binding var draft: String
+    @FocusState.Binding var focused: Bool
+    @State private var commitTask: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .onSubmit(commit)
+            .onChange(of: draft) { _, _ in scheduleCommit() }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { commit() }
+            }
+            // 設定從別的地方改了（例如還原預設）時，跟著更新欄位內容。
+            .onChange(of: text) { _, newValue in
+                if newValue != draft { draft = newValue }
+            }
+            .onDisappear(perform: commit)
+    }
+
+    private func scheduleCommit() {
+        commitTask?.cancel()
+        commitTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            commit()
+        }
+    }
+
+    private func commit() {
+        commitTask?.cancel()
+        commitTask = nil
+        if text != draft { text = draft }
+    }
+}
+
+private struct BufferedTextField: View {
+    @Binding var text: String
+    let prompt: String?
+    let secure: Bool
+    @State private var draft: String
+    @FocusState private var focused: Bool
+
+    init(text: Binding<String>, prompt: String? = nil, secure: Bool = false) {
+        _text = text
+        self.prompt = prompt
+        self.secure = secure
+        _draft = State(initialValue: text.wrappedValue)
+    }
+
+    var body: some View {
+        Group {
+            if secure {
+                SecureField("", text: $draft)
+            } else {
+                TextField("", text: $draft, prompt: prompt.map { Text($0) })
+            }
+        }
+        .modifier(BufferedEdit(text: $text, draft: $draft, focused: $focused))
+    }
+}
+
 private struct PromptEditor: View {
     let title: String
     @Binding var text: String
     let defaultValue: String
+    @State private var draft: String
+    @FocusState private var focused: Bool
+
+    init(title: String, text: Binding<String>, defaultValue: String) {
+        self.title = title
+        _text = text
+        self.defaultValue = defaultValue
+        _draft = State(initialValue: text.wrappedValue)
+    }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
-            Button("還原預設") { text = defaultValue }
+            Button("還原預設") {
+                draft = defaultValue
+                text = defaultValue
+            }
                 .buttonStyle(.link)
-                .disabled(text == defaultValue)
-            TextEditor(text: $text)
+                .disabled(draft == defaultValue)
+            TextEditor(text: $draft)
+                .modifier(BufferedEdit(text: $text, draft: $draft, focused: $focused))
                 .font(.system(size: SettingsFont.detail + 1))
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 6)

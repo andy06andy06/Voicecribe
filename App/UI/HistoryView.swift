@@ -83,7 +83,7 @@ struct HistoryView: View {
                 }
             }
             .pageContent()
-            .animation(Motion.standard, value: state.history.map(\.id))
+            .animation(Motion.standard, value: state.historyVersion)
             .animation(Motion.standard, value: query)
             .animation(Motion.standard, value: kindFilter)
         }

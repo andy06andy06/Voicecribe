@@ -57,7 +57,7 @@ struct HomeDashboard: View {
             HStack(alignment: .top, spacing: Self.spacing) {
                 SpeedCard(stats: stats, typingWPM: state.settings.typingWPM, palette: palette)
                 DurationCard(stats: stats, typingWPM: state.settings.typingWPM)
-                StreakCard(stats: stats, history: state.history, palette: palette)
+                StreakCard(stats: stats, activeDays: state.activeDays, palette: palette)
             }
             .fixedSize(horizontal: false, vertical: true)
 
@@ -224,7 +224,7 @@ struct WaveformBars: View {
 
     var body: some View {
         if animated && !reduceMotion {
-            TimelineView(.animation) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
                 bars(time: context.date.timeIntervalSinceReferenceDate)
             }
         } else {
@@ -330,7 +330,7 @@ private struct DurationCard: View {
 
 private struct StreakCard: View {
     let stats: DictationStats
-    let history: [HistoryEntry]
+    let activeDays: Set<Date>
     let palette: Palette
 
     private static let weekdayNames = ["日", "一", "二", "三", "四", "五", "六"]
@@ -339,7 +339,6 @@ private struct StreakCard: View {
     private var lastSevenDays: [(label: String, active: Bool)] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        let activeDays = Set(history.map { calendar.startOfDay(for: $0.date) })
         return (0..<7).reversed().compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
             let weekday = calendar.component(.weekday, from: day) - 1
@@ -469,6 +468,8 @@ private struct ActivityCard: View {
                     .foregroundStyle(.secondary)
             }
             HeatmapView(entries: state.history, availableWidth: max(0, availableWidth), showsControls: !exporting)
+                // 只有紀錄或寬度變了才重算熱力圖；設定改動造成的重畫直接略過。
+                .equatable()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card(padding: Self.padding)
@@ -480,7 +481,7 @@ private struct ContextCard: View {
     let palette: Palette
 
     var body: some View {
-        let shares = StatsCalculator.categoryBreakdown(entries: state.history)
+        let shares = state.categoryShares
         let total = shares.reduce(0) { $0 + $1.words }
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
