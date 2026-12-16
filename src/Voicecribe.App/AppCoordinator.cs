@@ -428,7 +428,7 @@ public sealed class AppCoordinator : IDisposable
         _askFailed = false;
         _askStreaming = true;
         _answerVisible = true;
-        _overlay.ShowAnswer(question, selection);
+        _overlay.ShowAnswer(question);
 
         var askCts = new CancellationTokenSource();
         _askCts = askCts;

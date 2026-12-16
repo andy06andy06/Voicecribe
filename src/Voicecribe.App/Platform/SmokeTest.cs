@@ -241,7 +241,7 @@ public static class SmokeTest
             });
             Step("回答卡片", () =>
             {
-                s.Overlay.ShowAnswer("這段在說什麼？幫我用一句話說明。", "The meeting has been moved to 4 PM, same room on the third floor.\nPlease bring the Q3 report.");
+                s.Overlay.ShowAnswer("這段在說什麼？幫我用一句話說明。");
                 Pump(TimeSpan.FromMilliseconds(300));
                 Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-answer-thinking.png"), show: false);
                 s.Overlay.UpdateAnswer("會議改到**下午四點**，地點不變。\n- 記得帶", streaming: true);

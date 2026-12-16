@@ -231,30 +231,18 @@ public partial class OverlayWindow : Window
 
     // ---- 直接問的回答卡片 ----
 
-    private bool _selectionExpanded;
     private string _answer = "";
     private bool _streaming;
     private bool _activatable;
 
-    /// <summary>顯示回答卡片：問題、選取內容（可展開），回答區先顯示「思考中…」。</summary>
-    public void ShowAnswer(string question, string? selection)
+    /// <summary>顯示回答卡片：問題，回答區先顯示「思考中…」。</summary>
+    public void ShowAnswer(string question)
     {
         _waveTimer.Stop();
         StopThinking();
         StopToast();
         AnswerQuestion.Text = question;
         AnswerQuestion.ToolTip = question;
-        _selectionExpanded = false;
-        if (string.IsNullOrWhiteSpace(selection))
-        {
-            AnswerSelection.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            AnswerSelectionText.Text = Preview(selection, 6);
-            AnswerSelectionText.MaxHeight = 17;
-            AnswerSelection.Visibility = Visibility.Visible;
-        }
         _answer = "";
         _streaming = true;
         AnswerParagraph.Inlines.Clear();
@@ -589,12 +577,6 @@ public partial class OverlayWindow : Window
     {
         AnswerText.Focus();
         AnswerText.SelectAll();
-    }
-
-    private void OnAnswerSelectionClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        _selectionExpanded = !_selectionExpanded;
-        AnswerSelectionText.MaxHeight = _selectionExpanded ? 17 * 6 : 17;
     }
 
     // ---- 視窗 ----
