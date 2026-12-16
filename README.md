@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-blue?style=flat-square" alt="Windows 10、11">
 </p>
 
-![Voicecribe 主視窗](docs/images/home.png)
+![Voicecribe 主視窗](docs/images/home-1.0.1.png)
 
 ## 功能
 
