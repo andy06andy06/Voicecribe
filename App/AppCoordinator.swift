@@ -486,7 +486,6 @@ final class AppCoordinator {
         let model = overlay.model
         model.askQuestion = question
         model.askSelection = selection
-        model.askSelectionExpanded = false
         model.askAnswer = ""
         model.askError = nil
         model.askStreaming = true

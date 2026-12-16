@@ -338,10 +338,6 @@ private struct AnswerCard: View {
                 .help("關閉（Esc）")
             }
 
-            if let selection = model.askSelection {
-                SelectionRow(selection: selection)
-            }
-
             Rectangle()
                 .fill(Color.white.opacity(0.12))
                 .frame(height: 1)
@@ -402,41 +398,6 @@ private struct AnswerCard: View {
     private var copyLabel: String {
         if copied { return "已複製" }
         return model.askError == nil ? "複製" : "複製問題"
-    }
-}
-
-/// 回答卡片上的選取內容：預設只顯示第一行，點 ▸ 展開前 6 行。
-private struct SelectionRow: View {
-    @EnvironmentObject var model: OverlayModel
-    let selection: String
-
-    var body: some View {
-        Button {
-            model.askSelectionExpanded.toggle()
-            model.onLayoutChange()
-        } label: {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "paperclip")
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.top, 2)
-                Text(model.askSelectionExpanded
-                     ? AnswerText.previewLines(selection, count: 6)
-                     : "選取內容：" + (selection.split(separator: "\n").first.map(String.init) ?? ""))
-                    .font(.system(size: 12, design: model.askSelectionExpanded ? .monospaced : .default))
-                    .lineLimit(model.askSelectionExpanded ? 6 : 1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .rotationEffect(.degrees(model.askSelectionExpanded ? 90 : 0))
-                    .padding(.top, 3)
-            }
-            .foregroundStyle(Color.white.opacity(0.6))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(model.askSelectionExpanded ? "收合" : "展開選取內容")
     }
 }
 

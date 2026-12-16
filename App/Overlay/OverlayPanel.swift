@@ -39,7 +39,6 @@ final class OverlayModel: ObservableObject {
     // 直接問
     @Published var askQuestion = ""
     @Published var askSelection: String?
-    @Published var askSelectionExpanded = false
     @Published var askAnswer = ""
     @Published var askStreaming = false
     @Published var askError: String?
