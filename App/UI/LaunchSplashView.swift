@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 開啟主視窗時蓋在上面的開場動畫（不到 1 秒）：App 圖示淡入，左邊四條音波從左到右依序伸縮一輪，
-/// 接著整層淡出露出首頁。圖示照 Design/AppIcon.svg 用向量畫（1024 × 1024 的座標）。
+/// 開啟主視窗時蓋在上面的開場動畫（不到 1 秒）：App 圖示的主體（音波＋文字線，不含深色底）淡入，
+/// 左邊四條音波從左到右依序伸縮一輪，接著整層淡出露出首頁。
 struct LaunchSplashView: View {
     var onFinished: () -> Void
 
@@ -9,7 +9,8 @@ struct LaunchSplashView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     static let duration: TimeInterval = 0.95
-    private static let iconSize: CGFloat = 112
+    /// 主體的寬度；高度依 LaunchIcon 的比例。
+    private static let iconWidth: CGFloat = 150
 
     var body: some View {
         TimelineView(.animation) { context in
@@ -19,7 +20,7 @@ struct LaunchSplashView: View {
                 Palette(scheme: colorScheme)
                     .focusBackground(center: UnitPoint(x: 0.58, y: 0.45))
                 LaunchIcon(barScales: (0..<4).map { Self.barScale(index: $0, at: t) })
-                    .frame(width: Self.iconSize, height: Self.iconSize)
+                    .frame(width: Self.iconWidth, height: Self.iconWidth * LaunchIcon.height / LaunchIcon.width)
                     .opacity(Self.value(at: t, [(0, 0), (0.12, 1)]))
                     .scaleEffect(Self.value(at: t, [(0, 0.9), (0.15, 1), (0.70, 1), (0.95, 1.06)]))
             }
@@ -53,53 +54,44 @@ struct LaunchSplashView: View {
     }
 }
 
-/// App 圖示；barScales 是四條音波的垂直縮放（以圖示中線為中心）。
+/// App 圖示的主體（藍色音波＋三條文字線），不含深色底；barScales 是四條音波以各自中心的垂直縮放。
+/// 座標和 AppGlyph 相同（512 × 512 的圖示中，主體在 (110, 150) 起、292 × 210 的範圍），
+/// 上下各多留 45 的空間給拉長的音波。淺色外觀時三條線是深灰。
 private struct LaunchIcon: View {
     var barScales: [CGFloat]
+    @Environment(\.colorScheme) private var scheme
 
-    /// SVG 裡四條音波的 x、y、高度（寬 44、圓角 22，中心都在 y = 512）。
-    private static let bars: [(CGFloat, CGFloat, CGFloat)] = [(232, 452, 120), (306, 372, 280), (380, 312, 400), (454, 402, 220)]
-    private static let lines: [(CGFloat, CGFloat, Double)] = [(392, 232, 0.95), (490, 190, 0.75), (588, 130, 0.55)]
+    static let width: CGFloat = 292
+    static let height: CGFloat = 300
+    private static let padding: CGFloat = (height - 210) / 2
+    private static let bars: [(CGFloat, CGFloat, CGFloat)] = [(117, 226, 60), (153, 185, 141), (190, 155, 200), (227, 201, 110)]
+    private static let lines: [(CGFloat, CGFloat)] = [(196, 116), (245, 96), (294, 65)]
 
     var body: some View {
+        let lineColors: [Color] = scheme == .dark
+            ? [Color(hex: 0xF2F2F2), Color(hex: 0xC8C8C8), Color(hex: 0x9A9A9A)]
+            : [Color(hex: 0x3A3A3C), Color(hex: 0x6E6E73), Color(hex: 0xA1A1A6)]
         Canvas { context, size in
-            let s = min(size.width, size.height) / 1024
+            let s = min(size.width / Self.width, size.height / Self.height)
+            let offset = CGPoint(x: (size.width - Self.width * s) / 2, y: (size.height - Self.height * s) / 2)
             func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
-                CGRect(x: x * s, y: y * s, width: w * s, height: h * s)
+                CGRect(x: offset.x + (x - 110) * s, y: offset.y + (y - 150 + Self.padding) * s, width: w * s, height: h * s)
             }
-            let plate = Path(roundedRect: rect(100, 100, 824, 824), cornerRadius: 185 * s, style: .continuous)
-
-            context.drawLayer { layer in
-                layer.addFilter(.shadow(color: .black.opacity(0.35), radius: 14 * s, x: 0, y: 12 * s))
-                layer.fill(plate, with: .linearGradient(
-                    Gradient(colors: [Color(red: 0x3A / 255, green: 0x3A / 255, blue: 0x3E / 255),
-                                      Color(red: 0x16 / 255, green: 0x16 / 255, blue: 0x18 / 255)]),
-                    startPoint: CGPoint(x: 0, y: 100 * s), endPoint: CGPoint(x: 0, y: 924 * s)))
-            }
-            context.fill(plate, with: .linearGradient(
-                Gradient(stops: [.init(color: .white.opacity(0.07), location: 0), .init(color: .white.opacity(0), location: 0.7)]),
-                startPoint: CGPoint(x: 0, y: 100 * s), endPoint: CGPoint(x: 0, y: 924 * s)))
-            context.stroke(
-                Path(roundedRect: rect(101.5, 101.5, 821, 821), cornerRadius: 183.5 * s, style: .continuous),
-                with: .color(.white.opacity(0.12)), lineWidth: 3 * s)
-
+            // 漸層對齊整個主體的高度，和 AppGlyph 一樣
+            let gradient = GraphicsContext.Shading.linearGradient(
+                Gradient(colors: [Color(hex: 0x8F9DFF), Color(hex: 0x4C5CF5)]),
+                startPoint: CGPoint(x: 0, y: offset.y + Self.padding * s),
+                endPoint: CGPoint(x: 0, y: offset.y + (Self.padding + 210) * s))
             for (i, bar) in Self.bars.enumerated() {
                 let scale = i < barScales.count ? barScales[i] : 1
                 let height = bar.2 * scale
-                let r = rect(bar.0, 512 - height / 2, 44, height)
-                context.fill(
-                    Path(roundedRect: r, cornerRadius: min(22 * s, r.width / 2, r.height / 2)),
-                    with: .linearGradient(
-                        Gradient(colors: [Color(red: 0x8A / 255, green: 0x95 / 255, blue: 1),
-                                          Color(red: 0x4A / 255, green: 0x5B / 255, blue: 0xF0 / 255)]),
-                        startPoint: CGPoint(x: r.midX, y: r.minY), endPoint: CGPoint(x: r.midX, y: r.maxY)))
+                let r = rect(bar.0, bar.1 + (bar.2 - height) / 2, 21, height)
+                context.fill(Path(roundedRect: r, cornerRadius: min(10.5 * s, r.width / 2, r.height / 2)), with: gradient)
             }
-
-            for line in Self.lines {
-                context.fill(
-                    Path(roundedRect: rect(560, line.0, line.1, 44), cornerRadius: 22 * s),
-                    with: .color(.white.opacity(line.2)))
+            for (i, line) in Self.lines.enumerated() {
+                context.fill(Path(roundedRect: rect(280, line.0, line.1, 21), cornerRadius: 10.5 * s), with: .color(lineColors[i]))
             }
         }
+        .accessibilityHidden(true)
     }
 }
