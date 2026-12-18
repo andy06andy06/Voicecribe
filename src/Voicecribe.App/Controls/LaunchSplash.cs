@@ -2,22 +2,29 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
 namespace Voicecribe.App.Controls;
 
 /// <summary>
-/// 開啟 App 時蓋在主視窗上的開場動畫（不到 1 秒）：App 圖示淡入，左邊四條音波從左到右依序伸縮一輪，
-/// 接著整層淡出露出首頁。圖示照 Design/AppIcon.svg 用向量畫（1024 × 1024 的座標）。
+/// 開啟 App 時蓋在主視窗上的開場動畫（不到 1 秒）：App 圖示的主體（音波＋文字線，不含深色底）淡入，
+/// 左邊四條音波從左到右依序伸縮一輪，接著整層淡出露出首頁。
 /// 平常是隱藏的；系統關閉動畫效果時不播。
 /// </summary>
 public sealed class LaunchSplash : Grid
 {
-    private const double IconSize = 112;
-    /// <summary>四條音波：SVG 裡的 x、y、高度（寬 44、圓角 22，中心都在 y = 512）。</summary>
+    /// <summary>主體的寬度；高度依畫布的比例。</summary>
+    private const double IconWidth = 150;
+    private const double GlyphWidth = 292;
+    private const double CanvasHeight = 300;
+    private const double Padding = (CanvasHeight - 210) / 2;
+    private const double OriginX = 110;
+    private const double OriginY = 150;
+    /// <summary>四條音波：圖示座標的 x、y、高度（寬 21、圓角 10.5）。</summary>
     private static readonly (double X, double Y, double H)[] Bars =
-        [(232, 452, 120), (306, 372, 280), (380, 312, 400), (454, 402, 220)];
+        [(117, 226, 60), (153, 185, 141), (190, 155, 200), (227, 201, 110)];
+    private static readonly Color BarTop = Color.FromRgb(0x8F, 0x9D, 0xFF);
+    private static readonly Color BarBottom = Color.FromRgb(0x4C, 0x5C, 0xF5);
 
     private readonly Viewbox _icon;
     private readonly ScaleTransform _iconScale = new(1, 1);
@@ -28,32 +35,22 @@ public sealed class LaunchSplash : Grid
         Visibility = Visibility.Collapsed;
         SetResourceReference(BackgroundProperty, "FocusBg");
 
-        var canvas = new Canvas { Width = 1024, Height = 1024 };
+        // 座標和 AppGlyph 相同（512 × 512 的圖示中，主體在 (110, 150) 起、292 × 210 的範圍），
+        // 上下各多留 Padding 給拉長的音波。
+        var canvas = new Canvas { Width = GlyphWidth, Height = CanvasHeight };
 
-        var background = new LinearGradientBrush(Color.FromRgb(0x3A, 0x3A, 0x3E), Color.FromRgb(0x16, 0x16, 0x18), 90);
-        canvas.Children.Add(Rounded(100, 100, 824, 824, 185, background,
-            new DropShadowEffect { Color = Colors.Black, Direction = 270, ShadowDepth = 12, BlurRadius = 28, Opacity = 0.35 }));
-
-        var sheen = new LinearGradientBrush
-        {
-            StartPoint = new Point(0, 0),
-            EndPoint = new Point(0, 1),
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF), 0),
-                new GradientStop(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.7),
-            },
-        };
-        canvas.Children.Add(Rounded(100, 100, 824, 824, 185, sheen));
-        var outline = Rounded(101.5, 101.5, 821, 821, 183.5, null);
-        outline.Stroke = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
-        outline.StrokeThickness = 3;
-        canvas.Children.Add(outline);
-
+        // 四條音波：漸層對齊整個主體的高度，而不是每一條自己的高度
         foreach (var (x, y, h) in Bars)
         {
-            var bar = Rounded(x, y, 44, h, 22,
-                new LinearGradientBrush(Color.FromRgb(0x8A, 0x95, 0xFF), Color.FromRgb(0x4A, 0x5B, 0xF0), 90));
+            double top = y - OriginY + Padding;
+            var brush = new LinearGradientBrush(BarTop, BarBottom, 90)
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                StartPoint = new Point(0, Padding - top),
+                EndPoint = new Point(0, Padding + 210 - top),
+            };
+            brush.Freeze();
+            var bar = Rounded(x - OriginX, top, 21, h, brush);
             var scale = new ScaleTransform(1, 1);
             bar.RenderTransformOrigin = new Point(0.5, 0.5);
             bar.RenderTransform = scale;
@@ -61,17 +58,18 @@ public sealed class LaunchSplash : Grid
             canvas.Children.Add(bar);
         }
 
-        foreach (var (y, w, opacity) in new[] { (392.0, 232.0, 0.95), (490, 190, 0.75), (588, 130, 0.55) })
+        // 三條文字線：顏色跟著主題（淺色時是深灰）
+        foreach (var (y, w, key) in new[] { (196.0, 116.0, "GlyphLine1"), (245, 96, "GlyphLine2"), (294, 65, "GlyphLine3") })
         {
-            var line = Rounded(560, y, w, 44, 22, Brushes.White);
-            line.Opacity = opacity;
+            var line = Rounded(280 - OriginX, y - OriginY + Padding, w, 21, null);
+            line.SetResourceReference(Shape.FillProperty, key);
             canvas.Children.Add(line);
         }
 
         _icon = new Viewbox
         {
-            Width = IconSize,
-            Height = IconSize,
+            Width = IconWidth,
+            Height = IconWidth * CanvasHeight / GlyphWidth,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -153,9 +151,9 @@ public sealed class LaunchSplash : Grid
         return animation;
     }
 
-    private static Rectangle Rounded(double x, double y, double width, double height, double radius, Brush? fill, Effect? effect = null)
+    private static Rectangle Rounded(double x, double y, double width, double height, Brush? fill)
     {
-        var rect = new Rectangle { Width = width, Height = height, RadiusX = radius, RadiusY = radius, Effect = effect };
+        var rect = new Rectangle { Width = width, Height = height, RadiusX = 10.5, RadiusY = 10.5 };
         if (fill is not null) rect.Fill = fill;
         Canvas.SetLeft(rect, x);
         Canvas.SetTop(rect, y);
