@@ -98,6 +98,20 @@ public partial class MainWindow : Window
         if (nav.IsChecked != true) nav.IsChecked = true;
     }
 
+    /// <summary>啟動時第一次顯示主視窗前呼叫：視窗畫出來後播開場動畫。視窗已經顯示過就不播。</summary>
+    public void PlayLaunchAnimation()
+    {
+        if (IsLoaded) return;
+        Splash.Prepare();
+        EventHandler? handler = null;
+        handler = (_, _) =>
+        {
+            ContentRendered -= handler;
+            Splash.Play();
+        };
+        ContentRendered += handler;
+    }
+
     public void BringToFront()
     {
         if (!IsVisible) Show();

@@ -108,6 +108,12 @@ public static class SmokeTest
                         main.ShowPage(page);
                         Trace("page " + page);
                         Capture(s.Main, Path.Combine(outputDirectory, $"main-{page}-{suffix}.png"));
+                        if (page == "home")
+                        {
+                            s.Main.Splash.ShowForTesting();
+                            Capture(s.Main, Path.Combine(outputDirectory, $"launch-splash-{suffix}.png"));
+                            s.Main.Splash.HideForTesting();
+                        }
                         if (page == "history" && s.Main.PageHost.Content is HistoryView history)
                         {
                             history.ShowKind(HistoryKind.Ask);

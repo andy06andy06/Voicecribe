@@ -46,6 +46,13 @@ public sealed class AppServices
 
     public void ShowMain() => Main.BringToFront();
 
+    /// <summary>啟動時開主視窗：先播開場動畫。</summary>
+    public void ShowMainAtLaunch()
+    {
+        Main.PlayLaunchAnimation();
+        Main.BringToFront();
+    }
+
     public void ShowSettings(Window? owner, string tab = "general")
     {
         if (_settings is null)

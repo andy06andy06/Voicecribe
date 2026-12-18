@@ -62,5 +62,8 @@
         </Border>
 
         <ContentControl x:Name="PageHost" Grid.Column="1" Focusable="False" />
+
+        <!-- 開場動畫：只有啟動時開主視窗才播，平常隱藏 -->
+        <controls:LaunchSplash x:Name="Splash" Grid.ColumnSpan="2" Panel.ZIndex="10" />
     </Grid>
 </Window>
