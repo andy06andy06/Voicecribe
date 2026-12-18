@@ -346,7 +346,7 @@ public partial class SettingsWindow : Window
         {
             var text = EndpointBox.Text.Trim();
             EndpointPreview.Text = text.Length == 0
-                ? "還沒填。LiteLLM 的話填它的網址，例如 " + AppSettings.EndpointPlaceholder
+                ? "還沒填。LiteLLM 的話填它的網址。"
                 : "會呼叫 " + TranscribeHttpProvider.TranscriptionsUri(text);
             EndpointPreview.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
         }
