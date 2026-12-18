@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Voicecribe.App.Native;
 using Voicecribe.App.Platform;
 using Voicecribe.App.Theme;
@@ -98,23 +99,34 @@ public partial class MainWindow : Window
         if (nav.IsChecked != true) nav.IsChecked = true;
     }
 
-    /// <summary>啟動時第一次顯示主視窗前呼叫：視窗畫出來後播開場動畫。視窗已經顯示過就不播。</summary>
-    public void PlayLaunchAnimation()
-    {
-        if (IsLoaded) return;
-        Splash.Prepare();
-        EventHandler? handler = null;
-        handler = (_, _) =>
-        {
-            ContentRendered -= handler;
-            Splash.Play();
-        };
-        ContentRendered += handler;
-    }
-
+    /// <summary>
+    /// 顯示主視窗並移到最前面。視窗原本是隱藏的（啟動、從系統匣打開）時先播開場動畫；
+    /// 已經開著或只是縮到最小時不播。
+    /// </summary>
     public void BringToFront()
     {
-        if (!IsVisible) Show();
+        if (!IsVisible)
+        {
+            Splash.Prepare();
+            if (IsLoaded)
+            {
+                // 視窗之前顯示過：等這次畫出來再開始
+                Show();
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(Splash.Play));
+            }
+            else
+            {
+                // 第一次顯示：等內容第一次畫出來再開始
+                EventHandler? handler = null;
+                handler = (_, _) =>
+                {
+                    ContentRendered -= handler;
+                    Splash.Play();
+                };
+                ContentRendered += handler;
+                Show();
+            }
+        }
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         Topmost = true;

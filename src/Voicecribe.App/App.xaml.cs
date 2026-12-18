@@ -133,7 +133,7 @@ public partial class App : Application
 
         bool background = e.Args.Contains(LaunchAtLogin.BackgroundArgument, StringComparer.OrdinalIgnoreCase);
         if (!state.Settings.OnboardingCompleted) _services.ShowOnboarding();
-        else if (!background) _services.ShowMainAtLaunch();
+        else if (!background) _services.ShowMain();
         Log.Info("啟動");
     }
 

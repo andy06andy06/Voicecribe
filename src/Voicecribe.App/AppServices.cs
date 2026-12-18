@@ -44,14 +44,8 @@ public sealed class AppServices
         }
     }
 
+    /// <summary>顯示主視窗；原本是隱藏的會先播開場動畫。</summary>
     public void ShowMain() => Main.BringToFront();
-
-    /// <summary>啟動時開主視窗：先播開場動畫。</summary>
-    public void ShowMainAtLaunch()
-    {
-        Main.PlayLaunchAnimation();
-        Main.BringToFront();
-    }
 
     public void ShowSettings(Window? owner, string tab = "general")
     {
