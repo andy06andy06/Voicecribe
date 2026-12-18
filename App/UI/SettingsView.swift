@@ -620,10 +620,14 @@ private struct ServicesSettingsPane: View {
                 )
                 if sttAdvancedExpanded {
                     VStack(spacing: 0) {
-                        SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                            BufferedTextField(text: $state.settings.sttModel, prompt: AppSettings.defaultSTTModel)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: SettingsFont.controlWidth)
+                        SettingsSubRow(title: "模型名稱", detail: ModelNameField.detail) {
+                            ModelNameField(
+                                text: $state.settings.sttModel,
+                                prompt: AppSettings.defaultSTTModel,
+                                endpoint: state.settings.sttEndpoint,
+                                apiKey: state.settings.sttAPIKey,
+                                kind: .transcription
+                            )
                         }
                         SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。", isLast: true) {
                             BufferedTextField(text: $state.settings.sttAPIKey, secure: true)
@@ -665,10 +669,14 @@ private struct ServicesSettingsPane: View {
                     )
                     if llmAdvancedExpanded {
                         VStack(spacing: 0) {
-                            SettingsSubRow(title: "模型名稱", detail: "和 vllm serve 的 --served-model-name 相同。") {
-                                BufferedTextField(text: $state.settings.llmModel, prompt: AppSettings.defaultLLMModel)
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: SettingsFont.controlWidth)
+                            SettingsSubRow(title: "模型名稱", detail: ModelNameField.detail) {
+                                ModelNameField(
+                                    text: $state.settings.llmModel,
+                                    prompt: AppSettings.defaultLLMModel,
+                                    endpoint: state.settings.llmEndpoint,
+                                    apiKey: state.settings.llmAPIKey,
+                                    kind: .chat
+                                )
                             }
                             SettingsSubRow(title: "API Key", detail: "選填。伺服器有設定 --api-key 時才需要。") {
                                 BufferedTextField(text: $state.settings.llmAPIKey, secure: true)
@@ -1068,6 +1076,78 @@ private struct BufferedEdit: ViewModifier {
         commitTask?.cancel()
         commitTask = nil
         if text != draft { text = draft }
+    }
+}
+
+/// 模型名稱：可以自己輸入，也可以按右邊的 ⌄，從伺服器（例如 LiteLLM）取得的模型清單裡選。
+/// 伺服器位址或 API Key 改了就重新取得；連不上時清單裡顯示原因，照樣可以自己輸入。
+private struct ModelNameField: View {
+    @Binding var text: String
+    let prompt: String
+    let endpoint: String
+    let apiKey: String
+    let kind: ModelKind
+
+    @State private var models: [String] = []
+    @State private var message: String?
+    @State private var loading = false
+    @State private var reload = 0
+
+    static let detail = "按 ⌄ 從伺服器的模型清單選，或自己輸入。"
+
+    var body: some View {
+        HStack(spacing: 6) {
+            BufferedTextField(text: $text, prompt: prompt)
+                .textFieldStyle(.roundedBorder)
+            Menu {
+                if loading {
+                    Text("正在取得模型清單…")
+                } else if models.isEmpty {
+                    Text(message ?? "伺服器沒有回傳任何模型")
+                } else {
+                    ForEach(models, id: \.self) { name in
+                        Button {
+                            text = name
+                        } label: {
+                            if name == text {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button("重新整理清單") { reload += 1 }
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("伺服器上可用的模型")
+            .accessibilityLabel("選擇模型")
+        }
+        .frame(width: SettingsFont.controlWidth)
+        .task(id: "\(endpoint)\n\(apiKey)\n\(reload)") { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        // 位址還在輸入時先等一下，不要每改一個字就查一次
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        guard !Task.isCancelled else { return }
+        do {
+            let list = try await ModelCatalog.fetch(endpoint: endpoint, apiKey: apiKey, kind: kind)
+            guard !Task.isCancelled else { return }
+            models = list.names
+            message = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            models = []
+            message = error.localizedDescription
+        }
+        loading = false
     }
 }
 
