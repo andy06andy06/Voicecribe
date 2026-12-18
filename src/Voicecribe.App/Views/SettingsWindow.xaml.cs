@@ -345,7 +345,9 @@ public partial class SettingsWindow : Window
         try
         {
             var text = EndpointBox.Text.Trim();
-            EndpointPreview.Text = "會呼叫 " + TranscribeHttpProvider.TranscriptionsUri(text.Length == 0 ? new AppSettings().SttEndpoint : text);
+            EndpointPreview.Text = text.Length == 0
+                ? "還沒填。LiteLLM 的話填它的網址，例如 " + AppSettings.EndpointPlaceholder
+                : "會呼叫 " + TranscribeHttpProvider.TranscriptionsUri(text);
             EndpointPreview.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
         }
         catch (SttException ex)
@@ -423,15 +425,20 @@ public partial class SettingsWindow : Window
     }
 
     private static readonly HttpClient ModelListHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
-    private CancellationTokenSource? _modelListCts;
+    private Popup? _modelPicker;
 
     /// <summary>
-    /// 模型名稱旁的箭頭：向伺服器（例如 LiteLLM）取得模型清單，顯示在下拉選單裡，點一下就填入。
-    /// 連不上時選單裡顯示原因，照樣可以自己輸入。
+    /// 模型名稱旁的按鈕：打開浮出面板，向伺服器（例如 LiteLLM）取得模型清單，可以搜尋、點一下就填入。
+    /// 連不上時面板裡顯示原因，照樣可以自己輸入。
     /// </summary>
-    private async void OnModelListClick(object sender, RoutedEventArgs e)
+    private void OnModelListClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;
+        if (_modelPicker is { IsOpen: true })
+        {
+            _modelPicker.IsOpen = false;
+            return;
+        }
         bool stt = (string?)button.Tag == "stt";
         // 先存下目前輸入的位址和 API Key，清單才會依新的設定取得
         if (stt) SaveServiceFields(); else SaveLlmFields();
@@ -439,53 +446,19 @@ public partial class SettingsWindow : Window
         var box = stt ? ModelBox : LlmModelBox;
         string endpoint = stt ? settings.SttEndpoint : settings.LlmEndpoint;
         string apiKey = stt ? settings.SttApiKey : settings.LlmApiKey;
+        var kind = stt ? ModelKind.Transcription : ModelKind.Chat;
 
-        var menu = new ContextMenu
-        {
-            PlacementTarget = box,
-            Placement = PlacementMode.Bottom,
-            MinWidth = box.ActualWidth + button.ActualWidth + 4,
-        };
-        menu.Items.Add(StatusItem("正在取得模型清單…"));
-        menu.IsOpen = true;
-
-        _modelListCts?.Cancel();
-        var cts = _modelListCts = new CancellationTokenSource();
-        try
-        {
-            var list = await ModelCatalog.FetchAsync(ModelListHttp, endpoint, apiKey,
-                stt ? ModelKind.Transcription : ModelKind.Chat, cts.Token);
-            if (cts.IsCancellationRequested) return;
-            menu.Items.Clear();
-            if (list.Names.Count == 0) menu.Items.Add(StatusItem("伺服器沒有回傳任何模型"));
-            string current = box.Text.Trim();
-            foreach (var name in list.Names)
+        _modelPicker = ModelPicker.Open(
+            target: (FrameworkElement)box.Parent,
+            current: box.Text,
+            kind: kind,
+            cacheKey: ModelPicker.CacheKey(endpoint, apiKey, kind),
+            load: ct => ModelCatalog.FetchAsync(ModelListHttp, endpoint, apiKey, kind, ct),
+            chosen: name =>
             {
-                var item = new MenuItem { Header = name == current ? "✓  " + name : name };
-                item.Click += (_, _) =>
-                {
-                    box.Text = name;
-                    if (stt) SaveServiceFields(); else SaveLlmFields();
-                };
-                menu.Items.Add(item);
-            }
-        }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            if (cts.IsCancellationRequested) return;
-            menu.Items.Clear();
-            menu.Items.Add(StatusItem(ex is ModelCatalogException ? ex.Message : "取得模型清單失敗：" + ex.Message));
-        }
-    }
-
-    private static MenuItem StatusItem(string text)
-    {
-        var item = new MenuItem { Header = text, IsEnabled = false, Cursor = Cursors.Arrow };
-        item.SetResourceReference(ForegroundProperty, "TextSecondary");
-        return item;
+                box.Text = name;
+                if (stt) SaveServiceFields(); else SaveLlmFields();
+            });
     }
 
     private void OnLlmFieldLostFocus(object sender, RoutedEventArgs e) => SaveLlmFields();

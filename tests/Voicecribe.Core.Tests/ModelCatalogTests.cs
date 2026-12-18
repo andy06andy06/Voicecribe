@@ -70,4 +70,17 @@ public class ModelCatalogTests
     [Fact]
     public void SortsNaturally() =>
         Assert.Equal(["model1", "model2", "model10"], ModelCatalog.Unique(["model10", "model2", "model1", "model2"]));
+
+    [Fact]
+    public void EmptyEndpointAsksToFillIn() =>
+        Assert.Equal("請先填伺服器位址。", Assert.Throws<ModelCatalogException>(() => ModelCatalog.BaseUri("  ")).Message);
+
+    [Fact]
+    public void SearchPutsPrefixMatchesFirst()
+    {
+        string[] names = ["gpt-4o", "my-qwen", "Qwen4", "cohere", "qwen4-mini"];
+        Assert.Equal(["Qwen4", "qwen4-mini", "my-qwen"], ModelCatalog.Search(names, "qwen"));
+        Assert.Equal(names, ModelCatalog.Search(names, " "));
+        Assert.Empty(ModelCatalog.Search(names, "whisper"));
+    }
 }

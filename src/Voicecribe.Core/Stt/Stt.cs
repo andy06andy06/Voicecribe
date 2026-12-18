@@ -13,7 +13,9 @@ public sealed class SttException(string message, int? status = null) : Exception
 {
     public int? Status { get; } = status;
 
-    public static SttException InvalidEndpoint(string endpoint) => new($"語音轉文字伺服器位址無效：{endpoint}");
+    public static SttException InvalidEndpoint(string endpoint) => string.IsNullOrWhiteSpace(endpoint)
+        ? new("還沒填語音轉文字的伺服器位址，請到「設定 › 服務」填寫。")
+        : new($"語音轉文字伺服器位址無效：{endpoint}");
     public static SttException Server(int status, string body) => new($"語音轉文字伺服器錯誤（{status}）：{body}", status);
     public static SttException EmptyResponse() => new("語音轉文字伺服器的回應無法解析。");
 }

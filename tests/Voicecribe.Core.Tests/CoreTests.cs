@@ -293,7 +293,7 @@ public class SettingsAndStoreTests : IDisposable
         var settings = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"my-model","unknown":1}""", JsonDefaults.Options)!.Normalized();
         Assert.Equal("my-model", settings.SttModel);
         Assert.Equal([HotkeyCombo.RightAlt], settings.DictationHotkeys);
-        Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", settings.SttEndpoint);
+        Assert.Equal("", settings.SttEndpoint);
         Assert.True(settings.ConvertToTraditional);
     }
 
@@ -646,7 +646,7 @@ public class PolishSettingsTests
     {
         var s = JsonSerializer.Deserialize<AppSettings>("""{"sttUseMock":false}""", JsonDefaults.Options)!.Normalized();
         Assert.True(s.LlmSendDictionary);
-        Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", s.LlmEndpoint);
+        Assert.Equal("", s.LlmEndpoint);
         Assert.Equal("qwen4", s.LlmModel);
         Assert.Equal("", s.LlmApiKey);
         Assert.Equal(AppSettings.DefaultPolishSystemPrompt, s.PolishSystemPrompt);
@@ -670,8 +670,8 @@ public class PolishSettingsTests
         var legacy = JsonSerializer.Deserialize<AppSettings>(
             """{"sttUseMock":true,"sttEndpoint":"http://localhost:8000","llmUseMock":true,"llmEndpoint":"http://localhost:8001","llmModel":""}""",
             JsonDefaults.Options)!.Normalized();
-        Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", legacy.SttEndpoint);
-        Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", legacy.LlmEndpoint);
+        Assert.Equal("", legacy.SttEndpoint);
+        Assert.Equal("", legacy.LlmEndpoint);
         Assert.Equal("qwen4", legacy.LlmModel);
 
         var custom = JsonSerializer.Deserialize<AppSettings>(
@@ -680,6 +680,27 @@ public class PolishSettingsTests
         Assert.Equal("http://gpu:8000", custom.SttEndpoint);
         Assert.Equal("http://gpu:8001", custom.LlmEndpoint);
         Assert.Equal("my-llm", custom.LlmModel);
+    }
+
+    [Fact]
+    public void DefaultEndpointsAreEmptyButSavedOnesAreKept()
+    {
+        Assert.Equal("", new AppSettings().SttEndpoint);
+        Assert.Equal("", new AppSettings().LlmEndpoint);
+        // 舊版存過的位址（包含以前的預設值）照樣保留
+        var saved = JsonSerializer.Deserialize<AppSettings>(
+            """{"sttEndpoint":"https://cohere2.toolmen.bime.ntu.edu.tw","llmEndpoint":"https://qwen4.toolmen.bime.ntu.edu.tw"}""",
+            JsonDefaults.Options)!.Normalized();
+        Assert.Equal("https://cohere2.toolmen.bime.ntu.edu.tw", saved.SttEndpoint);
+        Assert.Equal("https://qwen4.toolmen.bime.ntu.edu.tw", saved.LlmEndpoint);
+    }
+
+    [Fact]
+    public void EmptyEndpointErrorsExplainWhatToDo()
+    {
+        Assert.Contains("還沒填", SttException.InvalidEndpoint("").Message);
+        Assert.Contains("還沒填", LlmException.InvalidEndpoint("  ").Message);
+        Assert.Contains("無效", SttException.InvalidEndpoint("abc").Message);
     }
 
     [Fact]

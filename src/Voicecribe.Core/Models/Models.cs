@@ -148,11 +148,14 @@ public sealed record AppSettings
     /// <summary>用來計算「節省時間」的打字速度（每分鐘字數）。</summary>
     public double TypingWpm { get; init; } = 40;
 
-    /// <summary>預設的語音轉文字伺服器。</summary>
-    public const string DefaultSttEndpoint = "https://cohere2.toolmen.bime.ntu.edu.tw";
+    /// <summary>伺服器位址預設留空，第一次使用時自己填。已經存過的位址不受影響。</summary>
+    public const string DefaultSttEndpoint = "";
 
-    /// <summary>預設的文字模型伺服器與模型名稱。</summary>
-    public const string DefaultLlmEndpoint = "https://qwen4.toolmen.bime.ntu.edu.tw";
+    /// <summary>預設的文字模型伺服器（留空）與模型名稱。</summary>
+    public const string DefaultLlmEndpoint = "";
+
+    /// <summary>伺服器位址欄位空著時顯示的範例。</summary>
+    public const string EndpointPlaceholder = "https://litellm.example.com";
     public const string DefaultLlmModel = "qwen4";
 
     /// <summary>舊版的預設伺服器位址；讀到這些值時改成新的預設，使用者自己改過的值不動。</summary>

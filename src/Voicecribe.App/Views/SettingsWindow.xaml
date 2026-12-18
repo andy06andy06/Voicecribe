@@ -343,7 +343,7 @@
                         <StackPanel>
                             <DockPanel x:Name="ServerFields" Style="{StaticResource Row}">
                                 <TextBox x:Name="EndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                         Tag="https://cohere2.toolmen.bime.ntu.edu.tw" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                         Tag="https://litellm.example.com" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
                                     <TextBlock Text="OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />
@@ -427,7 +427,7 @@
                             <StackPanel x:Name="LlmBody">
                                 <DockPanel x:Name="LlmServerFields" Style="{StaticResource Row}">
                                     <TextBox x:Name="LlmEndpointBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                             Tag="https://qwen4.toolmen.bime.ntu.edu.tw" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                             Tag="https://litellm.example.com" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="伺服器位址" Style="{StaticResource RowTitle}" />
                                         <TextBlock Text="OpenAI 相容 API" Style="{StaticResource SettingsDetail}" />

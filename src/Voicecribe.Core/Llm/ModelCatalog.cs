@@ -31,6 +31,7 @@ public static class ModelCatalog
     public static Uri BaseUri(string endpoint)
     {
         var trimmed = (endpoint ?? "").Trim();
+        if (trimmed.Length == 0) throw new ModelCatalogException("請先填伺服器位址。");
         if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             || string.IsNullOrEmpty(uri.Host))
@@ -160,6 +161,23 @@ public static class ModelCatalog
     }
 
     /// <summary>去掉重複（LiteLLM 同一個名稱可能有多個部署），依名稱排序（數字依大小）。</summary>
+    /// <summary>清單的搜尋：不分大小寫，名稱開頭符合的排前面，其餘照原本順序。空白的搜尋字回傳全部。</summary>
+    public static IReadOnlyList<string> Search(IEnumerable<string> names, string? query)
+    {
+        var q = (query ?? "").Trim();
+        var list = names.ToList();
+        if (q.Length == 0) return list;
+        var prefix = new List<string>();
+        var contains = new List<string>();
+        foreach (var name in list)
+        {
+            int index = name.IndexOf(q, StringComparison.CurrentCultureIgnoreCase);
+            if (index == 0) prefix.Add(name);
+            else if (index > 0) contains.Add(name);
+        }
+        return [.. prefix, .. contains];
+    }
+
     public static IReadOnlyList<string> Unique(IEnumerable<string> names) =>
         names.Where(n => !string.IsNullOrEmpty(n)).Distinct(StringComparer.Ordinal).Order(NaturalComparer.Instance).ToList();
 

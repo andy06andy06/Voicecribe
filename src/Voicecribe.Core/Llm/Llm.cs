@@ -13,7 +13,9 @@ public sealed class LlmException(string message, int? status = null) : Exception
 {
     public int? Status { get; } = status;
 
-    public static LlmException InvalidEndpoint(string endpoint) => new($"文字模型伺服器位址無效：{endpoint}");
+    public static LlmException InvalidEndpoint(string endpoint) => string.IsNullOrWhiteSpace(endpoint)
+        ? new("還沒填文字模型的伺服器位址，請到「設定 › 服務」填寫。")
+        : new($"文字模型伺服器位址無效：{endpoint}");
     public static LlmException Server(int status, string body) => new($"文字模型伺服器錯誤（{status}）：{body}", status);
     public static LlmException EmptyResponse() => new("文字模型伺服器的回應無法解析。");
 }

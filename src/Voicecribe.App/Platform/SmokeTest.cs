@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Voicecribe.App.Controls;
 using Voicecribe.App.Hotkeys;
 using Voicecribe.App.Insert;
 using Voicecribe.Core.Hotkeys;
@@ -197,6 +198,19 @@ public static class SmokeTest
                         window.Close();
                     });
                 }
+                Step($"模型清單 ({suffix})", () =>
+                {
+                    var stt = new ModelPickerPanel("cohere", ModelKind.Transcription);
+                    stt.ShowList(new ModelList(["cohere", "gpt-4o-transcribe", "whisper-large-v3", "whisper-large-v3-turbo"], true));
+                    CapturePanel(stt, Path.Combine(outputDirectory, $"model-picker-{suffix}.png"));
+                    var chat = new ModelPickerPanel("qwen4", ModelKind.Chat);
+                    chat.ShowList(new ModelList(["claude-sonnet", "gemma-3-27b", "gpt-4o-mini", "qwen4", "qwen4-mini", "my-qwen-test"], false));
+                    chat.SearchBox.Text = "qwen";
+                    CapturePanel(chat, Path.Combine(outputDirectory, $"model-picker-search-{suffix}.png"));
+                    var failed = new ModelPickerPanel("cohere", ModelKind.Transcription);
+                    failed.ShowError("請先填伺服器位址。");
+                    CapturePanel(failed, Path.Combine(outputDirectory, $"model-picker-error-{suffix}.png"));
+                });
                 Step($"麥克風選單 ({suffix})", () =>
                 {
                     var picker = new MicrophonePickerWindow(s.State, null);
@@ -553,6 +567,18 @@ public static class SmokeTest
     {
         if (_reportPath is not null)
             File.AppendAllText(_reportPath, $"       {Clock.ElapsedMilliseconds,7} ms  {message}{Environment.NewLine}");
+    }
+
+    /// <summary>浮出面板之類的元件：放進一個沒有顯示的視窗，用它需要的大小畫成 PNG。</summary>
+    private static void CapturePanel(FrameworkElement panel, string path)
+    {
+        var host = new Window { Content = panel };
+        host.SetResourceReference(Control.BackgroundProperty, "WindowBg");
+        panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        panel.Arrange(new Rect(panel.DesiredSize));
+        panel.UpdateLayout();
+        Capture(host, path, at: new Size(Math.Ceiling(panel.DesiredSize.Width), Math.Ceiling(panel.DesiredSize.Height)));
+        host.Close();
     }
 
     /// <summary>不顯示視窗，直接量測、排版內容再畫成 PNG（CI 的工作階段可能沒有桌面）。</summary>
