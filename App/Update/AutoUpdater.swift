@@ -3,7 +3,7 @@ import Combine
 import Foundation
 import VoicecribeCore
 
-/// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次。
+/// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次；檢查或下載失敗時 1 小時後重試。
 /// 有新版就在背景下載 DMG 並核對；下載好後，等沒在口述（也沒顯示直接問的回答）滿 1 分鐘，
 /// 把 DMG 裡的新版複製到原本的位置，結束自己再重新開啟。
 ///
@@ -31,6 +31,10 @@ final class AutoUpdater: ObservableObject {
     nonisolated static let updatedArgument = "--updated"
     private static let firstCheckDelay: TimeInterval = 60
     private static let checkInterval: TimeInterval = 24 * 3600
+    /// 檢查或下載失敗（例如剛好沒網路）時，多久後重試。
+    private static let retryInterval: TimeInterval = 3600
+    /// 多久看一次是不是該檢查了。比 retryInterval 短，重試才不會晚一整個週期。
+    private static let pollInterval: TimeInterval = 600
     private static let idleBeforeInstall: TimeInterval = 60
 
     @Published private(set) var phase: Phase
@@ -41,7 +45,8 @@ final class AutoUpdater: ObservableObject {
     private let isBusy: () -> Bool
     private var checkTimer: Timer?
     private var installTimer: Timer?
-    private var lastCheck = Date.distantPast
+    /// 下次自動檢查的時間。
+    private var nextCheck = Date.distantPast
     private var idleSince: Date?
     private var dmgURL: URL?
     private var task: Task<Void, Never>?
@@ -82,7 +87,7 @@ final class AutoUpdater: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.checkIfDue()
-                self.checkTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+                self.checkTimer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
                     Task { @MainActor in self?.checkIfDue() }
                 }
             }
@@ -90,7 +95,7 @@ final class AutoUpdater: ObservableObject {
     }
 
     private func checkIfDue() {
-        if Date().timeIntervalSince(lastCheck) >= Self.checkInterval { check(manual: false) }
+        if Date() >= nextCheck { check(manual: false) }
     }
 
     /// 立刻檢查（設定頁的「檢查更新」）。有新版會照樣下載、等閒置時安裝。
@@ -111,7 +116,7 @@ final class AutoUpdater: ObservableObject {
         }
         if !manual && !state.settings.autoUpdate { return }
 
-        lastCheck = Date()
+        nextCheck = Date().addingTimeInterval(Self.checkInterval)
         errorMessage = nil
         phase = .checking
         task?.cancel()
@@ -132,7 +137,9 @@ final class AutoUpdater: ObservableObject {
                 self.startInstallTimer()
             } catch is CancellationError {
             } catch {
-                self?.fail((error as? UpdateError)?.message ?? "檢查更新失敗：\(error.localizedDescription)")
+                guard let self else { return }
+                self.nextCheck = Date().addingTimeInterval(Self.retryInterval)
+                self.fail((error as? UpdateError)?.message ?? "檢查更新失敗：\(error.localizedDescription)")
             }
         }
     }
