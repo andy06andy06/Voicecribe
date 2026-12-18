@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Net.Http;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Voicecribe.App.Audio;
 using Voicecribe.App.Controls;
@@ -418,6 +420,72 @@ public partial class SettingsWindow : Window
         LlmAdvancedSummary.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         LlmAdvancedChevronRotation.Angle = open ? 90 : 0;
         if (open && IsLoaded) Motion.Reveal(LlmAdvancedPanel, offsetY: 4);
+    }
+
+    private static readonly HttpClient ModelListHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private CancellationTokenSource? _modelListCts;
+
+    /// <summary>
+    /// 模型名稱旁的箭頭：向伺服器（例如 LiteLLM）取得模型清單，顯示在下拉選單裡，點一下就填入。
+    /// 連不上時選單裡顯示原因，照樣可以自己輸入。
+    /// </summary>
+    private async void OnModelListClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        bool stt = (string?)button.Tag == "stt";
+        // 先存下目前輸入的位址和 API Key，清單才會依新的設定取得
+        if (stt) SaveServiceFields(); else SaveLlmFields();
+        var settings = _services.State.Settings;
+        var box = stt ? ModelBox : LlmModelBox;
+        string endpoint = stt ? settings.SttEndpoint : settings.LlmEndpoint;
+        string apiKey = stt ? settings.SttApiKey : settings.LlmApiKey;
+
+        var menu = new ContextMenu
+        {
+            PlacementTarget = box,
+            Placement = PlacementMode.Bottom,
+            MinWidth = box.ActualWidth + button.ActualWidth + 4,
+        };
+        menu.Items.Add(StatusItem("正在取得模型清單…"));
+        menu.IsOpen = true;
+
+        _modelListCts?.Cancel();
+        var cts = _modelListCts = new CancellationTokenSource();
+        try
+        {
+            var list = await ModelCatalog.FetchAsync(ModelListHttp, endpoint, apiKey,
+                stt ? ModelKind.Transcription : ModelKind.Chat, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            menu.Items.Clear();
+            if (list.Names.Count == 0) menu.Items.Add(StatusItem("伺服器沒有回傳任何模型"));
+            string current = box.Text.Trim();
+            foreach (var name in list.Names)
+            {
+                var item = new MenuItem { Header = name == current ? "✓  " + name : name };
+                item.Click += (_, _) =>
+                {
+                    box.Text = name;
+                    if (stt) SaveServiceFields(); else SaveLlmFields();
+                };
+                menu.Items.Add(item);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (cts.IsCancellationRequested) return;
+            menu.Items.Clear();
+            menu.Items.Add(StatusItem(ex is ModelCatalogException ? ex.Message : "取得模型清單失敗：" + ex.Message));
+        }
+    }
+
+    private static MenuItem StatusItem(string text)
+    {
+        var item = new MenuItem { Header = text, IsEnabled = false, Cursor = Cursors.Arrow };
+        item.SetResourceReference(ForegroundProperty, "TextSecondary");
+        return item;
     }
 
     private void OnLlmFieldLostFocus(object sender, RoutedEventArgs e) => SaveLlmFields();

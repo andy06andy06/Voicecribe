@@ -375,11 +375,17 @@
                                     <StackPanel>
                                         <StackPanel x:Name="ServerAdvancedFields">
                                             <DockPanel Style="{StaticResource Row}">
-                                                <TextBox x:Name="ModelBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                                         Tag="cohere" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                                <!-- 模型名稱：可以自己輸入，也可以按右邊的箭頭從伺服器的模型清單選 -->
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                    <TextBox x:Name="ModelBox" Width="202" VerticalAlignment="Center"
+                                                             Tag="cohere" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
+                                                    <Button x:Name="ModelListButton" Style="{StaticResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0"
+                                                            Tag="stt" Click="OnModelListClick" ToolTip="伺服器上可用的模型"
+                                                            AutomationProperties.Name="選擇模型" />
+                                                </StackPanel>
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="模型名稱" Style="{StaticResource RowTitle}" />
-                                                    <TextBlock Text="和 vllm serve 的 --served-model-name 相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="按右邊的箭頭從伺服器的模型清單選，或自己輸入。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DockPanel>
                                             <DockPanel Style="{StaticResource Row}">
@@ -451,11 +457,16 @@
                                         <StackPanel>
                                             <StackPanel x:Name="LlmServerAdvancedFields">
                                                 <DockPanel Style="{StaticResource Row}">
-                                                    <TextBox x:Name="LlmModelBox" DockPanel.Dock="Right" Margin="16,0,0,0" Width="240" VerticalAlignment="Center"
-                                                             Tag="qwen4" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                        <TextBox x:Name="LlmModelBox" Width="202" VerticalAlignment="Center"
+                                                                 Tag="qwen4" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
+                                                        <Button x:Name="LlmModelListButton" Style="{StaticResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0"
+                                                                Tag="llm" Click="OnModelListClick" ToolTip="伺服器上可用的模型"
+                                                                AutomationProperties.Name="選擇模型" />
+                                                    </StackPanel>
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="模型名稱" Style="{StaticResource RowTitle}" />
-                                                        <TextBlock Text="和 vllm serve 的 --served-model-name 相同。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="按右邊的箭頭從伺服器的模型清單選，或自己輸入。" Style="{StaticResource SettingsDetail}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </DockPanel>
                                                 <DockPanel Style="{StaticResource Row}">
