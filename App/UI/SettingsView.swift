@@ -1189,6 +1189,9 @@ private struct TestRow: View {
 // MARK: - 關於
 
 private struct AboutSettingsPane: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var updater: AutoUpdater
+
     private var version: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -1196,6 +1199,13 @@ private struct AboutSettingsPane: View {
     }
 
     private var dataFolder: URL { AppPaths.supportDirectory() }
+
+    private var updateButtonDisabled: Bool {
+        switch updater.phase {
+        case .notInstalled, .checking, .downloading, .installing: return true
+        default: return false
+        }
+    }
 
     var body: some View {
         SettingsPane(title: "關於") {
@@ -1208,6 +1218,22 @@ private struct AboutSettingsPane: View {
                         .font(.system(size: 22, weight: .semibold))
                     Text("版本 \(version)")
                         .foregroundStyle(.secondary)
+                }
+            }
+
+            SettingsSection(title: "更新") {
+                SettingsRow(title: "自動更新", detail: "有新版本時自動下載，沒在口述時安裝並重新開啟。更新後要重新允許「輔助使用」。") {
+                    Toggle("", isOn: $state.settings.autoUpdate)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                SettingsRow(title: updater.phase == .ready ? "有新版本" : "檢查更新", detail: updater.statusText, showDivider: false) {
+                    if updater.phase == .ready {
+                        Button("立即更新") { updater.installNow() }
+                    } else {
+                        Button("檢查更新") { updater.checkNow() }
+                            .disabled(updateButtonDisabled)
+                    }
                 }
             }
 

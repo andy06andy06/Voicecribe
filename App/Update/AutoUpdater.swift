@@ -1,0 +1,284 @@
+import AppKit
+import Combine
+import Foundation
+import VoicecribeCore
+
+/// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次。
+/// 有新版就在背景下載 DMG 並核對；下載好後，等沒在口述（也沒顯示直接問的回答）滿 1 分鐘，
+/// 把 DMG 裡的新版複製到原本的位置，結束自己再重新開啟。
+///
+/// 只有放在「應用程式」資料夾（/Applications 或 ~/Applications）的那一份會更新；
+/// 從 DMG 直接執行、或 Xcode 編譯的開發版本都不會動。
+///
+/// DMG 是本機簽章（ad-hoc），每一版的簽章都不同，macOS 會把新版當成另一個 App，
+/// 所以更新後要重新允許「輔助使用」。更新時先用 tccutil 清掉舊版的那一筆（失敗也不影響更新），
+/// 新版開啟後會打開主視窗提示使用者重新允許。
+@MainActor
+final class AutoUpdater: ObservableObject {
+    enum Phase: Equatable {
+        /// 不在「應用程式」資料夾裡，不能自動更新。
+        case notInstalled
+        case idle
+        case checking
+        case upToDate
+        case downloading
+        /// 新版已下載，等沒在口述時安裝。
+        case ready
+        case installing
+        case failed
+    }
+
+    nonisolated static let updatedArgument = "--updated"
+    private static let firstCheckDelay: TimeInterval = 60
+    private static let checkInterval: TimeInterval = 24 * 3600
+    private static let idleBeforeInstall: TimeInterval = 60
+
+    @Published private(set) var phase: Phase
+    @Published private(set) var availableVersion: AppVersion?
+    @Published private(set) var errorMessage: String?
+
+    private let state: AppState
+    private let isBusy: () -> Bool
+    private var checkTimer: Timer?
+    private var installTimer: Timer?
+    private var lastCheck = Date.distantPast
+    private var idleSince: Date?
+    private var dmgURL: URL?
+    private var task: Task<Void, Never>?
+
+    init(state: AppState, isBusy: @escaping () -> Bool) {
+        self.state = state
+        self.isBusy = isBusy
+        phase = Self.isInstalledCopy() ? .idle : .notInstalled
+    }
+
+    static var currentVersion: AppVersion {
+        AppVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? AppVersion(0, 0, 0)
+    }
+
+    /// 下載的 DMG 放在這裡；每次啟動時清掉上次留下的檔案。
+    private static var updateDirectory: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return caches.appendingPathComponent("Voicecribe/Updates", isDirectory: true)
+    }
+
+    /// 是不是放在「應用程式」資料夾、而且可以覆寫的那一份。
+    static func isInstalledCopy() -> Bool {
+        let app = Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL
+        guard app.pathExtension == "app" else { return false }
+        let parent = app.deletingLastPathComponent().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").standardizedFileURL.path
+        guard parent == "/Applications" || parent == home else { return false }
+        return FileManager.default.isWritableFile(atPath: parent)
+            && FileManager.default.isWritableFile(atPath: app.path)
+    }
+
+    /// 開始定期檢查，並刪掉上次更新留下的 DMG。
+    func start() {
+        try? FileManager.default.removeItem(at: Self.updateDirectory)
+        guard phase != .notInstalled, checkTimer == nil else { return }
+        checkTimer = Timer.scheduledTimer(withTimeInterval: Self.firstCheckDelay, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.checkIfDue()
+                self.checkTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+                    Task { @MainActor in self?.checkIfDue() }
+                }
+            }
+        }
+    }
+
+    private func checkIfDue() {
+        if Date().timeIntervalSince(lastCheck) >= Self.checkInterval { check(manual: false) }
+    }
+
+    /// 立刻檢查（設定頁的「檢查更新」）。有新版會照樣下載、等閒置時安裝。
+    func checkNow() {
+        check(manual: true)
+    }
+
+    /// 新版已下載時立刻安裝（設定頁的「立即更新」）。
+    func installNow() {
+        guard phase == .ready, !isBusy() else { return }
+        install()
+    }
+
+    private func check(manual: Bool) {
+        switch phase {
+        case .notInstalled, .checking, .downloading, .ready, .installing: return
+        default: break
+        }
+        if !manual && !state.settings.autoUpdate { return }
+
+        lastCheck = Date()
+        errorMessage = nil
+        phase = .checking
+        task?.cancel()
+        task = Task { [weak self] in
+            do {
+                guard let info = try await UpdateCheck.check(current: Self.currentVersion) else {
+                    self?.phase = .upToDate
+                    return
+                }
+                self?.availableVersion = info.version
+                self?.phase = .downloading
+                let file = try await UpdateCheck.download(info, to: Self.updateDirectory)
+                try Task.checkCancellation()
+                guard let self else { return }
+                self.dmgURL = file
+                self.idleSince = nil
+                self.phase = .ready
+                self.startInstallTimer()
+            } catch is CancellationError {
+            } catch {
+                self?.fail((error as? UpdateError)?.message ?? "檢查更新失敗：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func startInstallTimer() {
+        installTimer?.invalidate()
+        installTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tryInstallWhenIdle() }
+        }
+    }
+
+    private func tryInstallWhenIdle() {
+        guard phase == .ready, state.settings.autoUpdate else { return }
+        if isBusy() {
+            idleSince = nil
+            return
+        }
+        guard let since = idleSince else {
+            idleSince = Date()
+            return
+        }
+        if Date().timeIntervalSince(since) >= Self.idleBeforeInstall { install() }
+    }
+
+    private func install() {
+        guard let dmg = dmgURL, FileManager.default.fileExists(atPath: dmg.path), let version = availableVersion else {
+            fail("找不到下載的新版。")
+            return
+        }
+        installTimer?.invalidate()
+        installTimer = nil
+        phase = .installing
+        let app = Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.voicecribe.app"
+        task = Task { [weak self] in
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try Installer.replace(app: app, with: dmg, bundleID: bundleID, version: version)
+                }.value
+                Installer.relaunch(app: app)
+                NSApp.terminate(nil)
+            } catch {
+                self?.fail((error as? UpdateError)?.message ?? "安裝新版失敗：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func fail(_ message: String) {
+        errorMessage = message
+        phase = .failed
+    }
+
+    /// 給設定頁顯示的狀態。
+    var statusText: String {
+        let version = availableVersion?.description ?? ""
+        switch phase {
+        case .notInstalled: return "只有放在「應用程式」資料夾、而且這個帳號可以修改的 Voicecribe 才能自動更新。"
+        case .checking: return "正在檢查更新…"
+        case .upToDate: return "已經是最新版本。"
+        case .downloading: return "正在下載 \(version)…"
+        case .ready: return "新版 \(version) 已下載，沒在口述時會自動安裝並重新開啟。"
+        case .installing: return "正在安裝 \(version)…"
+        case .failed: return errorMessage ?? "檢查更新失敗。"
+        case .idle: return "有新版本時自動下載，沒在口述時安裝並重新開啟。"
+        }
+    }
+}
+
+/// 實際換掉 App 的步驟，在背景執行緒跑。
+private enum Installer {
+    /// 掛載 DMG、檢查裡面的 App、複製到 App 旁邊，再用兩次 rename 換掉舊版。
+    static func replace(app: URL, with dmg: URL, bundleID: String, version: AppVersion) throws {
+        let fm = FileManager.default
+        let mount = fm.temporaryDirectory.appendingPathComponent("voicecribe-update-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: mount, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: mount) }
+
+        guard run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-noverify",
+                                       "-mountpoint", mount.path, dmg.path]) == 0 else {
+            throw UpdateError("無法打開下載的 DMG。")
+        }
+        defer { _ = run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+
+        let source = mount.appendingPathComponent("Voicecribe.app", isDirectory: true)
+        guard let info = NSDictionary(contentsOf: source.appendingPathComponent("Contents/Info.plist")) else {
+            throw UpdateError("DMG 裡找不到 Voicecribe。")
+        }
+        guard info["CFBundleIdentifier"] as? String == bundleID,
+              AppVersion(info["CFBundleShortVersionString"] as? String) == version else {
+            throw UpdateError("DMG 裡的 App 和預期的版本不同，已放棄這次更新。")
+        }
+        guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", source.path]) == 0 else {
+            throw UpdateError("新版的簽章檢查失敗，已放棄這次更新。")
+        }
+
+        let parent = app.deletingLastPathComponent()
+        let staging = parent.appendingPathComponent(".Voicecribe-new-\(UUID().uuidString).app", isDirectory: true)
+        let old = parent.appendingPathComponent(".Voicecribe-old-\(UUID().uuidString).app", isDirectory: true)
+        // 和打包腳本一樣，複製時不帶延伸屬性（包括隔離標記），避免簽章被弄壞。
+        guard run("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", source.path, staging.path]) == 0 else {
+            try? fm.removeItem(at: staging)
+            throw UpdateError("無法複製新版到「應用程式」資料夾。")
+        }
+
+        do {
+            try fm.moveItem(at: app, to: old)
+        } catch {
+            try? fm.removeItem(at: staging)
+            throw UpdateError("無法替換舊版：\(error.localizedDescription)")
+        }
+        do {
+            try fm.moveItem(at: staging, to: app)
+        } catch {
+            try? fm.moveItem(at: old, to: app)
+            try? fm.removeItem(at: staging)
+            throw UpdateError("無法替換舊版：\(error.localizedDescription)")
+        }
+        try? fm.removeItem(at: old)
+
+        // 新版的簽章不同，舊的「輔助使用」授權對新版無效；先清掉舊的那一筆，新版再請使用者重新允許。
+        _ = run("/usr/bin/tccutil", ["reset", "Accessibility", bundleID])
+    }
+
+    /// 等這個行程結束後重新開啟 App。
+    static func relaunch(app: URL) {
+        let script = "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$2\" --args \(AutoUpdater.updatedArgument)"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), app.path]
+        try? process.run()
+    }
+
+    /// 執行指令並等它結束，回傳結束代碼；無法執行時回傳 -1。
+    @discardableResult
+    static func run(_ path: String, _ arguments: [String]) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return -1
+        }
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+}

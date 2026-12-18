@@ -103,6 +103,9 @@ final class AppCoordinator {
 
     var isHotkeyActive: Bool { hotkey.isRunning }
 
+    /// 正在口述、直接問，或回答卡片還開著。自動更新會等這段時間過去才安裝。
+    var isBusy: Bool { state.phase != .idle || answerVisible || grabbingSelection }
+
     /// 在設定裡錄製新的快捷鍵時暫停全域監聽，避免觸發聽寫。
     func setHotkeysPaused(_ paused: Bool) {
         hotkey.isPaused = paused

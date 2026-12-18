@@ -28,6 +28,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 struct MainView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var permissions: PermissionsModel
+    @EnvironmentObject var updater: AutoUpdater
     @Environment(\.coordinator) private var coordinator
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarItem = .home
@@ -76,6 +77,7 @@ struct MainView: View {
             SettingsView(availableSize: windowSize)
                 .environmentObject(state)
                 .environmentObject(permissions)
+                .environmentObject(updater)
                 .environment(\.coordinator, coordinator)
         }
         .onAppear { permissions.startPolling() }

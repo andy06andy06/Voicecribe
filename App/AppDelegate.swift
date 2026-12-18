@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private(set) var state: AppState!
     private(set) var permissions: PermissionsModel!
     private(set) var coordinator: AppCoordinator!
+    private(set) var updater: AutoUpdater!
 
     private var statusItem: NSStatusItem!
     private var mainWindow: NSWindow?
@@ -32,10 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         state = AppState()
         permissions = PermissionsModel()
         coordinator = AppCoordinator(state: state, permissions: permissions)
+        updater = AutoUpdater(state: state) { [weak self] in self?.coordinator.isBusy ?? true }
 
         installMainMenu()
         installStatusItem()
         coordinator.start()
+        updater.start()
 
         state.$settings
             .map { ($0.appearance, $0.showInDock) }
@@ -57,8 +60,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
             .store(in: &cancellables)
 
-        if !state.settings.onboardingCompleted || !permissions.allGranted {
+        let justUpdated = CommandLine.arguments.contains(AutoUpdater.updatedArgument)
+        if justUpdated || !state.settings.onboardingCompleted || !permissions.allGranted {
             showMainWindow()
+        }
+        if justUpdated { showUpdatedNotice() }
+    }
+
+    /// 自動更新後重新開啟時的說明。新版的簽章不同，通常要重新允許「輔助使用」。
+    private func showUpdatedNotice() {
+        guard let window = mainWindow else { return }
+        let alert = NSAlert()
+        alert.messageText = "Voicecribe 已更新到 \(AutoUpdater.currentVersion)"
+        if permissions.accessibility {
+            alert.informativeText = "權限都還在，可以直接使用。"
+        } else {
+            alert.informativeText = "macOS 會把新版當成新的 App，請重新允許「輔助使用」，快捷鍵和輸入文字才會恢復。\n\n如果系統設定裡已經有 Voicecribe 而且是開著的，請先用「−」把它刪掉，再按「重新允許」加回來。"
+            alert.addButton(withTitle: "重新允許")
+            alert.addButton(withTitle: "稍後")
+        }
+        alert.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard let self, !self.permissions.accessibility, response == .alertFirstButtonReturn else { return }
+                self.permissions.requestAccessibility()
+            }
         }
     }
 
@@ -74,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let root = MainView()
                 .environmentObject(state)
                 .environmentObject(permissions)
+                .environmentObject(updater)
                 .environment(\.coordinator, coordinator)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 980, height: 660),

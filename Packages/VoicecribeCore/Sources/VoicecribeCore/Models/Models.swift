@@ -195,6 +195,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var historyRetention: HistoryRetention = .forever
     /// 用來計算「節省時間」的打字速度（每分鐘字數）。
     public var typingWPM: Double = 40
+    /// 有新版時自動下載，沒在口述時安裝並重新開啟。
+    public var autoUpdate: Bool = true
 
     public init() {}
 
@@ -269,7 +271,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case sttEndpoint, sttModel, sttAPIKey, language, convertToTraditional
         case llmEndpoint, llmModel, llmAPIKey, llmSendDictionary, polishSystemPrompt, askSystemPrompt
         case dictationHotkeys, askHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
-        case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM
+        case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM, autoUpdate
     }
 
     public init(from decoder: Decoder) throws {
@@ -324,6 +326,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         onboardingCompleted = value(.onboardingCompleted, d.onboardingCompleted)
         historyRetention = value(.historyRetention, d.historyRetention)
         typingWPM = value(.typingWPM, d.typingWPM)
+        autoUpdate = value(.autoUpdate, d.autoUpdate)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -353,5 +356,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(onboardingCompleted, forKey: .onboardingCompleted)
         try c.encode(historyRetention, forKey: .historyRetention)
         try c.encode(typingWPM, forKey: .typingWPM)
+        try c.encode(autoUpdate, forKey: .autoUpdate)
     }
 }
