@@ -60,4 +60,17 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertEqual(ModelCatalog.unique(["model10", "model2", "model1", "model2"]), ["model1", "model2", "model10"])
         XCTAssertEqual(try ModelCatalog.baseURL(endpoint: "https://models.example.com/models").absoluteString, "https://models.example.com")
     }
+
+    func testEmptyEndpointAsksToFillIn() {
+        XCTAssertThrowsError(try ModelCatalog.baseURL(endpoint: "  ")) { error in
+            XCTAssertEqual(error as? ModelCatalogError, ModelCatalogError("請先填伺服器位址。"))
+        }
+    }
+
+    func testSearchPutsPrefixMatchesFirst() {
+        let names = ["gpt-4o", "my-qwen", "Qwen4", "cohere", "qwen4-mini"]
+        XCTAssertEqual(ModelCatalog.search(names, query: "qwen"), ["Qwen4", "qwen4-mini", "my-qwen"])
+        XCTAssertEqual(ModelCatalog.search(names, query: " "), names)
+        XCTAssertEqual(ModelCatalog.search(names, query: "whisper"), [])
+    }
 }

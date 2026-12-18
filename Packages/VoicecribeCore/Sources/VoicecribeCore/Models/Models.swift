@@ -200,8 +200,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public static let defaultSTTEndpoint = "https://cohere2.toolmen.bime.ntu.edu.tw"
-    public static let defaultLLMEndpoint = "https://qwen4.toolmen.bime.ntu.edu.tw"
+    /// 伺服器位址預設留空，第一次使用時自己填。已經存過的位址不受影響。
+    public static let defaultSTTEndpoint = ""
+    public static let defaultLLMEndpoint = ""
+    /// 伺服器位址欄位空著時顯示的範例。
+    public static let endpointPlaceholder = "https://litellm.example.com"
     public static let defaultLLMModel = "qwen4"
     /// 舊版的預設伺服器位址。讀到這些值時改成新的預設，使用者自己改過的值不動。
     public static let legacySTTEndpoint = "http://localhost:8000"

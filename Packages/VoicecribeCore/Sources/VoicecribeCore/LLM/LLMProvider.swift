@@ -24,6 +24,9 @@ public enum LLMError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidEndpoint(let s):
+            if s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return "還沒填文字模型的伺服器位址，請到「設定 › 服務」填寫。"
+            }
             return "文字模型伺服器位址無效：\(s)"
         case .server(let status, let message):
             return "文字模型伺服器錯誤（\(status)）：\(message)"

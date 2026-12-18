@@ -42,6 +42,7 @@ public enum ModelCatalog {
     /// 伺服器的根位址：去掉結尾的 /v1、/v1/models、/v1/chat/completions、/v1/audio/transcriptions 等路徑。
     public static func baseURL(endpoint: String) throws -> URL {
         let trimmed = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw ModelCatalogError("請先填伺服器位址。") }
         guard var components = URLComponents(string: trimmed),
               let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = components.host, !host.isEmpty else {
@@ -98,6 +99,19 @@ public enum ModelCatalog {
     }
 
     /// 查詢伺服器上的模型。
+    /// 清單的搜尋：不分大小寫，名稱開頭符合的排前面，其餘照原本順序。空白的搜尋字回傳全部。
+    public static func search(_ names: [String], query: String) -> [String] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return names }
+        var prefix: [String] = []
+        var contains: [String] = []
+        for name in names {
+            guard let range = name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) else { continue }
+            if range.lowerBound == name.startIndex { prefix.append(name) } else { contains.append(name) }
+        }
+        return prefix + contains
+    }
+
     public static func fetch(endpoint: String, apiKey: String, kind: ModelKind,
                              session: URLSession = .shared) async throws -> ModelList {
         if let data = try? await get(try modelInfoURL(endpoint: endpoint), apiKey: apiKey, session: session),

@@ -131,7 +131,7 @@ final class JSONStoreTests: XCTestCase {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertEqual(settings.sttModel, "my-model")
         XCTAssertEqual(settings.dictationHotkeys, [.fn])
-        XCTAssertEqual(settings.sttEndpoint, "https://cohere2.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(settings.sttEndpoint, "")
         XCTAssertTrue(settings.convertToTraditional)
     }
 
@@ -213,7 +213,7 @@ final class SettingsMigrationTests: XCTestCase {
         let json = #"{"sttUseMock":false}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertTrue(s.llmSendDictionary)
-        XCTAssertEqual(s.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(s.llmEndpoint, "")
         XCTAssertEqual(s.llmModel, "qwen4")
         XCTAssertEqual(s.llmAPIKey, "")
         XCTAssertEqual(s.polishSystemPrompt, AppSettings.defaultPolishSystemPrompt)
@@ -233,8 +233,8 @@ final class SettingsMigrationTests: XCTestCase {
     func testLegacyEndpointsAreMigratedButCustomIsKept() throws {
         let legacy = #"{"sttUseMock":true,"sttEndpoint":"http://localhost:8000","llmUseMock":true,"llmEndpoint":"http://localhost:8001","llmModel":""}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
-        XCTAssertEqual(s.sttEndpoint, "https://cohere2.toolmen.bime.ntu.edu.tw")
-        XCTAssertEqual(s.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(s.sttEndpoint, "")
+        XCTAssertEqual(s.llmEndpoint, "")
         XCTAssertEqual(s.llmModel, "qwen4")
 
         let customJSON = #"{"sttEndpoint":"http://gpu:8000","llmEndpoint":"http://gpu:8001","llmModel":"my-llm"}"#
@@ -242,6 +242,23 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertEqual(custom.sttEndpoint, "http://gpu:8000")
         XCTAssertEqual(custom.llmEndpoint, "http://gpu:8001")
         XCTAssertEqual(custom.llmModel, "my-llm")
+    }
+
+    func testDefaultEndpointsAreEmptyButSavedOnesAreKept() throws {
+        XCTAssertEqual(AppSettings().sttEndpoint, "")
+        XCTAssertEqual(AppSettings().llmEndpoint, "")
+        // 舊版存過的位址（包含以前的預設值）照樣保留
+        let savedJSON = #"{"sttEndpoint":"https://cohere2.toolmen.bime.ntu.edu.tw","llmEndpoint":"https://qwen4.toolmen.bime.ntu.edu.tw"}"#
+        let saved = try JSONDecoder().decode(AppSettings.self, from: Data(savedJSON.utf8))
+        XCTAssertEqual(saved.sttEndpoint, "https://cohere2.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(saved.llmEndpoint, "https://qwen4.toolmen.bime.ntu.edu.tw")
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(saved)), saved)
+    }
+
+    func testEmptyEndpointErrorsExplainWhatToDo() {
+        XCTAssertTrue(STTError.invalidEndpoint("").errorDescription!.contains("還沒填"))
+        XCTAssertTrue(LLMError.invalidEndpoint("  ").errorDescription!.contains("還沒填"))
+        XCTAssertTrue(STTError.invalidEndpoint("abc").errorDescription!.contains("無效"))
     }
 
     func testEmptyPolishPromptFallsBackToDefault() {
