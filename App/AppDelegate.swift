@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private var statusItem: NSStatusItem!
     private var mainWindow: NSWindow?
+    /// 自動更新後重新開啟時不播開場動畫（會跳出更新說明）。
+    private var skipLaunchAnimation = false
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -61,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             .store(in: &cancellables)
 
         let justUpdated = CommandLine.arguments.contains(AutoUpdater.updatedArgument)
+        skipLaunchAnimation = justUpdated
         if justUpdated || !state.settings.onboardingCompleted || !permissions.allGranted {
             showMainWindow()
         }
@@ -96,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func showMainWindow() {
         if mainWindow == nil {
-            let root = MainView()
+            // 開場動畫只在這次執行第一次打開主視窗時播；還沒完成引導時直接顯示引導畫面。
+            let root = MainView(playsLaunchAnimation: !skipLaunchAnimation && state.settings.onboardingCompleted)
                 .environmentObject(state)
                 .environmentObject(permissions)
                 .environmentObject(updater)
