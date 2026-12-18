@@ -22,7 +22,7 @@ public enum UpdatePhase
 }
 
 /// <summary>
-/// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次。
+/// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次；檢查或下載失敗時 1 小時後重試。
 /// 有新版就在背景下載安裝程式並核對；下載好後，等沒在口述（也沒顯示直接問的回答）滿 1 分鐘，
 /// 以靜默模式執行安裝程式並結束自己，安裝完成後安裝程式會重新開啟 Voicecribe。
 /// 只有安裝在 %LOCALAPPDATA%\Programs\Voicecribe 的版本會更新。
@@ -32,13 +32,18 @@ public sealed class AutoUpdater : IDisposable
     public const string UpdatedArgument = "--updated";
     private static readonly TimeSpan FirstCheckDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
+    /// <summary>檢查或下載失敗（例如剛好沒網路）時，多久後重試。</summary>
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromHours(1);
+    /// <summary>多久看一次是不是該檢查了。比 RetryInterval 短，重試才不會晚一整個週期。</summary>
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan IdleBeforeInstall = TimeSpan.FromMinutes(1);
 
     private readonly AppServices _services;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly DispatcherTimer _checkTimer;
     private readonly DispatcherTimer _installTimer;
-    private DateTime _lastCheck = DateTime.MinValue;
+    /// <summary>下次自動檢查的時間（UTC）。</summary>
+    private DateTime _nextCheck = DateTime.MinValue;
     private DateTime _idleSince = DateTime.MaxValue;
     private string? _installerPath;
     private CancellationTokenSource? _cts;
@@ -50,8 +55,8 @@ public sealed class AutoUpdater : IDisposable
         _checkTimer = new DispatcherTimer { Interval = FirstCheckDelay };
         _checkTimer.Tick += (_, _) =>
         {
-            _checkTimer.Interval = TimeSpan.FromHours(1);
-            if (DateTime.UtcNow - _lastCheck >= CheckInterval) _ = CheckAsync(manual: false);
+            _checkTimer.Interval = PollInterval;
+            if (DateTime.UtcNow >= _nextCheck) _ = CheckAsync(manual: false);
         };
         _installTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _installTimer.Tick += (_, _) => TryInstallWhenIdle();
@@ -90,7 +95,7 @@ public sealed class AutoUpdater : IDisposable
         if (Phase == UpdatePhase.Ready) return;
         if (!manual && !_services.State.Settings.AutoUpdate) return;
 
-        _lastCheck = DateTime.UtcNow;
+        _nextCheck = DateTime.UtcNow + CheckInterval;
         _cts?.Cancel();
         var cts = _cts = new CancellationTokenSource();
         Set(UpdatePhase.Checking);
@@ -123,6 +128,7 @@ public sealed class AutoUpdater : IDisposable
         catch (Exception ex)
         {
             Log.Error("自動更新失敗", ex);
+            _nextCheck = DateTime.UtcNow + RetryInterval;
             ErrorMessage = ex is UpdateException ? ex.Message : "檢查更新失敗：" + ex.Message;
             Set(UpdatePhase.Failed);
         }
