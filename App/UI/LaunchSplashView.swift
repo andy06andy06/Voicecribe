@@ -1,4 +1,21 @@
+import Combine
 import SwiftUI
+
+/// 觸發開場動畫：play() 讓主視窗蓋上一層新的動畫，播完後 finish 收起來。
+@MainActor
+final class LaunchSplashTrigger: ObservableObject {
+    @Published private(set) var playID: Int?
+    private var counter = 0
+
+    func play() {
+        counter += 1
+        playID = counter
+    }
+
+    func finish(_ id: Int) {
+        if playID == id { playID = nil }
+    }
+}
 
 /// 開啟主視窗時蓋在上面的開場動畫（不到 1 秒）：App 圖示的主體（音波＋文字線，不含深色底）淡入，
 /// 左邊四條音波從左到右依序伸縮一輪，接著整層淡出露出首頁。

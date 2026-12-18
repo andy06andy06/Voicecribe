@@ -25,7 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private var statusItem: NSStatusItem!
     private var mainWindow: NSWindow?
-    /// 自動更新後重新開啟時不播開場動畫（會跳出更新說明）。
+    /// 開場動畫：每次打開主視窗時播一次。
+    private let launchSplash = LaunchSplashTrigger()
+    /// 自動更新後重新開啟時，第一次打開不播開場動畫（會跳出更新說明）。
     private var skipLaunchAnimation = false
     private var cancellables = Set<AnyCancellable>()
 
@@ -99,9 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func showMainWindow() {
         if mainWindow == nil {
-            // 開場動畫只在這次執行第一次打開主視窗時播；還沒完成引導時直接顯示引導畫面。
-            let root = MainView(playsLaunchAnimation: !skipLaunchAnimation && state.settings.onboardingCompleted)
+            let root = MainView()
                 .environmentObject(state)
+                .environmentObject(launchSplash)
                 .environmentObject(permissions)
                 .environmentObject(updater)
                 .environment(\.coordinator, coordinator)
@@ -130,6 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
             window.delegate = self
             mainWindow = window
+        }
+        // 視窗原本沒顯示（第一次打開，或關掉後再打開）時播開場動畫；已經開著或縮到 Dock 時不播。
+        // 還沒完成引導時直接顯示引導畫面。
+        if let window = mainWindow, !window.isVisible, !window.isMiniaturized {
+            if !skipLaunchAnimation && state.settings.onboardingCompleted { launchSplash.play() }
+            skipLaunchAnimation = false
         }
         // 開啟主視窗時暫時顯示在 Dock，關閉後再依設定隱藏。
         NSApp.setActivationPolicy(.regular)

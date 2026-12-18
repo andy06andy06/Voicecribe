@@ -33,14 +33,9 @@ struct MainView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarItem = .home
     @State private var showSettings = false
-    /// 第一次開主視窗時播開場動畫（AppDelegate 決定）；播完後不再顯示。
-    let playsLaunchAnimation: Bool
-    @State private var launchAnimationFinished = false
+    /// 開場動畫（AppDelegate 在打開主視窗時觸發）。
+    @EnvironmentObject var launchSplash: LaunchSplashTrigger
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    init(playsLaunchAnimation: Bool = false) {
-        self.playsLaunchAnimation = playsLaunchAnimation
-    }
     /// 主視窗目前的大小，用來決定設定視窗的大小（不要比主視窗還大）。
     @State private var windowSize: CGSize = .zero
 
@@ -82,8 +77,10 @@ struct MainView: View {
         .animation(Motion.standard, value: state.settings.onboardingCompleted)
         .frame(minWidth: Metrics.windowMinSize.width, minHeight: Metrics.windowMinSize.height)
         .overlay {
-            if playsLaunchAnimation && !launchAnimationFinished && !reduceMotion {
-                LaunchSplashView { launchAnimationFinished = true }
+            if let id = launchSplash.playID, !reduceMotion {
+                // 每次觸發換一個 id，動畫從頭開始
+                LaunchSplashView { launchSplash.finish(id) }
+                    .id(id)
             }
         }
         .sheet(isPresented: $showSettings) {
