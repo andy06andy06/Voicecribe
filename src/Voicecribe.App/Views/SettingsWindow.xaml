@@ -377,9 +377,9 @@
                                             <DockPanel Style="{StaticResource Row}">
                                                 <!-- 模型名稱：可以自己輸入，也可以按右邊的箭頭從伺服器的模型清單選 -->
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
-                                                    <TextBox x:Name="ModelBox" Width="202" VerticalAlignment="Center"
+                                                    <TextBox x:Name="ModelBox" Width="206" VerticalAlignment="Center"
                                                              Tag="cohere" LostFocus="OnServiceFieldLostFocus" KeyDown="OnServiceFieldKeyDown" />
-                                                    <Button x:Name="ModelListButton" Style="{StaticResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0"
+                                                    <Button x:Name="ModelListButton" Style="{StaticResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0" Width="30" Height="30" Padding="0"
                                                             Tag="stt" Click="OnModelListClick" ToolTip="伺服器上可用的模型"
                                                             AutomationProperties.Name="選擇模型" />
                                                 </StackPanel>
@@ -458,9 +458,9 @@
                                             <StackPanel x:Name="LlmServerAdvancedFields">
                                                 <DockPanel Style="{StaticResource Row}">
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
-                                                        <TextBox x:Name="LlmModelBox" Width="202" VerticalAlignment="Center"
+                                                        <TextBox x:Name="LlmModelBox" Width="206" VerticalAlignment="Center"
                                                                  Tag="qwen4" LostFocus="OnLlmFieldLostFocus" KeyDown="OnLlmFieldKeyDown" />
-                                                        <Button x:Name="LlmModelListButton" Style="{StaticResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0"
+                                                        <Button x:Name="LlmModelListButton" Style="{StaticResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0" Width="30" Height="30" Padding="0"
                                                                 Tag="llm" Click="OnModelListClick" ToolTip="伺服器上可用的模型"
                                                                 AutomationProperties.Name="選擇模型" />
                                                     </StackPanel>
