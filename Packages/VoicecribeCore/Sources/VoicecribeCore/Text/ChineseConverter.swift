@@ -166,6 +166,28 @@ public final class ChineseConverter: Sendable {
         return String(output)
     }
 
+    /// 同上，但 `terms` 裡的詞（字典詞彙）照原樣保留。
+    /// 例如字典有「范語彤」時，不會再把姓氏「范」轉成「範」。
+    public func convert(_ text: String, keeping terms: [String]) -> String {
+        // 長的詞先比對，「台積電子」才不會只保留「台積」
+        let pattern = terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .sorted { $0.count > $1.count }
+            .map { NSRegularExpression.escapedPattern(for: $0) }
+            .joined(separator: "|")
+        guard !pattern.isEmpty, let regex = try? NSRegularExpression(pattern: pattern) else { return convert(text) }
+
+        let source = text as NSString
+        var output = ""
+        var end = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            output += convert(source.substring(with: NSRange(location: end, length: match.range.location - end)))
+            output += source.substring(with: match.range)
+            end = match.range.location + match.range.length
+        }
+        return output + convert(source.substring(from: end))
+    }
+
     /// 對一段文字套用台灣字形（最長優先）。
     private func appendVariants(_ segment: [Unicode.Scalar], to output: inout String.UnicodeScalarView) {
         var i = 0
