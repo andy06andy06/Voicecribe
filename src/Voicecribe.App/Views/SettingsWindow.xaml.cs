@@ -294,7 +294,8 @@ public partial class SettingsWindow : Window
         UpdateStatusText.Text = updater?.StatusText ?? "只有用安裝程式安裝的版本可以自動更新。";
         UpdateTitle.Text = phase == UpdatePhase.Ready ? "有新版本" : "檢查更新";
         UpdateButton.Content = phase == UpdatePhase.Ready ? "立即更新" : "檢查更新";
-        UpdateButton.IsEnabled = phase is UpdatePhase.Idle or UpdatePhase.UpToDate or UpdatePhase.Failed or UpdatePhase.Ready;
+        UpdateButton.IsEnabled = phase is UpdatePhase.Idle or UpdatePhase.UpToDate or UpdatePhase.Failed
+            || (phase == UpdatePhase.Ready && updater?.InstallRequested != true);
         AutoUpdateToggle.IsEnabled = phase != UpdatePhase.NotInstalled;
     }
 

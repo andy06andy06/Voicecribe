@@ -66,6 +66,8 @@ public sealed class AutoUpdater : IDisposable
         UpdateCheck.Normalize(Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
 
     public UpdatePhase Phase { get; private set; }
+    /// <summary>按過「立即更新」但當時正在口述或顯示回答：一空下來就安裝，不再等閒置 1 分鐘。</summary>
+    public bool InstallRequested { get; private set; }
     public Version? AvailableVersion { get; private set; }
     public double Progress { get; private set; }
     public string? ErrorMessage { get; private set; }
@@ -84,9 +86,19 @@ public sealed class AutoUpdater : IDisposable
     public Task CheckNowAsync() => CheckAsync(manual: true);
 
     /// <summary>新版已下載時立刻安裝（設定頁的「立即更新」）。</summary>
+    /// 正在口述或顯示回答時，等結束後馬上安裝。
     public void InstallNow()
     {
-        if (Phase == UpdatePhase.Ready && !_services.Coordinator.IsBusy) Install();
+        if (Phase != UpdatePhase.Ready) return;
+        if (_services.Coordinator.IsBusy)
+        {
+            InstallRequested = true;
+            _installTimer.Interval = TimeSpan.FromSeconds(1);
+            _installTimer.Start();
+            Changed?.Invoke();
+            return;
+        }
+        Install();
     }
 
     private async Task CheckAsync(bool manual)
@@ -137,6 +149,11 @@ public sealed class AutoUpdater : IDisposable
     private void TryInstallWhenIdle()
     {
         if (Phase != UpdatePhase.Ready) return;
+        if (InstallRequested)
+        {
+            if (!_services.Coordinator.IsBusy) Install();
+            return;
+        }
         if (!_services.State.Settings.AutoUpdate) return;
         if (_services.Coordinator.IsBusy)
         {
@@ -161,6 +178,7 @@ public sealed class AutoUpdater : IDisposable
             return;
         }
         _installTimer.Stop();
+        InstallRequested = false;
         Set(UpdatePhase.Installing);
         try
         {
@@ -198,7 +216,9 @@ public sealed class AutoUpdater : IDisposable
         UpdatePhase.Checking => "正在檢查更新…",
         UpdatePhase.UpToDate => "已經是最新版本。",
         UpdatePhase.Downloading => $"正在下載 {AvailableVersion?.ToString(3)}…{(Progress > 0 ? $" {Progress:P0}" : "")}",
-        UpdatePhase.Ready => $"新版 {AvailableVersion?.ToString(3)} 已下載，沒在口述時會自動安裝並重新開啟。",
+        UpdatePhase.Ready => InstallRequested
+            ? $"新版 {AvailableVersion?.ToString(3)} 已下載，口述或回答結束後就會安裝並重新開啟。"
+            : $"新版 {AvailableVersion?.ToString(3)} 已下載，沒在口述時會自動安裝並重新開啟。",
         UpdatePhase.Installing => $"正在安裝 {AvailableVersion?.ToString(3)}…",
         UpdatePhase.Failed => ErrorMessage ?? "檢查更新失敗。",
         _ => "有新版本時自動下載，沒在口述時安裝並重新開啟。",
