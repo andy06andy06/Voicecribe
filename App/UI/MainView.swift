@@ -33,6 +33,8 @@ struct MainView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarItem = .home
     @State private var showSettings = false
+    /// 設定打開時先顯示的分頁（引導畫面的「前往服務設定」會直接開到「服務」）。
+    @State private var settingsTab: SettingsTab = .general
     /// 開場動畫（AppDelegate 在打開主視窗時觸發）。
     @EnvironmentObject var launchSplash: LaunchSplashTrigger
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -46,7 +48,10 @@ struct MainView: View {
             let detailWidth = max(0, proxy.size.width - Metrics.sidebarWidth)
             Group {
                 if !state.settings.onboardingCompleted {
-                    OnboardingView()
+                    OnboardingView(openServiceSettings: {
+                        settingsTab = .services
+                        showSettings = true
+                    })
                         .transition(.opacity)
                 } else {
                     HStack(spacing: 0) {
@@ -92,8 +97,8 @@ struct MainView: View {
                     .id(id)
             }
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView(availableSize: windowSize)
+        .sheet(isPresented: $showSettings, onDismiss: { settingsTab = .general }) {
+            SettingsView(availableSize: windowSize, initialTab: settingsTab)
                 .environmentObject(state)
                 .environmentObject(permissions)
                 .environmentObject(updater)

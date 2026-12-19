@@ -5,8 +5,9 @@ import Security
 import VoicecribeCore
 
 /// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次；檢查或下載失敗時 1 小時後重試。
-/// 有新版就在背景下載 DMG 並核對；下載好後，等沒在口述（也沒顯示直接問的回答）滿 1 分鐘，
-/// 把 DMG 裡的新版複製到原本的位置，結束自己再重新開啟。
+/// 有新版就在背景下載 DMG 並核對；下載好後主視窗右下角會出現「立即更新」卡片，
+/// 使用者按下後（正在口述或顯示直接問的回答時，等結束後）才把 DMG 裡的新版複製到原本的位置，
+/// 結束自己再重新開啟。不會自動安裝。
 ///
 /// 只有放在「應用程式」資料夾（/Applications 或 ~/Applications）的那一份會更新；
 /// 從 DMG 直接執行、或 Xcode 編譯的開發版本都不會動。
@@ -24,7 +25,7 @@ final class AutoUpdater: ObservableObject {
         case checking
         case upToDate
         case downloading
-        /// 新版已下載，等沒在口述時安裝。
+        /// 新版已下載，等使用者按「立即更新」。
         case ready
         case installing
         case failed
@@ -37,7 +38,6 @@ final class AutoUpdater: ObservableObject {
     private static let retryInterval: TimeInterval = 3600
     /// 多久看一次是不是該檢查了。比 retryInterval 短，重試才不會晚一整個週期。
     private static let pollInterval: TimeInterval = 600
-    private static let idleBeforeInstall: TimeInterval = 60
 
     @Published private(set) var phase: Phase
     @Published private(set) var availableVersion: AppVersion?
@@ -49,8 +49,7 @@ final class AutoUpdater: ObservableObject {
     private var installTimer: Timer?
     /// 下次自動檢查的時間。
     private var nextCheck = Date.distantPast
-    private var idleSince: Date?
-    /// 按過「立即更新」但當時正在口述或顯示回答：一空下來就安裝，不再等閒置 1 分鐘。
+    /// 按過「立即更新」但當時正在口述或顯示回答：一空下來就安裝。
     @Published private(set) var installRequested = false
     private var dmgURL: URL?
     private var task: Task<Void, Never>?
@@ -102,12 +101,12 @@ final class AutoUpdater: ObservableObject {
         if Date() >= nextCheck { check(manual: false) }
     }
 
-    /// 立刻檢查（設定頁的「檢查更新」）。有新版會照樣下載、等閒置時安裝。
+    /// 立刻檢查（設定頁的「檢查更新」）。有新版會照樣下載，等使用者按「立即更新」。
     func checkNow() {
         check(manual: true)
     }
 
-    /// 新版已下載時立刻安裝（設定頁的「立即更新」）。正在口述或顯示回答時，等結束後馬上安裝。
+    /// 新版已下載時立刻安裝（主視窗卡片或設定頁的「立即更新」）。正在口述或顯示回答時，等結束後馬上安裝。
     func installNow() {
         guard phase == .ready else { return }
         if isBusy() {
@@ -141,9 +140,7 @@ final class AutoUpdater: ObservableObject {
                 try Task.checkCancellation()
                 guard let self else { return }
                 self.dmgURL = file
-                self.idleSince = nil
                 self.phase = .ready
-                self.startInstallTimer(interval: 15)
             } catch is CancellationError {
             } catch {
                 guard let self else { return }
@@ -160,22 +157,10 @@ final class AutoUpdater: ObservableObject {
         }
     }
 
+    /// 按過「立即更新」時，等口述或回答結束就安裝。
     private func tryInstallWhenIdle() {
-        guard phase == .ready else { return }
-        if installRequested {
-            if !isBusy() { install() }
-            return
-        }
-        guard state.settings.autoUpdate else { return }
-        if isBusy() {
-            idleSince = nil
-            return
-        }
-        guard let since = idleSince else {
-            idleSince = Date()
-            return
-        }
-        if Date().timeIntervalSince(since) >= Self.idleBeforeInstall { install() }
+        guard phase == .ready, installRequested, !isBusy() else { return }
+        install()
     }
 
     private func install() {
@@ -234,10 +219,10 @@ final class AutoUpdater: ObservableObject {
         case .ready:
             return installRequested
                 ? "新版 \(version) 已下載，口述或回答結束後就會安裝並重新開啟。"
-                : "新版 \(version) 已下載，沒在口述時會自動安裝並重新開啟。"
+                : "新版 \(version) 已下載，按「立即更新」安裝並重新開啟。"
         case .installing: return "正在安裝 \(version)…"
         case .failed: return errorMessage ?? "檢查更新失敗。"
-        case .idle: return "有新版本時自動下載，沒在口述時安裝並重新開啟。"
+        case .idle: return "有新版本時自動下載，下載好後按「立即更新」安裝。"
         }
     }
 }

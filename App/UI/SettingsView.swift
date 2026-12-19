@@ -31,8 +31,13 @@ struct SettingsView: View {
     var availableSize: CGSize = .zero
 
     @Environment(\.dismiss) private var dismiss
-    @State private var tab: SettingsTab = .general
+    @State private var tab: SettingsTab
     @Namespace private var tabHighlight
+
+    init(availableSize: CGSize = .zero, initialTab: SettingsTab = .general) {
+        self.availableSize = availableSize
+        _tab = State(initialValue: initialTab)
+    }
 
     private static let preferredSize = CGSize(width: 840, height: 640)
     private static let minimumSize = CGSize(width: 640, height: 440)
@@ -1255,7 +1260,7 @@ private struct AboutSettingsPane: View {
             }
 
             SettingsSection(title: "更新") {
-                SettingsRow(title: "自動更新", detail: "有新版本時自動下載，沒在口述時安裝並重新開啟。") {
+                SettingsRow(title: "自動下載新版", detail: "有新版本時在背景下載，下載好後按主視窗右下角的「立即更新」安裝。") {
                     Toggle("", isOn: $state.settings.autoUpdate)
                         .labelsHidden()
                         .toggleStyle(.switch)

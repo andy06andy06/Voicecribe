@@ -209,7 +209,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var historyRetention: HistoryRetention = .forever
     /// 用來計算「節省時間」的打字速度（每分鐘字數）。
     public var typingWPM: Double = 40
-    /// 有新版時自動下載，沒在口述時安裝並重新開啟。
+    /// 有新版時自動下載；安裝要使用者按「立即更新」。
     public var autoUpdate: Bool = true
     /// 上次打開 App 時的版本，用來在更新後顯示「更新內容」。nil 表示還沒記錄過（新安裝或 1.0.8 以前的版本）。
     public var lastSeenVersion: String? = nil

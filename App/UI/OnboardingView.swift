@@ -1,11 +1,12 @@
 import SwiftUI
 import VoicecribeCore
 
-/// 第一次啟動的引導：麥克風 → 輔助使用 → 🌐 鍵設定 → 試試看。
+/// 第一次啟動的引導：允許麥克風和「輔助使用」，再到「服務」設定轉寫伺服器（或直接完成）。
 struct OnboardingView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var permissions: PermissionsModel
-    @State private var tryText = ""
+    /// 「前往服務設定」：結束引導後打開設定的「服務」分頁。
+    var openServiceSettings: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -13,7 +14,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("設定 Voicecribe")
                         .font(.largeTitle.weight(.bold))
-                    Text("完成以下步驟後，就能在任何 App 裡用說的打字。")
+                    Text("允許以下權限後，就能在任何 App 裡用說的打字。")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -36,51 +37,20 @@ struct OnboardingView: View {
                     Button("開啟系統設定") { permissions.requestAccessibility() }
                 }
 
-                StepCard(
-                    number: 3,
-                    title: "調整 🌐（Fn）鍵",
-                    detail: "到「系統設定 › 鍵盤」把「按下 🌐 鍵時」設為「不執行任何動作」，避免按 Fn 時切換輸入法或叫出表情符號。若不想用 Fn，也可以在設定裡改用右 Option 或右 Command。",
-                    done: nil
-                ) {
-                    Button("開啟鍵盤設定") { PermissionsModel.openKeyboardSettings() }
-                }
-
-                StepCard(
-                    number: 4,
-                    title: "試試看",
-                    detail: "點一下下面的輸入框，按一下 \(state.settings.primaryHotkeyName) 開始說話，再按一下結束。",
-                    done: !tryText.isEmpty ? true : nil
-                ) {
-                    EmptyView()
-                }
-                TextEditor(text: $tryText)
-                    .font(.body)
-                    .scrollContentBackground(.hidden)
-                    .padding(6)
-                    .frame(height: 90)
-                    .background(
-                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
-                            .fill(Color.primary.opacity(0.03))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
-                            .strokeBorder(Color.secondary.opacity(0.3))
-                    )
-                    .padding(.leading, 44)
-
-                HStack {
+                HStack(spacing: 10) {
                     Spacer()
-                    Button("完成") {
-                        withAnimation(Motion.standard) {
-                            state.settings.onboardingCompleted = true
-                        }
+                    Button("完成") { finish() }
+                        .controlSize(.large)
+                    Button("前往服務設定") {
+                        finish()
+                        openServiceSettings()
                     }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
-                    .disabled(!permissions.allGranted)
                 }
+                .disabled(!permissions.allGranted)
                 if !permissions.allGranted {
-                    Text("完成步驟 1、2 後才能繼續。若已授權但沒有更新，請重新啟動 Voicecribe。")
+                    Text("允許麥克風和「輔助使用」後才能繼續。若已授權但沒有更新，請重新啟動 Voicecribe。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)
@@ -94,6 +64,12 @@ struct OnboardingView: View {
             .padding(.vertical, 32)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func finish() {
+        withAnimation(Motion.standard) {
+            state.settings.onboardingCompleted = true
         }
     }
 }
