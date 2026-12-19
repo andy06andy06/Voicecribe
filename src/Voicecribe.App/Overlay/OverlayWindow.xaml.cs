@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -592,6 +593,11 @@ public partial class OverlayWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WM_WINDOWPOSCHANGING)
+        {
+            KeepAnchored(hwnd, lParam);
+            return IntPtr.Zero;
+        }
         if (msg == WM_MOUSEACTIVATE)
         {
             handled = true;
@@ -615,6 +621,30 @@ public partial class OverlayWindow : Window
         _targetWorkArea = new Rect(area.Left, area.Top, area.Width, area.Height);
         if (!IsVisible) Show();
         Reposition();
+    }
+
+    /// <summary>
+    /// 視窗每次要改變大小或位置時（回答逐字變長、換卡片、顯示、換到不同 DPI 的螢幕），
+    /// 在同一次變動裡就把位置算成「新大小的底部中央」。
+    /// 原本是大小先變（往下長）、SizeChanged 之後才移回去，中間會先閃到別的位置，看起來像亂跳。
+    /// </summary>
+    private void KeepAnchored(IntPtr hwnd, IntPtr lParam)
+    {
+        if (_targetWorkArea is not { } area) return;
+        var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+        int width = pos.cx, height = pos.cy;
+        if ((pos.flags & SWP_NOSIZE) != 0)
+        {
+            if (!GetWindowRect(hwnd, out var rect)) return;
+            width = rect.Width;
+            height = rect.Height;
+        }
+        if (width <= 0 || height <= 0) return;
+        double scale = Math.Max(1, GetDpiForWindow(hwnd)) / 96.0;
+        pos.x = (int)(area.Left + (area.Width - width) / 2);
+        pos.y = (int)(area.Bottom - height - 24 * scale);
+        pos.flags &= ~SWP_NOMOVE;
+        Marshal.StructureToPtr(pos, lParam, false);
     }
 
     /// <summary>放在目標螢幕工作區的底部中央（實體像素）。</summary>
