@@ -147,11 +147,10 @@ public sealed class HomeDashboard : StackPanel
 
         // 右：兩組快捷鍵（口述、直接問）。按鍵一欄、說明一欄，兩列的說明左邊對齊
         var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        right.Children.Add(Text("在任何 App 裡", 13, secondary: true));
-        var shortcuts = new Grid { Margin = new Thickness(0, 16, 0, 0) };
+        var shortcuts = new Grid();
         shortcuts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         shortcuts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        AddShortcutRow(shortcuts, dictationKeys, "口述", "按一下開始說，再按一下插入文字");
+        AddShortcutRow(shortcuts, dictationKeys, "口述", "按一下開始，再按一下插入");
         AddShortcutRow(shortcuts, askKeys, "直接問", "問問題，或處理選取的文字");
         right.Children.Add(shortcuts);
         right.Children.Add(new WaveformBars(animated: !_exporting) { Margin = new Thickness(0, 16, 0, 0) });
@@ -205,7 +204,9 @@ public sealed class HomeDashboard : StackPanel
         AutomationProperties.SetName(caps, string.Join(" + ", keys));
         body.Children.Add(caps);
         var line = Text(detail, 13, secondary: true);
-        line.TextWrapping = TextWrapping.Wrap;
+        // 說明固定一行，不換行
+        line.TextWrapping = TextWrapping.NoWrap;
+        line.TextTrimming = TextTrimming.CharacterEllipsis;
         line.Margin = new Thickness(0, 6, 0, 0);
         body.Children.Add(line);
         Grid.SetRow(body, row);
