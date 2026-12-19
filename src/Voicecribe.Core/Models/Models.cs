@@ -156,6 +156,8 @@ public sealed record AppSettings
     public bool LaunchAtLogin { get; init; }
     /// <summary>有新版時自動下載，沒在口述時安裝並重新開啟（只有用安裝程式安裝的版本會更新）。</summary>
     public bool AutoUpdate { get; init; } = true;
+    /// <summary>上次打開 App 時的版本，用來在更新後顯示「更新內容」。null 表示還沒記錄過（新安裝或 1.0.8 以前的版本）。</summary>
+    public string? LastSeenVersion { get; init; }
     public bool OnboardingCompleted { get; init; }
     public HistoryRetention HistoryRetention { get; init; } = HistoryRetention.Forever;
     /// <summary>用來計算「節省時間」的打字速度（每分鐘字數）。</summary>
@@ -314,6 +316,7 @@ public sealed record AppSettings
             && RestoreClipboard == other.RestoreClipboard
             && LaunchAtLogin == other.LaunchAtLogin
             && AutoUpdate == other.AutoUpdate
+            && LastSeenVersion == other.LastSeenVersion
             && OnboardingCompleted == other.OnboardingCompleted
             && HistoryRetention == other.HistoryRetention
             && TypingWpm.Equals(other.TypingWpm);

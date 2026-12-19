@@ -512,6 +512,22 @@ public static class SmokeTest
                 bool result = Dialogs.Confirm(null, "刪除全部紀錄", "所有歷史紀錄都會被刪除，而且無法復原。", "全部刪除");
                 Trace("dialog closed, result = " + result + " (expect False)");
             });
+            Step("更新內容對話框", () =>
+            {
+                var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(400) };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    var dialog = Application.Current.Windows.OfType<Window>().LastOrDefault(w => w.IsVisible && w.Title == "Voicecribe 更新了什麼");
+                    if (dialog is null) return;
+                    try { Capture(dialog, Path.Combine(outputDirectory, "whats-new-dark.png")); }
+                    finally { dialog.Close(); }
+                };
+                timer.Start();
+                var releases = Voicecribe.Core.Update.WhatsNew.ReleasesFor("1.0.5", new Version(1, 0, 9), isExistingUser: true);
+                Trace("whats-new releases = " + string.Join(", ", releases.Select(r => r.Version.ToString(3))));
+                Dialogs.ShowWhatsNew(null, releases);
+            });
             Step("關閉視窗", () => s.CloseAllWindows());
         }
         finally

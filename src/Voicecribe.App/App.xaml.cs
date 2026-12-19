@@ -7,6 +7,7 @@ using Voicecribe.App.Overlay;
 using Voicecribe.App.Platform;
 using Voicecribe.App.Theme;
 using Voicecribe.Core.Models;
+using Voicecribe.Core.Update;
 
 namespace Voicecribe.App;
 
@@ -98,11 +99,19 @@ public partial class App : Application
         _updater = new AutoUpdater(_services);
         _services.Updater = _updater;
         _updater.Start();
-        if (e.Args.Contains(AutoUpdater.UpdatedArgument, StringComparer.OrdinalIgnoreCase))
+        // 更新內容：比對上次打開時的版本；沒有要顯示的就直接記下目前的版本
+        var current = AutoUpdater.CurrentVersion;
+        _services.PendingWhatsNew = WhatsNew.ReleasesFor(state.Settings.LastSeenVersion, current, state.Settings.OnboardingCompleted);
+        if (_services.PendingWhatsNew.Count == 0 && state.Settings.LastSeenVersion != current.ToString(3))
+            state.UpdateSettings(s => s with { LastSeenVersion = current.ToString(3) });
+        bool updated = e.Args.Contains(AutoUpdater.UpdatedArgument, StringComparer.OrdinalIgnoreCase);
+        if (updated)
         {
-            var version = AutoUpdater.CurrentVersion.ToString(3);
+            var version = current.ToString(3);
             Log.Info($"已更新到 {version}");
-            _tray.ShowBalloon("Voicecribe 已更新", $"目前版本是 {version}。");
+            // 有更新內容時會打開主視窗顯示，不再另外跳系統匣通知
+            if (_services.PendingWhatsNew.Count == 0)
+                _tray.ShowBalloon("Voicecribe 已更新", $"目前版本是 {version}。");
         }
 
         try
@@ -133,7 +142,7 @@ public partial class App : Application
 
         bool background = e.Args.Contains(LaunchAtLogin.BackgroundArgument, StringComparer.OrdinalIgnoreCase);
         if (!state.Settings.OnboardingCompleted) _services.ShowOnboarding();
-        else if (!background) _services.ShowMain();
+        else if (!background || (updated && _services.PendingWhatsNew.Count > 0)) _services.ShowMain();
         Log.Info("啟動");
     }
 

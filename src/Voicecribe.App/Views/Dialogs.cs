@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Voicecribe.App.Theme;
+using Voicecribe.Core.Update;
 
 namespace Voicecribe.App.Views;
 
@@ -121,6 +122,76 @@ public static class Dialogs
         Grid.SetColumn(box, 1);
         grid.Children.Add(text);
         grid.Children.Add(box);
+    }
+
+    /// <summary>
+    /// 「更新內容」：列出上次打開之後每一版的新功能（新的在上面），每條是短標題加一句說明。
+    /// 內容太長時捲動；按「知道了」、Enter 或 Esc 關閉。
+    /// </summary>
+    public static void ShowWhatsNew(Window? owner, IReadOnlyList<WhatsNew.Release> releases)
+    {
+        if (releases.Count == 0) return;
+        var dialog = Create(owner, "Voicecribe 更新了什麼");
+        dialog.Width = 440;
+        var panel = (StackPanel)dialog.Content;
+        var newest = releases[0].Version.ToString(3);
+        panel.Children.Add(Message(releases.Count == 1 ? $"版本 {newest}" : $"{releases[^1].Version.ToString(3)} 到 {newest}"));
+
+        var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        foreach (var release in releases)
+        {
+            var section = new StackPanel { Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 16, 0, 0) };
+            // 只有一版時上面已經寫了版本號，不再重複
+            if (releases.Count > 1)
+            {
+                var version = new TextBlock { Text = release.Version.ToString(3), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) };
+                version.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                section.Children.Add(version);
+            }
+            foreach (var item in release.Items)
+                section.Children.Add(WhatsNewItem(item));
+            list.Children.Add(section);
+        }
+        panel.Children.Add(new ScrollViewer
+        {
+            Content = list,
+            MaxHeight = 400,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+
+        var ok = new Button { Content = "知道了", IsDefault = true, IsCancel = true, MinWidth = 80 };
+        ok.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+        ok.Click += (_, _) => dialog.Close();
+        panel.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 18, 0, 0),
+            Children = { ok },
+        });
+        dialog.Loaded += (_, _) => ok.Focus();
+        dialog.ShowDialog();
+    }
+
+    private static UIElement WhatsNewItem(WhatsNew.Item item)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var mark = new TextBlock { Text = "✦", FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
+        mark.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        grid.Children.Add(mark);
+        var text = new StackPanel();
+        var title = new TextBlock { Text = item.Title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        var detail = new TextBlock { Text = item.Detail, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+        detail.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+        text.Children.Add(title);
+        text.Children.Add(detail);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        return grid;
     }
 
     private static Window Create(Window? owner, string title)

@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Threading;
+using Voicecribe.Core.Update;
 using Voicecribe.App.Hotkeys;
 using Voicecribe.App.Overlay;
 using Voicecribe.App.Platform;
@@ -45,7 +47,30 @@ public sealed class AppServices
     }
 
     /// <summary>顯示主視窗；原本是隱藏的會先播開場動畫。</summary>
-    public void ShowMain() => Main.BringToFront();
+    public void ShowMain()
+    {
+        Main.BringToFront();
+        ShowWhatsNewIfPending();
+    }
+
+    /// <summary>這次更新後還沒給使用者看的「更新內容」；下次打開主視窗時顯示，顯示後才記下目前的版本。</summary>
+    public IReadOnlyList<WhatsNew.Release> PendingWhatsNew { get; set; } = [];
+
+    /// <summary>主視窗打開後顯示「更新內容」。等開場動畫播完（約 1 秒）再跳出來。</summary>
+    private void ShowWhatsNewIfPending()
+    {
+        if (PendingWhatsNew.Count == 0 || !State.Settings.OnboardingCompleted) return;
+        var releases = PendingWhatsNew;
+        PendingWhatsNew = [];
+        State.UpdateSettings(s => s with { LastSeenVersion = AutoUpdater.CurrentVersion.ToString(3) });
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            Dialogs.ShowWhatsNew(_main, releases);
+        };
+        timer.Start();
+    }
 
     public void ShowSettings(Window? owner, string tab = "general")
     {

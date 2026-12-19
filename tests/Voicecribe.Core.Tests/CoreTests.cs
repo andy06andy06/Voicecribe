@@ -1196,3 +1196,58 @@ public class UpdateTests
             Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent(body) });
     }
 }
+
+public class WhatsNewTests
+{
+    private static string[] Versions(IEnumerable<WhatsNew.Release> releases) =>
+        releases.Select(r => r.Version.ToString(3)).ToArray();
+
+    [Fact]
+    public void ListsVersionsAfterLastSeenNewestFirst() =>
+        Assert.Equal(["1.0.8", "1.0.7", "1.0.6"], Versions(WhatsNew.ReleasesFor("1.0.5", new Version(1, 0, 8), true)));
+
+    [Fact]
+    public void AssemblyVersionWithFourPartsWorks() =>
+        Assert.Equal(["1.0.9"], Versions(WhatsNew.ReleasesFor("1.0.8", new Version(1, 0, 9, 0), true)));
+
+    [Fact]
+    public void NothingWhenVersionUnchangedOrDowngraded()
+    {
+        Assert.Empty(WhatsNew.ReleasesFor("1.0.8", new Version(1, 0, 8), true));
+        Assert.Empty(WhatsNew.ReleasesFor("1.0.9", new Version(1, 0, 8), true));
+        Assert.Empty(WhatsNew.ReleasesFor("abc", new Version(1, 0, 9), true));
+    }
+
+    [Fact]
+    public void WithoutRecordOnlyExistingUsersSeeCurrentVersion()
+    {
+        Assert.Equal(["1.0.9"], Versions(WhatsNew.ReleasesFor(null, new Version(1, 0, 9), true)));
+        Assert.Empty(WhatsNew.ReleasesFor(null, new Version(1, 0, 9), false));
+    }
+
+    [Fact]
+    public void ReleasesAreNewestFirstAndConcise()
+    {
+        var versions = WhatsNew.Releases.Select(r => r.Version).ToList();
+        Assert.Equal(versions.OrderByDescending(v => v), versions);
+        foreach (var release in WhatsNew.Releases)
+        {
+            Assert.NotEmpty(release.Items);
+            foreach (var item in release.Items)
+            {
+                Assert.True(item.Title.Length <= 10, item.Title);
+                Assert.True(item.Detail.Length <= 40, item.Detail);
+            }
+        }
+    }
+
+    [Fact]
+    public void LastSeenVersionRoundTripsAndDefaultsToNull()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+        Assert.Null(new AppSettings().LastSeenVersion);
+        var json = System.Text.Json.JsonSerializer.Serialize(new AppSettings() with { LastSeenVersion = "1.0.9" }, options);
+        Assert.Equal("1.0.9", System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json, options)!.LastSeenVersion);
+        Assert.NotEqual(new AppSettings(), new AppSettings() with { LastSeenVersion = "1.0.9" });
+    }
+}
