@@ -58,8 +58,7 @@ public partial class MainWindow : Window
             return;
         }
         var updater = _hookedUpdater;
-        bool show = updater is { Phase: UpdatePhase.Ready or UpdatePhase.Installing }
-                    && _services.State.Settings.OnboardingCompleted;
+        bool show = updater is { Phase: UpdatePhase.Ready or UpdatePhase.Installing };
         UpdateCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show || updater is null) return;
 
