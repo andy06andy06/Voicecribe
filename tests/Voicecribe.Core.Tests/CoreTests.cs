@@ -537,6 +537,17 @@ public class ChineseConverterTests
     [Fact]
     public void NullBecomesEmpty() => Assert.Equal("", Converter.Convert(null));
 
+    /// <summary>文字模型照字典改對的名字，再轉一次也不能變；其他字照常轉換。</summary>
+    [Theory]
+    [InlineData("請范語彤明天来开会。", "請范語彤明天來開會。", "范語彤")]
+    [InlineData("余溫说咖啡还有餘溫。", "余溫說咖啡還有餘溫。", "余溫")]
+    [InlineData("郭台銘和岳飛", "郭台銘和岳飛", "岳飛", "郭台銘")]
+    [InlineData("台積電子在台北", "台積電子在臺北", "台積", "台積電子")]
+    [InlineData("用C++写后端", "用C++寫後端", " C++ ", "")]
+    [InlineData("范先生", "範先生")]
+    public void KeepsDictionaryTerms(string input, string expected, params string[] keep) =>
+        Assert.Equal(expected, Converter.Convert(input, keep));
+
     [Fact]
     public void LoneSurrogateDoesNotThrow() => Assert.Equal("\ud800發", Converter.Convert("\ud800发"));
 
