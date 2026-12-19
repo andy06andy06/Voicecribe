@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import Security
 import VoicecribeCore
 
 /// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次；檢查或下載失敗時 1 小時後重試。
@@ -10,9 +11,10 @@ import VoicecribeCore
 /// 只有放在「應用程式」資料夾（/Applications 或 ~/Applications）的那一份會更新；
 /// 從 DMG 直接執行、或 Xcode 編譯的開發版本都不會動。
 ///
-/// DMG 是本機簽章（ad-hoc），每一版的簽章都不同，macOS 會把新版當成另一個 App，
-/// 所以更新後要重新允許「輔助使用」。更新時先用 tccutil 清掉舊版的那一筆（失敗也不影響更新），
-/// 新版開啟後會打開主視窗提示使用者重新允許。
+/// DMG 用固定的自簽憑證簽章（見 scripts/package-dmg.sh），新版和舊版的簽章身分相同，
+/// macOS 會沿用麥克風和「輔助使用」的授權。
+/// 如果簽章身分不同（例如舊版是本機簽章，或換了憑證），macOS 會把新版當成另一個 App：
+/// 這時先用 tccutil 清掉舊版的那一筆（失敗也不影響更新），新版開啟後會提示使用者重新允許。
 @MainActor
 final class AutoUpdater: ObservableObject {
     enum Phase: Equatable {
@@ -234,6 +236,7 @@ private enum Installer {
         guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", source.path]) == 0 else {
             throw UpdateError("新版的簽章檢查失敗，已放棄這次更新。")
         }
+        let keepsPermissions = sameSigningIdentity(installed: app, candidate: source)
 
         let parent = app.deletingLastPathComponent()
         let staging = parent.appendingPathComponent(".Voicecribe-new-\(UUID().uuidString).app", isDirectory: true)
@@ -259,8 +262,25 @@ private enum Installer {
         }
         try? fm.removeItem(at: old)
 
-        // 新版的簽章不同，舊的「輔助使用」授權對新版無效；先清掉舊的那一筆，新版再請使用者重新允許。
-        _ = run("/usr/bin/tccutil", ["reset", "Accessibility", bundleID])
+        // 簽章身分不同時，舊的「輔助使用」授權對新版無效；先清掉舊的那一筆，新版再請使用者重新允許。
+        if !keepsPermissions {
+            _ = run("/usr/bin/tccutil", ["reset", "Accessibility", bundleID])
+        }
+    }
+
+    /// 新版是否符合目前這一版的簽章身分（Designated Requirement）。符合的話 macOS 會沿用授權。
+    /// 本機簽章（ad-hoc）的身分是整個 App 的雜湊，每一版都不同，所以一定是 false。
+    static func sameSigningIdentity(installed: URL, candidate: URL) -> Bool {
+        var installedCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(installed as CFURL, [], &installedCode) == errSecSuccess,
+              let installedCode else { return false }
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(installedCode, [], &requirement) == errSecSuccess,
+              let requirement else { return false }
+        var candidateCode: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(candidate as CFURL, [], &candidateCode) == errSecSuccess,
+              let candidateCode else { return false }
+        return SecStaticCodeCheckValidity(candidateCode, [], requirement) == errSecSuccess
     }
 
     /// 等這個行程結束後重新開啟 App。

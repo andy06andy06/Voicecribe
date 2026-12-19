@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if justUpdated { showUpdatedNotice() }
     }
 
-    /// 自動更新後重新開啟時的說明。新版的簽章不同，通常要重新允許「輔助使用」。
+    /// 自動更新後重新開啟時的說明。簽章身分相同時權限都還在；不同時（例如從本機簽章的舊版更新）要重新允許「輔助使用」。
     private func showUpdatedNotice() {
         guard let window = mainWindow else { return }
         let alert = NSAlert()

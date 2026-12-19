@@ -1255,7 +1255,7 @@ private struct AboutSettingsPane: View {
             }
 
             SettingsSection(title: "更新") {
-                SettingsRow(title: "自動更新", detail: "有新版本時自動下載，沒在口述時安裝並重新開啟。更新後要重新允許「輔助使用」。") {
+                SettingsRow(title: "自動更新", detail: "有新版本時自動下載，沒在口述時安裝並重新開啟。") {
                     Toggle("", isOn: $state.settings.autoUpdate)
                         .labelsHidden()
                         .toggleStyle(.switch)

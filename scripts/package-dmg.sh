@@ -45,13 +45,17 @@ step() { printf '\n▸ %s\n' "$1"; }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/voicecribe-package.XXXXXX")"
 KEYCHAIN=""
 ORIGINAL_KEYCHAINS=()
-cleanup() {
+remove_keychain() {
     if [[ -n "$KEYCHAIN" ]]; then
         if [[ ${#ORIGINAL_KEYCHAINS[@]} -gt 0 ]]; then
             security list-keychains -d user -s "${ORIGINAL_KEYCHAINS[@]}" || true
         fi
         security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+        KEYCHAIN=""
     fi
+}
+cleanup() {
+    remove_keychain
     if [[ -n "$WORK" && -d "$WORK" ]]; then
         rm -rf -- "$WORK"
     fi
@@ -194,6 +198,10 @@ if [[ -n "${VC_SIGNING_P12_BASE64:-}" ]]; then
         echo "錯誤：重新簽章後少了麥克風的 entitlement。" >&2
         exit 1
     fi
+    # 簽完就移除臨時鑰匙圈，再驗證一次：使用者的 Mac 上沒有這張憑證，自動更新安裝前也會做這個檢查
+    remove_keychain
+    codesign --verify --deep --strict "$BUILT_APP"
+    echo "沒有憑證的電腦上驗證簽章：OK"
     echo "簽章：固定簽章（自簽憑證）"
 fi
 
