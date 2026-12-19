@@ -114,10 +114,10 @@ private struct HeroCard: View {
 
             // 右：兩組快捷鍵（口述、直接問）
             VStack(alignment: .leading, spacing: 16) {
-                // 左邊是功能名稱，右邊是按鍵，按鍵下面是一句說明
-                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 18) {
-                    shortcutRow(title: "口述", keys: dictationKeys, detail: "按一下開始，再按一下插入")
-                    shortcutRow(title: "直接問", keys: askKeys, detail: "問問題，或處理選取的文字")
+                // 左邊是功能名稱，右邊是按鍵
+                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 14) {
+                    shortcutRow(title: "口述", keys: dictationKeys)
+                    shortcutRow(title: "直接問", keys: askKeys)
                 }
                 WaveformBars(color: palette.accent, animated: animated)
                     .frame(height: 28)
@@ -176,22 +176,14 @@ private struct HeroCard: View {
         .accessibilityLabel(keys.joined(separator: " + "))
     }
 
-    private func shortcutRow(title: String, keys: [String], detail: String) -> some View {
+    private func shortcutRow(title: String, keys: [String]) -> some View {
         GridRow {
             Text(title)
                 .font(.system(size: 18, weight: .semibold))
                 .fixedSize()
                 // 和按鍵（高 40）的中線對齊
                 .frame(height: 40)
-            VStack(alignment: .leading, spacing: 6) {
-                keyCaps(keys)
-                // 說明固定一行，不換行
-                Text(detail)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
+            keyCaps(keys)
         }
     }
 
