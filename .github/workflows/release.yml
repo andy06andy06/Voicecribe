@@ -4,7 +4,7 @@ name: 發佈新版
 #   1. 檢查 main 的 project.yml 和 claude/windows-wpf 的 Directory.Build.props 都已經是這個版本號；
 #   2. 建立 tag v<版本> 和 Release（指向 main 目前的 commit）。說明取自 docs/release-notes/<版本>.md，
 #      沒有這個檔案時由 GitHub 自動產生；Release 已經存在時不會重建；
-#   3. 在 macOS 上打包 DMG（本機簽章）並附加到 Release；
+#   3. 在 macOS 上打包 DMG（用 secrets 裡的固定憑證簽章，見 scripts/make-signing-cert.sh）並附加到 Release；
 #   4. 觸發 claude/windows-wpf 的「Windows build」，它會編譯、測試、打包安裝程式並附加到 Release。
 # 已經附加過的檔案不會覆蓋。
 
@@ -97,6 +97,11 @@ jobs:
         run: brew install xcodegen
 
       - name: 打包 DMG
+        env:
+          # 固定簽章：更新後不用重新允許麥克風和「輔助使用」。沒有憑證時直接失敗，不發本機簽章的版本
+          VC_SIGNING_P12_BASE64: ${{ secrets.VC_SIGNING_P12_BASE64 }}
+          VC_SIGNING_P12_PASSWORD: ${{ secrets.VC_SIGNING_P12_PASSWORD }}
+          VC_REQUIRE_SIGNING: "1"
         run: ./scripts/package-dmg.sh
 
       - name: 附加 DMG 到 Release

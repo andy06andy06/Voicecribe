@@ -38,7 +38,28 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Package DMG
-        run: ./scripts/package-dmg.sh
+        env:
+          VC_SIGNING_P12_BASE64: ${{ secrets.VC_SIGNING_P12_BASE64 }}
+          VC_SIGNING_P12_PASSWORD: ${{ secrets.VC_SIGNING_P12_PASSWORD }}
+        run: |
+          # 還沒設定固定簽章的憑證時，用一張臨時憑證跑一次固定簽章的流程（這個 DMG 不會發佈）
+          if [[ -z "$VC_SIGNING_P12_BASE64" ]]; then
+            echo "::notice::沒有 VC_SIGNING_P12_BASE64，用臨時憑證測試固定簽章"
+            d="$RUNNER_TEMP/test-cert"
+            mkdir -p "$d"
+            printf '%s\n' '[ req ]' 'distinguished_name = dn' 'x509_extensions = codesign' 'prompt = no' \
+              '[ dn ]' 'CN = Voicecribe Test Signing' \
+              '[ codesign ]' 'basicConstraints = critical, CA:FALSE' 'keyUsage = critical, digitalSignature' \
+              'extendedKeyUsage = critical, codeSigning' > "$d/cert.cnf"
+            /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config "$d/cert.cnf" \
+              -keyout "$d/key.pem" -out "$d/cert.pem" 2>/dev/null
+            export VC_SIGNING_P12_PASSWORD="$(uuidgen)"
+            /usr/bin/openssl pkcs12 -export -inkey "$d/key.pem" -in "$d/cert.pem" -name "Voicecribe Test Signing" \
+              -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 \
+              -passout "pass:$VC_SIGNING_P12_PASSWORD" -out "$d/signing.p12"
+            export VC_SIGNING_P12_BASE64="$(base64 < "$d/signing.p12" | tr -d '\n')"
+          fi
+          ./scripts/package-dmg.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Voicecribe-dmg
