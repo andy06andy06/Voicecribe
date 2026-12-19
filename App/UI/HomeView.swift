@@ -117,29 +117,10 @@ private struct HeroCard: View {
                 Text("在任何 App 裡")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                ViewThatFits(in: .horizontal) {
-                    // 寬的時候：按鍵一欄、說明一欄，兩列的說明左邊對齊
-                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
-                        GridRow {
-                            keyCaps(dictationKeys)
-                            shortcutText(title: "口述", detail: "按一下開始說，再按一下插入文字")
-                        }
-                        GridRow {
-                            keyCaps(askKeys)
-                            shortcutText(title: "直接問", detail: "問問題，或處理選取的文字")
-                        }
-                    }
-                    // 窄的時候：按鍵在上、說明在下
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            keyCaps(dictationKeys)
-                            shortcutText(title: "口述", detail: "按一下開始說，再按一下插入文字")
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            keyCaps(askKeys)
-                            shortcutText(title: "直接問", detail: "問問題，或處理選取的文字")
-                        }
-                    }
+                // 左邊是功能名稱，右邊是按鍵，按鍵下面是一句說明
+                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 18) {
+                    shortcutRow(title: "口述", keys: dictationKeys, detail: "按一下開始說，再按一下插入文字")
+                    shortcutRow(title: "直接問", keys: askKeys, detail: "問問題，或處理選取的文字")
                 }
                 WaveformBars(color: palette.accent, animated: animated)
                     .frame(height: 28)
@@ -198,14 +179,20 @@ private struct HeroCard: View {
         .accessibilityLabel(keys.joined(separator: " + "))
     }
 
-    private func shortcutText(title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+    private func shortcutRow(title: String, keys: [String], detail: String) -> some View {
+        GridRow {
             Text(title)
                 .font(.system(size: 18, weight: .semibold))
-            Text(detail)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize()
+                // 和按鍵（高 40）的中線對齊
+                .frame(height: 40)
+            VStack(alignment: .leading, spacing: 6) {
+                keyCaps(keys)
+                Text(detail)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
