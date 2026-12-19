@@ -76,6 +76,15 @@ struct MainView: View {
         )
         .animation(Motion.standard, value: state.settings.onboardingCompleted)
         .frame(minWidth: Metrics.windowMinSize.width, minHeight: Metrics.windowMinSize.height)
+        // 新版下載好之後，右下角顯示「立即更新」小卡片。
+        .overlay(alignment: .bottomTrailing) {
+            if showsUpdateCard {
+                UpdateReadyCard()
+                    .padding(20)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.standard, value: showsUpdateCard)
         .overlay {
             if let id = launchSplash.playID, !reduceMotion {
                 // 每次觸發換一個 id，動畫從頭開始
@@ -92,6 +101,10 @@ struct MainView: View {
         }
         .onAppear { permissions.startPolling() }
         .onDisappear { permissions.stopPolling() }
+    }
+
+    private var showsUpdateCard: Bool {
+        state.settings.onboardingCompleted && (updater.phase == .ready || updater.phase == .installing)
     }
 
     @ViewBuilder
