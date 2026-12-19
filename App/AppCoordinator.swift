@@ -278,7 +278,7 @@ final class AppCoordinator {
         overlay.show(.thinking)
 
         // 字典詞彙只在潤飾時送給文字模型
-        let dictionary = settings.llmSendDictionary ? state.dictionaryTerms : []
+        let dictionary = settings.llmSendDictionary ? state.dictionary : []
         let request = TranscriptionRequest(audio: audio, language: settings.language)
         let stt = Self.makeSTT(settings)
 
@@ -388,12 +388,12 @@ final class AppCoordinator {
     nonisolated static func polish(
         _ text: String,
         settings: AppSettings,
-        dictionary: [String]
+        dictionary: [DictionaryTerm]
     ) async throws -> (text: String, error: String?) {
         guard !text.isEmpty else { return (text, nil) }
         let llm = makeLLM(settings)
         let request = ChatRequest(
-            systemPrompt: PolishPrompt.system(base: settings.effectivePolishSystemPrompt, dictionary: dictionary),
+            systemPrompt: PolishPrompt.system(base: settings.effectivePolishSystemPrompt, terms: dictionary),
             userMessage: PolishPrompt.userMessage(text)
         )
         let timeout = polishTimeout

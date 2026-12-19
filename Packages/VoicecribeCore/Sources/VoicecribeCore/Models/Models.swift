@@ -87,6 +87,20 @@ public struct DictionaryTerm: Codable, Identifiable, Equatable, Sendable {
         self.note = note
         self.createdAt = createdAt
     }
+
+    /// 語意（選填）：整理成一行；空白時是 nil。
+    public static func cleanNote(_ note: String?) -> String? {
+        guard let note else { return nil }
+        let line = note.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.isEmpty ? nil : line
+    }
+
+    /// 送給文字模型的寫法：有語意時附在括號裡，例如「個咪（一對一開會）」。
+    public var promptHint: String {
+        let word = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let meaning = Self.cleanNote(note) else { return word }
+        return "\(word)（\(meaning)）"
+    }
 }
 
 public enum TranscriptionLanguage: String, Codable, CaseIterable, Sendable {

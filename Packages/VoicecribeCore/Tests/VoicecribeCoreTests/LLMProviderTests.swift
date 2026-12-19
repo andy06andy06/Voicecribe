@@ -47,6 +47,20 @@ final class LLMProviderTests: XCTestCase {
 
     func testPolishPrompt() {
         XCTAssertEqual(PolishPrompt.system(base: "B", dictionary: []), "B")
+        XCTAssertEqual(PolishPrompt.system(base: "B", terms: []), "B")
+        let withMeaning = PolishPrompt.system(base: "B", terms: [
+            DictionaryTerm(term: "個咪", note: " 一對一\n開會 "),
+            DictionaryTerm(term: "何坪"),
+            DictionaryTerm(term: " ", note: "空的詞不送"),
+        ])
+        XCTAssertTrue(withMeaning.contains("以下專有名詞：個咪（一對一 開會）、何坪。"))
+        XCTAssertTrue(withMeaning.hasSuffix("詞後面括號裡是這個詞的意思，只用來判斷，不要寫進結果。"))
+        XCTAssertFalse(withMeaning.contains("空的詞不送"))
+        // 都沒有語意時和只給詞彙一樣
+        XCTAssertEqual(
+            PolishPrompt.system(base: "B", terms: [DictionaryTerm(term: "Claude", note: "  "), DictionaryTerm(term: "vLLM")]),
+            PolishPrompt.system(base: "B", dictionary: ["Claude", "vLLM"])
+        )
         XCTAssertEqual(PolishPrompt.system(base: "B", dictionary: [" ", ""]), "B")
         XCTAssertEqual(
             PolishPrompt.system(base: "B", dictionary: ["Claude", " vLLM "]),

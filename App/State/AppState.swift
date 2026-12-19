@@ -93,10 +93,6 @@ final class AppState: ObservableObject {
         if days != activeDays { activeDays = days }
     }
 
-    var dictionaryTerms: [String] {
-        dictionary.map(\.term)
-    }
-
     // MARK: History
 
     func addHistory(_ entry: HistoryEntry) {
@@ -132,15 +128,14 @@ final class AppState: ObservableObject {
               !dictionary.contains(where: { $0.term.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
             return false
         }
-        let cleanNote = note?.trimmingCharacters(in: .whitespacesAndNewlines)
-        dictionary.insert(DictionaryTerm(term: trimmed, note: cleanNote?.isEmpty == true ? nil : cleanNote), at: 0)
+        dictionary.insert(DictionaryTerm(term: trimmed, note: DictionaryTerm.cleanNote(note)), at: 0)
         save(dictionary, to: dictionaryStore)
         return true
     }
 
-    /// 修改詞彙；空白或和其他詞彙重複時回傳 false。
+    /// 修改詞彙和語意；詞彙空白或和其他詞彙重複時回傳 false。
     @discardableResult
-    func updateTerm(_ id: DictionaryTerm.ID, term: String) -> Bool {
+    func updateTerm(_ id: DictionaryTerm.ID, term: String, note: String?) -> Bool {
         let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
               let index = dictionary.firstIndex(where: { $0.id == id }),
@@ -148,6 +143,7 @@ final class AppState: ObservableObject {
             return false
         }
         dictionary[index].term = trimmed
+        dictionary[index].note = DictionaryTerm.cleanNote(note)
         save(dictionary, to: dictionaryStore)
         return true
     }

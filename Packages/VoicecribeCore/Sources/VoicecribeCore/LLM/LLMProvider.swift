@@ -116,13 +116,31 @@ public enum PolishPrompt {
 
     /// System Prompt；字典有詞彙時在後面附上，請模型把聽錯的地方依上下文改回來。
     public static func system(base: String, dictionary: [String]) -> String {
-        let terms = dictionary
+        system(base: base, hints: dictionary, hasMeanings: false)
+    }
+
+    /// 同上，詞彙有語意時附在詞的後面，例如「個咪（一對一開會）」。
+    public static func system(base: String, terms: [DictionaryTerm]) -> String {
+        let usable = terms.filter { !$0.term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return system(
+            base: base,
+            hints: usable.map(\.promptHint),
+            hasMeanings: usable.contains { DictionaryTerm.cleanNote($0.note) != nil }
+        )
+    }
+
+    private static func system(base: String, hints: [String], hasMeanings: Bool) -> String {
+        let terms = hints
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard !terms.isEmpty else { return base }
-        return base + "\n\n這段話裡可能提到以下專有名詞：" + terms.joined(separator: "、") + "。語音辨識常把它們聽錯，寫成發音相近的其他字。"
+        var text = base + "\n\n這段話裡可能提到以下專有名詞：" + terms.joined(separator: "、") + "。語音辨識常把它們聽錯，寫成發音相近的其他字。"
             + "如果某個地方的發音和其中一個詞相近，而且依上下文應該是這個詞，就改成這個寫法；"
             + "上下文說得通的一般詞語不要改。這些詞也可能都沒有出現。"
+        if hasMeanings {
+            text += "詞後面括號裡是這個詞的意思，只用來判斷，不要寫進結果。"
+        }
+        return text
     }
 
     /// 把轉寫文字包在標籤裡，讓模型分得清哪些是要整理的內容。

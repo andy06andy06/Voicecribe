@@ -13,7 +13,9 @@ struct DictionaryView: View {
     private var filtered: [DictionaryTerm] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return state.dictionary }
-        return state.dictionary.filter { $0.term.localizedCaseInsensitiveContains(q) }
+        return state.dictionary.filter {
+            $0.term.localizedCaseInsensitiveContains(q) || ($0.note?.localizedCaseInsensitiveContains(q) ?? false)
+        }
     }
 
     private var dictionaryDescription: String {
@@ -86,13 +88,13 @@ struct DictionaryView: View {
             .animation(Motion.standard, value: state.dictionary.isEmpty)
         }
         .sheet(isPresented: $showAdd) {
-            TermEditor(title: "新增詞彙", initial: "") { text in
-                state.addTerm(text, note: nil)
+            TermEditor(title: "新增詞彙", initialTerm: "", initialNote: "", saveTitle: "新增") { text, note in
+                state.addTerm(text, note: note)
             }
         }
         .sheet(item: $editing) { term in
-            TermEditor(title: "編輯詞彙", initial: term.term) { text in
-                state.updateTerm(term.id, term: text)
+            TermEditor(title: "編輯詞彙", initialTerm: term.term, initialNote: term.note ?? "", saveTitle: "儲存") { text, note in
+                state.updateTerm(term.id, term: text, note: note)
             }
         }
     }
@@ -120,10 +122,20 @@ private struct TermCard: View {
             Image(systemName: "pencil.line")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(term.term)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(term.term)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .textSelection(.enabled)
+                if let meaning = DictionaryTerm.cleanNote(term.note) {
+                    Text(meaning)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(meaning)
+                }
+            }
             Spacer(minLength: 4)
             // 一直保留按鈕的位置，只切換透明度，滑鼠移上去時文字才不會被擠開。
             HStack(spacing: 6) {
@@ -142,7 +154,8 @@ private struct TermCard: View {
             .allowsHitTesting(hovering)
         }
         .padding(.horizontal, 12)
-        .frame(height: 38)
+        .padding(.vertical, 8)
+        .frame(minHeight: 38)
         .background(
             RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
                 .fill(Color.primary.opacity(0.04))
@@ -166,22 +179,43 @@ private struct TermCard: View {
     }
 }
 
-/// 新增或編輯詞彙的小視窗。onSave 回傳 false 代表空白或重複。
+/// 新增或編輯詞彙的小視窗。onSave 回傳 false 代表詞彙空白或重複。
+/// 語意是選填的：人名、公司名通常不用填，輸入完詞彙直接按 Return 就好。
 private struct TermEditor: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
-    let initial: String
-    let onSave: (String) -> Bool
+    let initialTerm: String
+    let initialNote: String
+    let saveTitle: String
+    let onSave: (String, String) -> Bool
     @State private var text = ""
+    @State private var note = ""
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
                 .font(.title3.weight(.semibold))
-            TextField("例如：Voicecribe、王小明、Kubernetes", text: $text)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(save)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow {
+                    Text("詞彙")
+                        .foregroundStyle(.secondary)
+                    TextField("例如：Voicecribe、王小明、Kubernetes", text: $text)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(save)
+                }
+                GridRow {
+                    Text("語意")
+                        .foregroundStyle(.secondary)
+                    TextField("例如：一對一開會（選填）", text: $note)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(save)
+                }
+            }
+            Text("自創詞或團隊內部用語建議填語意，文字模型比較能把聽錯的地方改回來。人名、公司名通常不用填。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let error {
                 Text(error)
                     .font(.caption)
@@ -192,19 +226,22 @@ private struct TermEditor: View {
                 Spacer()
                 Button("取消") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("儲存", action: save)
+                Button(saveTitle, action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(20)
-        .frame(width: 380)
+        .frame(width: 400)
         .animation(Motion.standard, value: error)
-        .onAppear { text = initial }
+        .onAppear {
+            text = initialTerm
+            note = initialNote
+        }
     }
 
     private func save() {
-        if onSave(text) {
+        if onSave(text, note) {
             dismiss()
         } else {
             error = "這個詞彙是空白的，或已經在字典裡了。"
