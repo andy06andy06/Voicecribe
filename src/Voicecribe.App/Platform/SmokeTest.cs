@@ -116,6 +116,14 @@ public static class SmokeTest
                             s.Main.Splash.ShowForTesting();
                             Capture(s.Main, Path.Combine(outputDirectory, $"launch-splash-{suffix}.png"));
                             s.Main.Splash.HideForTesting();
+                            if (s.Updater is { } updater)
+                            {
+                                updater.SetForTesting(UpdatePhase.Ready, new Version(1, 0, 10));
+                                Capture(s.Main, Path.Combine(outputDirectory, $"main-home-update-ready-{suffix}.png"));
+                                updater.SetForTesting(UpdatePhase.Installing, new Version(1, 0, 10));
+                                Capture(s.Main, Path.Combine(outputDirectory, $"main-home-update-installing-{suffix}.png"));
+                                updater.SetForTesting(UpdatePhase.NotInstalled, null);
+                            }
                         }
                         if (page == "history" && s.Main.PageHost.Content is HistoryView history)
                         {

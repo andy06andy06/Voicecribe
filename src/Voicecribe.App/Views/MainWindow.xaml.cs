@@ -33,7 +33,58 @@ public partial class MainWindow : Window
         _ = new SelectionIndicator(NavGroup, NavHighlight, [NavHome, NavHistory, NavDictionary]);
 
         ShowPage("home");
+        HookUpdater();
+        IsVisibleChanged += (_, _) => HookUpdater();
     }
+
+    private AutoUpdater? _hookedUpdater;
+
+    /// <summary>更新器可能在主視窗之後才建立，所以顯示視窗時再接一次。</summary>
+    private void HookUpdater()
+    {
+        if (_services.Updater is not { } updater || ReferenceEquals(updater, _hookedUpdater)) return;
+        if (_hookedUpdater is not null) _hookedUpdater.Changed -= RefreshUpdateCard;
+        _hookedUpdater = updater;
+        updater.Changed += RefreshUpdateCard;
+        RefreshUpdateCard();
+    }
+
+    /// <summary>新版下載好（或正在安裝）時顯示右下角的「立即更新」卡片。</summary>
+    private void RefreshUpdateCard()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(RefreshUpdateCard);
+            return;
+        }
+        var updater = _hookedUpdater;
+        bool show = updater is { Phase: UpdatePhase.Ready or UpdatePhase.Installing }
+                    && _services.State.Settings.OnboardingCompleted;
+        UpdateCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show || updater is null) return;
+
+        UpdateCardTitle.Text = $"新版 {updater.AvailableVersion?.ToString(3)} 已下載";
+        if (updater.Phase == UpdatePhase.Installing)
+        {
+            UpdateCardDetail.Text = "正在安裝，完成後會自動重新開啟。";
+            UpdateCardButton.Content = "正在安裝…";
+            UpdateCardButton.IsEnabled = false;
+        }
+        else if (updater.InstallRequested)
+        {
+            UpdateCardDetail.Text = "口述或回答結束後就會安裝並重新開啟。";
+            UpdateCardButton.Content = "立即更新";
+            UpdateCardButton.IsEnabled = false;
+        }
+        else
+        {
+            UpdateCardDetail.Text = "可以安裝並重新開啟了。";
+            UpdateCardButton.Content = "立即更新";
+            UpdateCardButton.IsEnabled = true;
+        }
+    }
+
+    private void OnUpdateCardClick(object sender, RoutedEventArgs e) => _hookedUpdater?.InstallNow();
 
     /// <summary>螢幕較小（例如 1366×768 的筆電）時，預設大小縮到工作區內，不要超出螢幕。</summary>
     private void FitDefaultSizeToScreen()

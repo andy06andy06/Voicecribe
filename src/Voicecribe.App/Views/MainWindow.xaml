@@ -63,6 +63,32 @@
 
         <ContentControl x:Name="PageHost" Grid.Column="1" Focusable="False" />
 
+        <!-- 新版下載好之後，右下角的「立即更新」小卡片；裝好之前一直顯示，沒有關閉按鈕 -->
+        <Border x:Name="UpdateCard" Grid.Column="1" Panel.ZIndex="5" Visibility="Collapsed"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,20" Width="360"
+                Padding="16,14" CornerRadius="14" BorderThickness="1"
+                Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.28" />
+            </Border.Effect>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="22" Foreground="{DynamicResource Accent}"
+                           VerticalAlignment="Center" Margin="0,0,12,0" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="UpdateCardTitle" FontSize="13" FontWeight="SemiBold" />
+                    <TextBlock x:Name="UpdateCardDetail" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondary}" />
+                </StackPanel>
+                <Button x:Name="UpdateCardButton" Grid.Column="2" Style="{StaticResource PrimaryButton}"
+                        Content="立即更新" VerticalAlignment="Center" Margin="12,0,0,0" Click="OnUpdateCardClick" />
+            </Grid>
+        </Border>
+
         <!-- 開場動畫：每次打開主視窗時播，平常隱藏 -->
         <controls:LaunchSplash x:Name="Splash" Grid.ColumnSpan="2" Panel.ZIndex="10" />
     </Grid>
