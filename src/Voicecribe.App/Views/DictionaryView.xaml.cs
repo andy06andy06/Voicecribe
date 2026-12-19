@@ -48,7 +48,9 @@ public partial class DictionaryView : UserControl
 
         var query = SearchBox.Text.Trim();
         var terms = _services.State.Dictionary
-            .Where(t => query.Length == 0 || t.Term.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .Where(t => query.Length == 0
+                || t.Term.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || (t.Note?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false))
             .OrderBy(t => t.Term, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         Terms.Items.Clear();
@@ -79,8 +81,17 @@ public partial class DictionaryView : UserControl
 
     private Border Card(DictionaryTerm term)
     {
-        var text = new TextBlock { Text = term.Term, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = term.Term };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        var word = new TextBlock { Text = term.Term, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = term.Term };
+        word.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(word);
+        // 有填語意時多一行小字
+        if (DictionaryTerm.CleanNote(term.Note) is { } meaning)
+        {
+            var note = new TextBlock { Text = meaning, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = meaning };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            text.Children.Add(note);
+        }
 
         var edit = IconButton("", "編輯");
         edit.Click += (_, _) => Edit(term);
@@ -152,11 +163,11 @@ public partial class DictionaryView : UserControl
 
     private void OnAddClick(object sender, RoutedEventArgs e)
     {
-        Dialogs.Prompt(Window.GetWindow(this), "新增詞彙", "例如人名、公司名稱、產品名稱或專業術語。", "", "輸入詞彙", "新增",
-            text =>
+        Dialogs.TermEditor(Window.GetWindow(this), "新增詞彙", "", "", "新增",
+            (text, note) =>
             {
-                _justAdded = text.Trim();
-                if (_services.State.AddTerm(text)) return null;
+                _justAdded = text;
+                if (_services.State.AddTerm(text, note)) return null;
                 _justAdded = null;
                 return ErrorFor(text);
             });
@@ -164,8 +175,10 @@ public partial class DictionaryView : UserControl
 
     private void Edit(DictionaryTerm term)
     {
-        Dialogs.Prompt(Window.GetWindow(this), "編輯詞彙", "", term.Term, "輸入詞彙", "儲存",
-            text => text == term.Term || _services.State.UpdateTerm(term.Id, text) ? null : ErrorFor(text));
+        Dialogs.TermEditor(Window.GetWindow(this), "編輯詞彙", term.Term, term.Note ?? "", "儲存",
+            (text, note) =>
+                (text == term.Term && DictionaryTerm.CleanNote(note) == DictionaryTerm.CleanNote(term.Note))
+                || _services.State.UpdateTerm(term.Id, text, note) ? null : ErrorFor(text));
     }
 
     private static string ErrorFor(string text) =>

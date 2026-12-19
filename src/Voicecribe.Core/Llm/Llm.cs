@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Voicecribe.Core.Models;
 
 namespace Voicecribe.Core.Llm;
 
@@ -91,13 +92,26 @@ public static class PolishPrompt
     private const string CloseTag = "</transcript>";
 
     /// <summary>System Prompt；字典有詞彙時在後面附上，請模型把聽錯的地方依上下文改回來。</summary>
-    public static string System(string basePrompt, IReadOnlyList<string> dictionary)
+    public static string System(string basePrompt, IReadOnlyList<string> dictionary) =>
+        Build(basePrompt, dictionary, hasMeanings: false);
+
+    /// <summary>同上，詞彙有語意時附在詞的後面，例如「個咪（一對一開會）」。</summary>
+    public static string System(string basePrompt, IReadOnlyList<DictionaryTerm> terms)
     {
-        var terms = dictionary.Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+        var usable = terms.Where(t => !string.IsNullOrWhiteSpace(t.Term)).ToList();
+        return Build(basePrompt, usable.Select(t => t.PromptHint).Distinct().ToList(),
+            hasMeanings: usable.Any(t => DictionaryTerm.CleanNote(t.Note) is not null));
+    }
+
+    private static string Build(string basePrompt, IReadOnlyList<string> hints, bool hasMeanings)
+    {
+        var terms = hints.Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
         if (terms.Count == 0) return basePrompt;
-        return $"{basePrompt}\n\n這段話裡可能提到以下專有名詞：{string.Join("、", terms)}。語音辨識常把它們聽錯，寫成發音相近的其他字。" +
+        var text = $"{basePrompt}\n\n這段話裡可能提到以下專有名詞：{string.Join("、", terms)}。語音辨識常把它們聽錯，寫成發音相近的其他字。" +
             "如果某個地方的發音和其中一個詞相近，而且依上下文應該是這個詞，就改成這個寫法；" +
             "上下文說得通的一般詞語不要改。這些詞也可能都沒有出現。";
+        if (hasMeanings) text += "詞後面括號裡是這個詞的意思，只用來判斷，不要寫進結果。";
+        return text;
     }
 
     /// <summary>把轉寫文字包在標籤裡，讓模型分得清哪些是要整理的內容。</summary>

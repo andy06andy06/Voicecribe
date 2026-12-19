@@ -38,8 +38,21 @@ public sealed record DictionaryTerm
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Term { get; init; } = "";
+    /// <summary>語意（選填），例如「一對一開會」。</summary>
     public string? Note { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;
+
+    /// <summary>語意整理成一行；空白時是 null。</summary>
+    public static string? CleanNote(string? note)
+    {
+        if (note is null) return null;
+        var line = string.Join(" ", note.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return line.Length == 0 ? null : line;
+    }
+
+    /// <summary>送給文字模型的寫法：有語意時附在括號裡，例如「個咪（一對一開會）」。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PromptHint => CleanNote(Note) is { } meaning ? $"{Term.Trim()}（{meaning}）" : Term.Trim();
 }
 
 /// <summary>JSON 以 camelCase 字串儲存（見 JsonDefaults）。</summary>

@@ -340,6 +340,12 @@ public class SettingsAndStoreTests : IDisposable
     [Fact]
     public void DictionaryAddAndUpdate()
     {
+        var noted = DictionaryOps.Adding([], "個咪", " 一對一\n開會 ")!;
+        Assert.Equal("一對一 開會", noted[0].Note);
+        Assert.Equal("一對一 開會", DictionaryOps.Updating(noted, noted[0].Id, "個咪會")![0].Note);
+        Assert.Null(DictionaryOps.Updating(noted, noted[0].Id, "個咪", "  ")![0].Note);
+        Assert.Equal("1:1", DictionaryOps.Updating(noted, noted[0].Id, "個咪", "1:1")![0].Note);
+
         var terms = DictionaryOps.Adding([], " Voicecribe ")!;
         Assert.Equal("Voicecribe", terms[0].Term);
         Assert.Null(DictionaryOps.Adding(terms, "voicecribe"));
@@ -811,9 +817,26 @@ public class ChatCompletionsProviderTests
 public class PolishPromptTests
 {
     [Fact]
+    public void SystemPromptWithMeanings()
+    {
+        Assert.Equal("B", PolishPrompt.System("B", Array.Empty<DictionaryTerm>()));
+        var text = PolishPrompt.System("B", [
+            new DictionaryTerm { Term = "個咪", Note = " 一對一\n開會 " },
+            new DictionaryTerm { Term = "何坪" },
+            new DictionaryTerm { Term = " ", Note = "空的詞不送" },
+        ]);
+        Assert.Contains("以下專有名詞：個咪（一對一 開會）、何坪。", text);
+        Assert.EndsWith("詞後面括號裡是這個詞的意思，只用來判斷，不要寫進結果。", text);
+        Assert.DoesNotContain("空的詞不送", text);
+        // 都沒有語意時和只給詞彙一樣
+        Assert.Equal(PolishPrompt.System("B", ["Claude", "vLLM"]),
+            PolishPrompt.System("B", [new DictionaryTerm { Term = "Claude", Note = " " }, new DictionaryTerm { Term = "vLLM" }]));
+    }
+
+    [Fact]
     public void SystemPrompt()
     {
-        Assert.Equal("B", PolishPrompt.System("B", []));
+        Assert.Equal("B", PolishPrompt.System("B", Array.Empty<string>()));
         Assert.Equal("B\n\n這段話裡可能提到以下專有名詞：Claude、vLLM。語音辨識常把它們聽錯，寫成發音相近的其他字。" +
             "如果某個地方的發音和其中一個詞相近，而且依上下文應該是這個詞，就改成這個寫法；" +
             "上下文說得通的一般詞語不要改。這些詞也可能都沒有出現。", PolishPrompt.System("B", ["Claude", " ", "vLLM"]));

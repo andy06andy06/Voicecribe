@@ -662,7 +662,7 @@ public sealed class AppCoordinator : IDisposable
         try
         {
             var request = new ChatRequest(
-                PolishPrompt.System(settings.EffectivePolishSystemPrompt, settings.LlmSendDictionary ? _state.DictionaryHints() : []),
+                PolishPrompt.System(settings.EffectivePolishSystemPrompt, settings.LlmSendDictionary ? _state.Dictionary : Array.Empty<DictionaryTerm>()),
                 PolishPrompt.UserMessage(text));
             var result = PolishPrompt.Clean(await CreateLlmProvider(settings).CompleteAsync(request, timeout.Token));
             if (result is null)

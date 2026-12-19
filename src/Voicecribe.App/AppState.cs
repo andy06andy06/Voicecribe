@@ -84,19 +84,15 @@ public sealed class AppState
     }
 
     /// <returns>空白或和其他詞重複時回傳 false。</returns>
-    public bool UpdateTerm(Guid id, string term)
+    public bool UpdateTerm(Guid id, string term, string? note)
     {
-        var updated = DictionaryOps.Updating(Dictionary, id, term);
+        var updated = DictionaryOps.Updating(Dictionary, id, term, note);
         if (updated is null) return false;
         SetDictionary(updated);
         return true;
     }
 
     public void DeleteTerm(Guid id) => SetDictionary(Dictionary.Where(t => t.Id != id).ToList());
-
-    /// <summary>送給語音轉文字服務當提示的詞彙。</summary>
-    public IReadOnlyList<string> DictionaryHints() =>
-        Dictionary.Select(t => t.Term.Trim()).Where(t => t.Length > 0).Distinct().ToList();
 
     /// <summary>程式結束前把還沒寫完的存檔做完。</summary>
     public void Flush()

@@ -59,6 +59,70 @@ public static class Dialogs
         return result;
     }
 
+    /// <summary>
+    /// 新增或編輯字典詞彙：詞彙和選填的語意。兩格都可以按 Enter 儲存。
+    /// validate 收到（詞彙, 語意），回傳錯誤訊息；null 表示可以。按「取消」時回傳 false。
+    /// </summary>
+    public static bool TermEditor(Window? owner, string title, string initialTerm, string initialNote,
+        string confirmText, Func<string, string, string?> validate)
+    {
+        var dialog = Create(owner, title);
+        var panel = (StackPanel)dialog.Content;
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var term = new TextBox { Text = initialTerm, Tag = "例如：Voicecribe、王小明、Kubernetes" };
+        var note = new TextBox { Text = initialNote, Tag = "例如：一對一開會（選填）", Margin = new Thickness(0, 10, 0, 0) };
+        AddLabeled(grid, 0, "詞彙", term);
+        AddLabeled(grid, 1, "語意", note);
+        panel.Children.Add(grid);
+
+        var hint = Message("自創詞或團隊內部用語建議填語意，文字模型比較能把聽錯的地方改回來。人名、公司名通常不用填。");
+        hint.FontSize = 12;
+        hint.Margin = new Thickness(0, 10, 0, 0);
+        panel.Children.Add(hint);
+
+        var error = new TextBlock { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+        error.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+        panel.Children.Add(error);
+
+        bool saved = false;
+        panel.Children.Add(Buttons(dialog, confirmText, false, () =>
+        {
+            var problem = validate(term.Text.Trim(), note.Text.Trim());
+            if (problem is not null)
+            {
+                error.Text = problem;
+                error.Visibility = Visibility.Visible;
+                term.Focus();
+                return false;
+            }
+            saved = true;
+            return true;
+        }));
+        dialog.Loaded += (_, _) =>
+        {
+            term.Focus();
+            term.SelectAll();
+        };
+        dialog.ShowDialog();
+        return saved;
+    }
+
+    private static void AddLabeled(Grid grid, int row, string label, TextBox box)
+    {
+        var text = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, row == 0 ? 0 : 10, 12, 0) };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+        Grid.SetRow(text, row);
+        Grid.SetRow(box, row);
+        Grid.SetColumn(box, 1);
+        grid.Children.Add(text);
+        grid.Children.Add(box);
+    }
+
     private static Window Create(Window? owner, string title)
     {
         var dialog = new Window

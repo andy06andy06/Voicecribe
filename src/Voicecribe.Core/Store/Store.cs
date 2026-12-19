@@ -118,14 +118,20 @@ public static class DictionaryOps
         var trimmed = (term ?? "").Trim();
         if (trimmed.Length == 0 || terms.Any(t => string.Equals(t.Term, trimmed, StringComparison.CurrentCultureIgnoreCase)))
             return null;
-        var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-        var result = new List<DictionaryTerm> { new() { Term = trimmed, Note = cleanNote } };
+        var result = new List<DictionaryTerm> { new() { Term = trimmed, Note = DictionaryTerm.CleanNote(note) } };
         result.AddRange(terms);
         return result;
     }
 
-    /// <summary>修改詞彙；空白、找不到或和其他詞重複時回傳 null。</summary>
+    /// <summary>修改詞彙（語意不變）；空白、找不到或和其他詞重複時回傳 null。</summary>
     public static List<DictionaryTerm>? Updating(IReadOnlyList<DictionaryTerm> terms, Guid id, string term)
+    {
+        var current = terms.FirstOrDefault(t => t.Id == id);
+        return Updating(terms, id, term, current?.Note);
+    }
+
+    /// <summary>修改詞彙和語意；詞彙空白、找不到或和其他詞重複時回傳 null。</summary>
+    public static List<DictionaryTerm>? Updating(IReadOnlyList<DictionaryTerm> terms, Guid id, string term, string? note)
     {
         var trimmed = (term ?? "").Trim();
         int index = terms.ToList().FindIndex(t => t.Id == id);
@@ -133,7 +139,7 @@ public static class DictionaryOps
             || terms.Any(t => t.Id != id && string.Equals(t.Term, trimmed, StringComparison.CurrentCultureIgnoreCase)))
             return null;
         var result = terms.ToList();
-        result[index] = result[index] with { Term = trimmed };
+        result[index] = result[index] with { Term = trimmed, Note = DictionaryTerm.CleanNote(note) };
         return result;
     }
 }

@@ -537,7 +537,7 @@ public partial class SettingsWindow : Window
         try
         {
             var request = new ChatRequest(
-                PolishPrompt.System(settings.EffectivePolishSystemPrompt, []),
+                PolishPrompt.System(settings.EffectivePolishSystemPrompt, Array.Empty<string>()),
                 PolishPrompt.UserMessage("嗯那個測試一下"));
             await AppCoordinator.CreateLlmProvider(settings).CompleteAsync(request);
             LlmTestResult.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
