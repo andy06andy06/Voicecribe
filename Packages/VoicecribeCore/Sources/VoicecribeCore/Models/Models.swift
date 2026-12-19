@@ -211,6 +211,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var typingWPM: Double = 40
     /// 有新版時自動下載，沒在口述時安裝並重新開啟。
     public var autoUpdate: Bool = true
+    /// 上次打開 App 時的版本，用來在更新後顯示「更新內容」。nil 表示還沒記錄過（新安裝或 1.0.8 以前的版本）。
+    public var lastSeenVersion: String? = nil
 
     public init() {}
 
@@ -304,6 +306,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case llmEndpoint, llmModel, llmAPIKey, llmSendDictionary, polishSystemPrompt, askSystemPrompt
         case dictationHotkeys, askHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM, autoUpdate
+        case lastSeenVersion
     }
 
     public init(from decoder: Decoder) throws {
@@ -360,6 +363,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         historyRetention = value(.historyRetention, d.historyRetention)
         typingWPM = value(.typingWPM, d.typingWPM)
         autoUpdate = value(.autoUpdate, d.autoUpdate)
+        lastSeenVersion = value(.lastSeenVersion, d.lastSeenVersion)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -390,5 +394,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(historyRetention, forKey: .historyRetention)
         try c.encode(typingWPM, forKey: .typingWPM)
         try c.encode(autoUpdate, forKey: .autoUpdate)
+        try c.encodeIfPresent(lastSeenVersion, forKey: .lastSeenVersion)
     }
 }

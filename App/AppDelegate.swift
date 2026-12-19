@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private let launchSplash = LaunchSplashTrigger()
     /// 自動更新後重新開啟時，第一次打開不播開場動畫（會跳出更新說明）。
     private var skipLaunchAnimation = false
+    /// 這次更新後還沒給使用者看的「更新內容」；下次打開主視窗時顯示，顯示後才記下目前的版本。
+    private var pendingWhatsNew: [WhatsNew.Release] = []
+    /// 自動更新後「輔助使用」的授權沒了：打開主視窗時先提示重新允許，再顯示更新內容。
+    private var permissionNoticePending = false
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -64,32 +68,88 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
             .store(in: &cancellables)
 
+        prepareWhatsNew()
         let justUpdated = CommandLine.arguments.contains(AutoUpdater.updatedArgument)
         skipLaunchAnimation = justUpdated
-        if justUpdated || !state.settings.onboardingCompleted || !permissions.allGranted {
+        // 權限都還在時不跳更新提示，只顯示更新內容
+        permissionNoticePending = justUpdated && !permissions.accessibility
+        if (justUpdated && (permissionNoticePending || !pendingWhatsNew.isEmpty))
+            || !state.settings.onboardingCompleted || !permissions.allGranted {
             showMainWindow()
         }
-        if justUpdated { showUpdatedNotice() }
     }
 
-    /// 自動更新後重新開啟時的說明。簽章身分相同時權限都還在；不同時（例如從本機簽章的舊版更新）要重新允許「輔助使用」。
-    private func showUpdatedNotice() {
-        guard let window = mainWindow else { return }
-        let alert = NSAlert()
-        alert.messageText = "Voicecribe 已更新到 \(AutoUpdater.currentVersion)"
-        if permissions.accessibility {
-            alert.informativeText = "權限都還在，可以直接使用。"
-        } else {
-            alert.informativeText = "macOS 會把新版當成新的 App，請重新允許「輔助使用」，快捷鍵和輸入文字才會恢復。\n\n如果系統設定裡已經有 Voicecribe 而且是開著的，請先用「−」把它刪掉，再按「重新允許」加回來。"
-            alert.addButton(withTitle: "重新允許")
-            alert.addButton(withTitle: "稍後")
+    // MARK: - 更新後的提示
+
+    /// 比對上次打開時的版本，找出要顯示的「更新內容」。沒有要顯示的就直接記下目前的版本。
+    private func prepareWhatsNew() {
+        let current = AutoUpdater.currentVersion
+        pendingWhatsNew = WhatsNew.releases(
+            lastSeen: state.settings.lastSeenVersion,
+            current: current,
+            isExistingUser: state.settings.onboardingCompleted
+        )
+        if pendingWhatsNew.isEmpty, state.settings.lastSeenVersion != current.description {
+            state.settings.lastSeenVersion = current.description
         }
-        alert.beginSheetModal(for: window) { [weak self] response in
+    }
+
+    /// 打開主視窗後：需要時先提示重新允許「輔助使用」，再顯示更新內容。開場動畫播完才跳出來。
+    private func presentLaunchNotices(after delay: TimeInterval) {
+        guard permissionNoticePending || !pendingWhatsNew.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, !self.permissions.accessibility, response == .alertFirstButtonReturn else { return }
-                self.permissions.requestAccessibility()
+                guard let self, let window = self.mainWindow, window.isVisible, window.attachedSheet == nil,
+                      self.state.settings.onboardingCompleted else { return }
+                if self.permissionNoticePending {
+                    self.permissionNoticePending = false
+                    self.showPermissionNotice(on: window) { [weak self] in self?.showWhatsNew(on: window) }
+                } else {
+                    self.showWhatsNew(on: window)
+                }
             }
         }
+    }
+
+    /// 自動更新後「輔助使用」的授權沒了（例如從本機簽章的舊版更新）：請使用者重新允許。
+    private func showPermissionNotice(on window: NSWindow, then next: @escaping @MainActor () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "Voicecribe 已更新到 \(AutoUpdater.currentVersion)"
+        alert.informativeText = "macOS 會把新版當成新的 App，請重新允許「輔助使用」，快捷鍵和輸入文字才會恢復。\n\n如果系統設定裡已經有 Voicecribe 而且是開著的，請先用「−」把它刪掉，再按「重新允許」加回來。"
+        alert.addButton(withTitle: "重新允許")
+        alert.addButton(withTitle: "稍後")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if !self.permissions.accessibility, response == .alertFirstButtonReturn {
+                    self.permissions.requestAccessibility()
+                }
+                next()
+            }
+        }
+    }
+
+    /// 「更新內容」：列出上次打開之後每一版的新功能。顯示後記下目前的版本，之後不再顯示。
+    private func showWhatsNew(on window: NSWindow) {
+        guard !pendingWhatsNew.isEmpty, window.attachedSheet == nil else { return }
+        let releases = pendingWhatsNew
+        pendingWhatsNew = []
+        state.settings.lastSeenVersion = AutoUpdater.currentVersion.description
+
+        let sheet = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: WhatsNewView.width, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        let view = WhatsNewView(releases: releases) { [weak window, weak sheet] in
+            guard let window, let sheet else { return }
+            window.endSheet(sheet)
+        }
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = [.preferredContentSize]
+        sheet.contentViewController = host
+        window.beginSheet(sheet)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -135,14 +195,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         // 視窗原本沒顯示（第一次打開，或關掉後再打開）時播開場動畫；已經開著或縮到 Dock 時不播。
         // 還沒完成引導時直接顯示引導畫面。
+        var splashPlayed = false
         if let window = mainWindow, !window.isVisible, !window.isMiniaturized {
-            if !skipLaunchAnimation && state.settings.onboardingCompleted { launchSplash.play() }
+            if !skipLaunchAnimation && state.settings.onboardingCompleted && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                launchSplash.play()
+                splashPlayed = true
+            }
             skipLaunchAnimation = false
         }
         // 開啟主視窗時暫時顯示在 Dock，關閉後再依設定隱藏。
         NSApp.setActivationPolicy(.regular)
         mainWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        presentLaunchNotices(after: splashPlayed ? LaunchSplashView.duration + 0.15 : 0.3)
     }
 
     func windowWillClose(_ notification: Notification) {
