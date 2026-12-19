@@ -50,6 +50,8 @@ final class AutoUpdater: ObservableObject {
     /// 下次自動檢查的時間。
     private var nextCheck = Date.distantPast
     private var idleSince: Date?
+    /// 按過「立即更新」但當時正在口述或顯示回答：一空下來就安裝，不再等閒置 1 分鐘。
+    @Published private(set) var installRequested = false
     private var dmgURL: URL?
     private var task: Task<Void, Never>?
 
@@ -105,9 +107,14 @@ final class AutoUpdater: ObservableObject {
         check(manual: true)
     }
 
-    /// 新版已下載時立刻安裝（設定頁的「立即更新」）。
+    /// 新版已下載時立刻安裝（設定頁的「立即更新」）。正在口述或顯示回答時，等結束後馬上安裝。
     func installNow() {
-        guard phase == .ready, !isBusy() else { return }
+        guard phase == .ready else { return }
+        if isBusy() {
+            installRequested = true
+            startInstallTimer(interval: 1)
+            return
+        }
         install()
     }
 
@@ -136,7 +143,7 @@ final class AutoUpdater: ObservableObject {
                 self.dmgURL = file
                 self.idleSince = nil
                 self.phase = .ready
-                self.startInstallTimer()
+                self.startInstallTimer(interval: 15)
             } catch is CancellationError {
             } catch {
                 guard let self else { return }
@@ -146,15 +153,20 @@ final class AutoUpdater: ObservableObject {
         }
     }
 
-    private func startInstallTimer() {
+    private func startInstallTimer(interval: TimeInterval) {
         installTimer?.invalidate()
-        installTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+        installTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tryInstallWhenIdle() }
         }
     }
 
     private func tryInstallWhenIdle() {
-        guard phase == .ready, state.settings.autoUpdate else { return }
+        guard phase == .ready else { return }
+        if installRequested {
+            if !isBusy() { install() }
+            return
+        }
+        guard state.settings.autoUpdate else { return }
         if isBusy() {
             idleSince = nil
             return
@@ -173,6 +185,7 @@ final class AutoUpdater: ObservableObject {
         }
         installTimer?.invalidate()
         installTimer = nil
+        installRequested = false
         phase = .installing
         let app = Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL
         let bundleID = Bundle.main.bundleIdentifier ?? "com.voicecribe.app"
@@ -182,10 +195,26 @@ final class AutoUpdater: ObservableObject {
                     try Installer.replace(app: app, with: dmg, bundleID: bundleID, version: version)
                 }.value
                 Installer.relaunch(app: app)
-                NSApp.terminate(nil)
+                self?.quitForUpdate()
             } catch {
                 self?.fail((error as? UpdateError)?.message ?? "安裝新版失敗：\(error.localizedDescription)")
             }
+        }
+    }
+
+    /// 新版已經換好：結束這個行程，讓新版接手（重新開啟的指令會等這個行程結束）。
+    /// 設定等工作表開著時，terminate 可能被擋下而停在「正在安裝」，所以先關掉所有工作表；
+    /// 2 秒後還沒結束，就存好資料直接結束。
+    private func quitForUpdate() {
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+            }
+        }
+        NSApp.terminate(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [state] in
+            MainActor.assumeIsolated { state.flushPendingSaves() }
+            exit(0)
         }
     }
 
@@ -202,7 +231,10 @@ final class AutoUpdater: ObservableObject {
         case .checking: return "正在檢查更新…"
         case .upToDate: return "已經是最新版本。"
         case .downloading: return "正在下載 \(version)…"
-        case .ready: return "新版 \(version) 已下載，沒在口述時會自動安裝並重新開啟。"
+        case .ready:
+            return installRequested
+                ? "新版 \(version) 已下載，口述或回答結束後就會安裝並重新開啟。"
+                : "新版 \(version) 已下載，沒在口述時會自動安裝並重新開啟。"
         case .installing: return "正在安裝 \(version)…"
         case .failed: return errorMessage ?? "檢查更新失敗。"
         case .idle: return "有新版本時自動下載，沒在口述時安裝並重新開啟。"

@@ -1263,6 +1263,7 @@ private struct AboutSettingsPane: View {
                 SettingsRow(title: updater.phase == .ready ? "有新版本" : "檢查更新", detail: updater.statusText, showDivider: false) {
                     if updater.phase == .ready {
                         Button("立即更新") { updater.installNow() }
+                            .disabled(updater.installRequested)
                     } else {
                         Button("檢查更新") { updater.checkNow() }
                             .disabled(updateButtonDisabled)
