@@ -150,8 +150,11 @@ public sealed class HomeDashboard : StackPanel
         var shortcuts = new Grid();
         shortcuts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         shortcuts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        AddShortcutRow(shortcuts, dictationKeys, "口述", "按一下開始，再按一下插入");
-        AddShortcutRow(shortcuts, askKeys, "直接問", "問問題，或處理選取的文字");
+        var rows = new[]
+        {
+            AddShortcutRow(shortcuts, dictationKeys, "口述", "按一下開始，再按一下插入"),
+            AddShortcutRow(shortcuts, askKeys, "直接問", "問問題，或處理選取的文字"),
+        };
         right.Children.Add(shortcuts);
         right.Children.Add(new WaveformBars(animated: !_exporting) { Margin = new Thickness(0, 16, 0, 0) });
         var hint = Text("", 13, secondary: true);
@@ -177,14 +180,18 @@ public sealed class HomeDashboard : StackPanel
         grid.ColumnDefinitions[1].Width = new GridLength(0);
         Place(grid, left, 0);
         Place(grid, aside, 2);
-        // 兩欄平分；視窗窄時，右欄至少保留快捷鍵說明一行的寬度，左欄讓出空間
+        // 兩欄平分；視窗窄時，右欄至少保留「功能名稱＋一行說明」的寬度，左欄讓出空間（按鍵照樣可以換行）。
         // 在版面配置過程中（SizeChanged）量，第一次排版就生效
         aside.SizeChanged += (_, _) =>
         {
-            right.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var needed = Math.Ceiling(right.DesiredSize.Width
+            double nameWidth = 0, detailWidth = 0;
+            foreach (var (name, detail) in rows)
+            {
+                nameWidth = Math.Max(nameWidth, NaturalWidth(name) + name.Margin.Right);
+                detailWidth = Math.Max(detailWidth, NaturalWidth(detail));
+            }
+            var needed = Math.Ceiling(nameWidth + detailWidth
                 + aside.Padding.Left + aside.Padding.Right + aside.BorderThickness.Left + aside.BorderThickness.Right);
-            right.InvalidateMeasure();
             if (needed != grid.ColumnDefinitions[2].MinWidth)
                 grid.ColumnDefinitions[2].MinWidth = needed;
         };
@@ -195,8 +202,25 @@ public sealed class HomeDashboard : StackPanel
         return hero;
     }
 
-    /// <summary>快捷鍵的一列：左邊是功能名稱，右邊是按鍵，按鍵下面是一句說明。</summary>
-    private static void AddShortcutRow(Grid grid, IReadOnlyList<string> keys, string title, string detail)
+    /// <summary>文字不換行時的寬度。</summary>
+    private static double NaturalWidth(TextBlock text)
+    {
+        var copy = new TextBlock
+        {
+            Text = text.Text,
+            FontFamily = text.FontFamily,
+            FontSize = text.FontSize,
+            FontWeight = text.FontWeight,
+            FontStyle = text.FontStyle,
+            FontStretch = text.FontStretch,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        copy.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return copy.DesiredSize.Width;
+    }
+
+    /// <summary>快捷鍵的一列：左邊是功能名稱，右邊是按鍵，按鍵下面是一句說明。回傳名稱和說明，用來算右欄最小寬度。</summary>
+    private static (TextBlock Name, TextBlock Detail) AddShortcutRow(Grid grid, IReadOnlyList<string> keys, string title, string detail)
     {
         int row = grid.RowDefinitions.Count;
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -223,6 +247,7 @@ public sealed class HomeDashboard : StackPanel
         Grid.SetRow(body, row);
         Grid.SetColumn(body, 1);
         grid.Children.Add(body);
+        return (name, line);
     }
 
     /// <summary>主視覺大卡裡的大顆按鍵：底下有一條實心陰影，看起來像實體鍵帽。</summary>
