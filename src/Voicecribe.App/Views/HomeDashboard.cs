@@ -177,6 +177,13 @@ public sealed class HomeDashboard : StackPanel
         grid.ColumnDefinitions[1].Width = new GridLength(0);
         Place(grid, left, 0);
         Place(grid, aside, 2);
+        // 兩欄平分；視窗窄時，右欄至少保留快捷鍵說明一行的寬度，左欄讓出空間
+        aside.Loaded += (_, _) =>
+        {
+            right.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            grid.ColumnDefinitions[2].MinWidth = Math.Ceiling(right.DesiredSize.Width
+                + aside.Padding.Left + aside.Padding.Right + aside.BorderThickness.Left + aside.BorderThickness.Right);
+        };
 
         var hero = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Child = grid };
         hero.SetResourceReference(Border.BackgroundProperty, "HeroBg");
