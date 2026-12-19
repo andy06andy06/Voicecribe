@@ -13,6 +13,11 @@ public static class WhatsNew
     /// <summary>新的在前面。</summary>
     public static readonly IReadOnlyList<Release> Releases =
     [
+        new(new Version(1, 0, 10),
+        [
+            new("更新由你決定", "新版下載好後，在主視窗右下角按「立即更新」才安裝。"),
+            new("上手更快", "第一次打開只要允許麥克風，就能直接前往服務設定。"),
+        ]),
         new(new Version(1, 0, 9),
         [
             new("更新內容", "更新後第一次打開，會列出這段期間的新功能。"),

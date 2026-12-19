@@ -7,7 +7,6 @@ namespace Voicecribe.App.Views;
 public partial class OnboardingWindow : Window
 {
     private readonly AppServices _services;
-    private int _step = 1;
 
     public OnboardingWindow(AppServices services)
     {
@@ -15,12 +14,9 @@ public partial class OnboardingWindow : Window
         InitializeComponent();
         ThemeManager.Attach(this);
 
-        var hotkey = services.State.Settings.PrimaryHotkeyName;
-        IntroText.Text = $"在任何 App 裡按一下 {hotkey} 開始說話，再按一下結束，文字就會出現在游標的位置。口述時按 Esc 取消。";
-        TryText.Text = $"點一下下面的輸入框，按一下 {hotkey}，說一句話，再按一下 {hotkey}。";
+        IntroText.Text = "允許使用麥克風後，就能在任何 App 裡用說的打字。";
         Activated += (_, _) => CheckMicrophone();
         CheckMicrophone();
-        UpdateStep();
     }
 
     private void CheckMicrophone()
@@ -55,32 +51,20 @@ public partial class OnboardingWindow : Window
         }
     }
 
-    private void UpdateStep()
+    /// <summary>結束引導；關閉後會打開主視窗。</summary>
+    private void Finish()
     {
-        Step1.Visibility = _step == 1 ? Visibility.Visible : Visibility.Collapsed;
-        Step2.Visibility = _step == 2 ? Visibility.Visible : Visibility.Collapsed;
-        BackButton.Visibility = _step == 1 ? Visibility.Hidden : Visibility.Visible;
-        NextButton.Content = _step == 2 ? "完成" : "下一步";
-        StepText.Text = $"第 {_step} 步，共 2 步";
-        if (_step == 2) Dispatcher.BeginInvoke(() => TryBox.Focus());
-    }
-
-    private void OnNext(object sender, RoutedEventArgs e)
-    {
-        if (_step == 1)
-        {
-            _step = 2;
-            UpdateStep();
-            return;
-        }
         _services.State.UpdateSettings(s => s with { OnboardingCompleted = true });
         Close();
     }
 
-    private void OnBack(object sender, RoutedEventArgs e)
+    private void OnFinish(object sender, RoutedEventArgs e) => Finish();
+
+    /// <summary>結束引導，打開設定的「服務」分頁。</summary>
+    private void OnOpenServiceSettings(object sender, RoutedEventArgs e)
     {
-        _step = 1;
-        UpdateStep();
+        Finish();
+        _services.ShowSettings(_services.Main, "service");
     }
 
     private void OnOpenPrivacy(object sender, RoutedEventArgs e) => MicrophonePermission.OpenSettings();

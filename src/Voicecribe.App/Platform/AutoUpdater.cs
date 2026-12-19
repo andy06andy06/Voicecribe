@@ -15,7 +15,7 @@ public enum UpdatePhase
     Checking,
     UpToDate,
     Downloading,
-    /// <summary>新版已下載，等沒在口述時安裝。</summary>
+    /// <summary>新版已下載，等使用者按「立即更新」。</summary>
     Ready,
     Installing,
     Failed,
@@ -23,8 +23,9 @@ public enum UpdatePhase
 
 /// <summary>
 /// 自動更新：啟動後 1 分鐘查一次 GitHub 最新版，之後每 24 小時一次；檢查或下載失敗時 1 小時後重試。
-/// 有新版就在背景下載安裝程式並核對；下載好後，等沒在口述（也沒顯示直接問的回答）滿 1 分鐘，
-/// 以靜默模式執行安裝程式並結束自己，安裝完成後安裝程式會重新開啟 Voicecribe。
+/// 有新版就在背景下載安裝程式並核對；下載好後主視窗右下角會出現「立即更新」卡片。
+/// 使用者按下後（正在口述或顯示直接問的回答時，等結束後）才以靜默模式執行安裝程式並結束自己，
+/// 安裝完成後安裝程式會重新開啟 Voicecribe。不會自動安裝。
 /// 只有安裝在 %LOCALAPPDATA%\Programs\Voicecribe 的版本會更新。
 /// </summary>
 public sealed class AutoUpdater : IDisposable
@@ -36,7 +37,6 @@ public sealed class AutoUpdater : IDisposable
     private static readonly TimeSpan RetryInterval = TimeSpan.FromHours(1);
     /// <summary>多久看一次是不是該檢查了。比 RetryInterval 短，重試才不會晚一整個週期。</summary>
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan IdleBeforeInstall = TimeSpan.FromMinutes(1);
 
     private readonly AppServices _services;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(10) };
@@ -44,7 +44,6 @@ public sealed class AutoUpdater : IDisposable
     private readonly DispatcherTimer _installTimer;
     /// <summary>下次自動檢查的時間（UTC）。</summary>
     private DateTime _nextCheck = DateTime.MinValue;
-    private DateTime _idleSince = DateTime.MaxValue;
     private string? _installerPath;
     private CancellationTokenSource? _cts;
 
@@ -58,7 +57,7 @@ public sealed class AutoUpdater : IDisposable
             _checkTimer.Interval = PollInterval;
             if (DateTime.UtcNow >= _nextCheck) _ = CheckAsync(manual: false);
         };
-        _installTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _installTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _installTimer.Tick += (_, _) => TryInstallWhenIdle();
     }
 
@@ -66,7 +65,7 @@ public sealed class AutoUpdater : IDisposable
         UpdateCheck.Normalize(Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
 
     public UpdatePhase Phase { get; private set; }
-    /// <summary>按過「立即更新」但當時正在口述或顯示回答：一空下來就安裝，不再等閒置 1 分鐘。</summary>
+    /// <summary>按過「立即更新」但當時正在口述或顯示回答：一空下來就安裝。</summary>
     public bool InstallRequested { get; private set; }
     public Version? AvailableVersion { get; private set; }
     public double Progress { get; private set; }
@@ -85,7 +84,7 @@ public sealed class AutoUpdater : IDisposable
     /// <summary>立刻檢查（設定頁的「檢查更新」）。有新版會照樣下載、等閒置時安裝。</summary>
     public Task CheckNowAsync() => CheckAsync(manual: true);
 
-    /// <summary>新版已下載時立刻安裝（設定頁的「立即更新」）。</summary>
+    /// <summary>新版已下載時立刻安裝（主視窗卡片或設定頁的「立即更新」）。</summary>
     /// 正在口述或顯示回答時，等結束後馬上安裝。
     public void InstallNow()
     {
@@ -93,7 +92,6 @@ public sealed class AutoUpdater : IDisposable
         if (_services.Coordinator.IsBusy)
         {
             InstallRequested = true;
-            _installTimer.Interval = TimeSpan.FromSeconds(1);
             _installTimer.Start();
             Changed?.Invoke();
             return;
@@ -130,9 +128,7 @@ public sealed class AutoUpdater : IDisposable
             });
             _installerPath = await UpdateCheck.DownloadAsync(_http, info, UpdateDirectory, progress, cts.Token);
             Log.Info($"新版 {info.Version} 已下載");
-            _idleSince = DateTime.MaxValue;
             Set(UpdatePhase.Ready);
-            _installTimer.Start();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -146,27 +142,15 @@ public sealed class AutoUpdater : IDisposable
         }
     }
 
+    /// <summary>按過「立即更新」時，等口述或回答結束就安裝。</summary>
     private void TryInstallWhenIdle()
     {
-        if (Phase != UpdatePhase.Ready) return;
-        if (InstallRequested)
+        if (Phase != UpdatePhase.Ready || !InstallRequested)
         {
-            if (!_services.Coordinator.IsBusy) Install();
+            _installTimer.Stop();
             return;
         }
-        if (!_services.State.Settings.AutoUpdate) return;
-        if (_services.Coordinator.IsBusy)
-        {
-            _idleSince = DateTime.MaxValue;
-            return;
-        }
-        var now = DateTime.UtcNow;
-        if (_idleSince == DateTime.MaxValue)
-        {
-            _idleSince = now;
-            return;
-        }
-        if (now - _idleSince >= IdleBeforeInstall) Install();
+        if (!_services.Coordinator.IsBusy) Install();
     }
 
     private void Install()
@@ -218,10 +202,10 @@ public sealed class AutoUpdater : IDisposable
         UpdatePhase.Downloading => $"正在下載 {AvailableVersion?.ToString(3)}…{(Progress > 0 ? $" {Progress:P0}" : "")}",
         UpdatePhase.Ready => InstallRequested
             ? $"新版 {AvailableVersion?.ToString(3)} 已下載，口述或回答結束後就會安裝並重新開啟。"
-            : $"新版 {AvailableVersion?.ToString(3)} 已下載，沒在口述時會自動安裝並重新開啟。",
+            : $"新版 {AvailableVersion?.ToString(3)} 已下載，按「立即更新」安裝並重新開啟。",
         UpdatePhase.Installing => $"正在安裝 {AvailableVersion?.ToString(3)}…",
         UpdatePhase.Failed => ErrorMessage ?? "檢查更新失敗。",
-        _ => "有新版本時自動下載，沒在口述時安裝並重新開啟。",
+        _ => "有新版本時自動下載，下載好後按「立即更新」安裝。",
     };
 
     /// <summary>測試用：直接設定顯示的狀態。</summary>

@@ -577,8 +577,8 @@
                             <DockPanel Style="{StaticResource Row}">
                                 <CheckBox x:Name="AutoUpdateToggle" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource ToggleSwitch}" Click="OnToggleClick" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="自動更新" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="有新版本時自動下載，沒在口述時安裝並重新開啟。" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock Text="自動下載新版" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="有新版本時在背景下載，下載好後按主視窗右下角的「立即更新」安裝。" Style="{StaticResource SettingsDetail}" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />
