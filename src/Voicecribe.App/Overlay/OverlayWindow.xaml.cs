@@ -60,6 +60,9 @@ public partial class OverlayWindow : Window
     public OverlayWindow()
     {
         InitializeComponent();
+        // 視窗固定成放得下所有元件的大小（高度見 XAML 的 MinHeight，內容更高時才長高）：
+        // 透明視窗一改變大小，舊畫面會先出現在新位置，看起來就是跳一下。透明的部分滑鼠點得穿。
+        Width = MaxAnswerWidth + Root.Margin.Left + Root.Margin.Right;
         DataObject.AddCopyingHandler(AnswerText, OnAnswerCopying);
 
         for (int i = 0; i < BarCount; i++)
@@ -652,10 +655,17 @@ public partial class OverlayWindow : Window
     {
         if (_targetWorkArea is not { } area || !IsVisible) return;
         var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var rect)) return;
-        double scale = Math.Max(1, GetDpiForWindow(hwnd)) / 96.0;
-        int x = (int)(area.Left + (area.Width - rect.Width) / 2);
-        int y = (int)(area.Bottom - rect.Height - 24 * scale);
-        SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+        if (hwnd == IntPtr.Zero) return;
+        // 移到縮放比例不同的螢幕時，大小會跟著變，用新的比例再放一次
+        for (int pass = 0; pass < 2; pass++)
+        {
+            uint dpi = GetDpiForWindow(hwnd);
+            double scale = Math.Max(1, dpi) / 96.0;
+            // 用排版後的大小，不用 GetWindowRect：SizeChanged 時視窗還是舊的大小，算出來的位置會慢一步
+            int x = (int)(area.Left + (area.Width - ActualWidth * scale) / 2);
+            int y = (int)(area.Bottom - (ActualHeight + 24) * scale);
+            SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+            if (GetDpiForWindow(hwnd) == dpi) break;
+        }
     }
 }
