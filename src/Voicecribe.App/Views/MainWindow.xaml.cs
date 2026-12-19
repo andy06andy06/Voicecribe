@@ -24,11 +24,35 @@ public partial class MainWindow : Window
         ThemeManager.Attach(this);
         SourceInitialized += (_, _) => HideCaptionText();
         Loaded += (_, _) => ApplyMinWidth();
-        _boundsPath = Path.Combine(_services.State.DataDirectory, "window.json");
+        // 預設大小改過（1060×720 → 1200×780）時換一個檔名，舊版存的大小作廢一次，
+        // 更新後第一次開啟用新的預設，之後照常記住使用者拉過的大小與位置。
+        _boundsPath = Path.Combine(_services.State.DataDirectory, "window-v2.json");
+        TryDeleteOldBounds(Path.Combine(_services.State.DataDirectory, "window.json"));
+        FitDefaultSizeToScreen();
         WindowPlacement.Restore(this, _boundsPath, restorePosition: true);
         _ = new SelectionIndicator(NavGroup, NavHighlight, [NavHome, NavHistory, NavDictionary]);
 
         ShowPage("home");
+    }
+
+    /// <summary>螢幕較小（例如 1366×768 的筆電）時，預設大小縮到工作區內，不要超出螢幕。</summary>
+    private void FitDefaultSizeToScreen()
+    {
+        var area = SystemParameters.WorkArea;
+        if (area.Width <= 0 || area.Height <= 0) return;
+        Width = Math.Max(MinWidth, Math.Min(Width, area.Width - 40));
+        Height = Math.Max(MinHeight, Math.Min(Height, area.Height - 40));
+    }
+
+    private static void TryDeleteOldBounds(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>側欄寬度（和 XAML 的第一欄一致）。</summary>
