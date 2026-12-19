@@ -90,11 +90,14 @@ public static class PolishPrompt
     private const string OpenTag = "<transcript>";
     private const string CloseTag = "</transcript>";
 
-    /// <summary>System Prompt；字典有詞彙時在後面附上專有名詞的寫法。</summary>
+    /// <summary>System Prompt；字典有詞彙時在後面附上，請模型把聽錯的地方依上下文改回來。</summary>
     public static string System(string basePrompt, IReadOnlyList<string> dictionary)
     {
         var terms = dictionary.Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
-        return terms.Count == 0 ? basePrompt : $"{basePrompt}\n\n以下專有名詞請照這個寫法：{string.Join("、", terms)}";
+        if (terms.Count == 0) return basePrompt;
+        return $"{basePrompt}\n\n這段話裡可能提到以下專有名詞：{string.Join("、", terms)}。語音辨識常把它們聽錯，寫成發音相近的其他字。" +
+            "如果某個地方的發音和其中一個詞相近，而且依上下文應該是這個詞，就改成這個寫法；" +
+            "上下文說得通的一般詞語不要改。這些詞也可能都沒有出現。";
     }
 
     /// <summary>把轉寫文字包在標籤裡，讓模型分得清哪些是要整理的內容。</summary>
