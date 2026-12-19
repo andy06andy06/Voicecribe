@@ -279,6 +279,7 @@ final class AppCoordinator {
 
         // 字典詞彙只在潤飾時送給文字模型
         let dictionary = settings.llmSendDictionary ? state.dictionary : []
+        let keptTerms = state.dictionary.map(\.term)
         let request = TranscriptionRequest(audio: audio, language: settings.language)
         let stt = Self.makeSTT(settings)
 
@@ -288,7 +289,7 @@ final class AppCoordinator {
                 guard !Task.isCancelled else { return }
                 var conversionError: String?
                 if settings.shouldConvertToTraditional, !text.isEmpty {
-                    let result = await Self.toTraditional(text)
+                    let result = await Self.toTraditional(text, keeping: keptTerms)
                     guard !Task.isCancelled else { return }
                     text = result.text
                     conversionError = result.error
@@ -302,7 +303,7 @@ final class AppCoordinator {
                         text = polished.text
                         // 模型可能回簡體字，整理後的文字再依設定轉一次。
                         if settings.shouldConvertToTraditional {
-                            let result = await Self.toTraditional(text)
+                            let result = await Self.toTraditional(text, keeping: keptTerms)
                             guard !Task.isCancelled else { return }
                             text = result.text
                             conversionError = conversionError ?? result.error
@@ -370,11 +371,11 @@ final class AppCoordinator {
         }
     }
 
-    /// 簡轉繁在背景執行。失敗時照樣使用原本的文字（不要讓使用者的內容消失），並回傳錯誤訊息讓畫面提示。
-    nonisolated private static func toTraditional(_ text: String) async -> (text: String, error: String?) {
+    /// 簡轉繁在背景執行，`terms`（字典詞彙）照原樣保留。失敗時照樣使用原本的文字（不要讓使用者的內容消失），並回傳錯誤訊息讓畫面提示。
+    nonisolated private static func toTraditional(_ text: String, keeping terms: [String]) async -> (text: String, error: String?) {
         await Task.detached(priority: .userInitiated) { () -> (text: String, error: String?) in
             do {
-                let converted = try ChineseConverter.simplifiedToTaiwan().convert(text)
+                let converted = try ChineseConverter.simplifiedToTaiwan().convert(text, keeping: terms)
                 return (text: converted, error: nil)
             } catch {
                 NSLog("Voicecribe: 簡轉繁失敗，改用原本的文字：%@", error.localizedDescription)
@@ -434,6 +435,7 @@ final class AppCoordinator {
         let request = TranscriptionRequest(audio: audio, language: settings.language)
         let stt = Self.makeSTT(settings)
         let llm = Self.makeLLM(settings)
+        let keptTerms = state.dictionary.map(\.term)
 
         let task = Task { [weak self] in
             var question = ""
@@ -441,7 +443,7 @@ final class AppCoordinator {
                 question = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !Task.isCancelled else { return }
                 if settings.shouldConvertToTraditional, !question.isEmpty {
-                    question = await Self.toTraditional(question).text
+                    question = await Self.toTraditional(question, keeping: keptTerms).text
                     guard !Task.isCancelled else { return }
                 }
                 guard let self else { return }
@@ -462,12 +464,12 @@ final class AppCoordinator {
                     guard !Task.isCancelled else { return }
                     raw += piece
                     // 每次都把整段累積的文字轉一次：分段轉換可能在詞的中間斷開。
-                    let shown = settings.shouldConvertToTraditional ? await Self.toTraditional(raw).text : raw
+                    let shown = settings.shouldConvertToTraditional ? await Self.toTraditional(raw, keeping: keptTerms).text : raw
                     guard !Task.isCancelled else { return }
                     self.updateAnswer(shown)
                 }
                 guard !Task.isCancelled else { return }
-                let answer = settings.shouldConvertToTraditional ? await Self.toTraditional(raw).text : raw
+                let answer = settings.shouldConvertToTraditional ? await Self.toTraditional(raw, keeping: keptTerms).text : raw
                 guard !Task.isCancelled else { return }
                 self.completeAnswer(answer, question: question, audio: audio, target: target)
             } catch is CancellationError {
