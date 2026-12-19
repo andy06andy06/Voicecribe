@@ -3,6 +3,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -16,6 +17,7 @@ using Voicecribe.App.Views;
 using Voicecribe.Core.Llm;
 using Voicecribe.Core.Models;
 using Voicecribe.Core.Stt;
+using static Voicecribe.App.Native.NativeMethods;
 
 namespace Voicecribe.App.Platform;
 
@@ -267,6 +269,26 @@ public static class SmokeTest
                 s.Overlay.ShowThinking();
                 Pump(TimeSpan.FromMilliseconds(300));
                 Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-asking-thinking.png"), show: false);
+            });
+            Step("直接問：換內容時視窗不移動", () =>
+            {
+                s.Overlay.ShowListening(asking: true, selection: "選取的文字");
+                Pump(TimeSpan.FromMilliseconds(200));
+                var hwnd = new WindowInteropHelper(s.Overlay).Handle;
+                GetWindowRect(hwnd, out var start);
+                void Check(string state)
+                {
+                    Pump(TimeSpan.FromMilliseconds(200));
+                    GetWindowRect(hwnd, out var now);
+                    Trace($"{state}: {now.Left},{now.Top} {now.Width}x{now.Height}");
+                    if (!now.Equals(start)) throw new InvalidOperationException($"{state}：視窗從 {start.Left},{start.Top} {start.Width}x{start.Height} 變成 {now.Left},{now.Top} {now.Width}x{now.Height}");
+                }
+                s.Overlay.ShowThinking();
+                Check("Thinking");
+                s.Overlay.ShowAnswer("這段在說什麼？");
+                Check("思考中");
+                s.Overlay.UpdateAnswer(string.Join("\n", Enumerable.Range(1, 30).Select(i => $"第 {i} 行")), streaming: true);
+                Check("回答");
             });
             Step("回答卡片", () =>
             {

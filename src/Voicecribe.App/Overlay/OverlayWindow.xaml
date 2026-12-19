@@ -5,7 +5,7 @@
         Title="Voicecribe 口述"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False"
-        ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize" SizeToContent="Height" MinHeight="600"
         FontFamily="{StaticResource UiFont}" FontSize="13"
         UseLayoutRounding="True">
     <Window.Resources>
