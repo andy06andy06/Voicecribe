@@ -486,12 +486,15 @@ public sealed class AppCoordinator : IDisposable
         }
     }
 
+    /// <summary>簡轉繁時要照原樣保留的字典詞彙。</summary>
+    private List<string> KeptTerms => _state.Dictionary.Select(t => t.Term).ToList();
+
     /// <summary>簡轉繁；失敗時用原文，不要讓內容消失。</summary>
-    private static string ToTraditional(string text)
+    private string ToTraditional(string text)
     {
         try
         {
-            return ChineseConverter.SimplifiedToTaiwan.Convert(text);
+            return ChineseConverter.SimplifiedToTaiwan.Convert(text, KeptTerms);
         }
         catch (Exception ex)
         {
@@ -593,9 +596,10 @@ public sealed class AppCoordinator : IDisposable
         if (settings.ShouldConvertToTraditional)
         {
             var original = text;
+            var keep = KeptTerms;
             try
             {
-                text = await Task.Run(() => ChineseConverter.SimplifiedToTaiwan.Convert(original));
+                text = await Task.Run(() => ChineseConverter.SimplifiedToTaiwan.Convert(original, keep));
             }
             catch (Exception ex)
             {
@@ -673,7 +677,8 @@ public sealed class AppCoordinator : IDisposable
             if (settings.ShouldConvertToTraditional)
             {
                 var polished = result;
-                result = await Task.Run(() => ChineseConverter.SimplifiedToTaiwan.Convert(polished));
+                var keep = KeptTerms;
+                result = await Task.Run(() => ChineseConverter.SimplifiedToTaiwan.Convert(polished, keep));
             }
             return result;
         }

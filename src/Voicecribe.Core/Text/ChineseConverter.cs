@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Voicecribe.Core.Text;
 
@@ -123,6 +124,28 @@ public sealed class ChineseConverter
         }
         if (run.Length > 0) AppendVariants(run.ToString(), output);
         return output.ToString();
+    }
+
+    /// <summary>
+    /// 同上，但 <paramref name="keep"/> 裡的詞（字典詞彙）照原樣保留。
+    /// 例如字典有「范語彤」時，不會再把姓氏「范」轉成「範」。
+    /// </summary>
+    public string Convert(string? text, IEnumerable<string> keep)
+    {
+        if (string.IsNullOrEmpty(text)) return text ?? "";
+        // 長的詞先比對，「台積電子」才不會只保留「台積」
+        var terms = keep.Select(t => t.Trim()).Where(t => t.Length > 0)
+            .OrderByDescending(t => t.Length).Select(Regex.Escape).ToList();
+        if (terms.Count == 0) return Convert(text);
+
+        var output = new StringBuilder(text.Length);
+        var end = 0;
+        foreach (Match match in Regex.Matches(text, string.Join('|', terms)))
+        {
+            output.Append(Convert(text[end..match.Index])).Append(match.Value);
+            end = match.Index + match.Length;
+        }
+        return output.Append(Convert(text[end..])).ToString();
     }
 
     private string Normalize(string text)
