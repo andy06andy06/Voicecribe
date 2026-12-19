@@ -388,11 +388,11 @@ public partial class SettingsWindow : Window
 
     // ---- 文字模型與潤飾 ----
 
-    /// <summary>服務頁上方的流程：顯示兩個模型的名稱。</summary>
+    /// <summary>服務頁上方的流程：兩個模型各自的功用。</summary>
     private void UpdatePipeline(AppSettings s)
     {
-        PipelineSttDetail.Text = $"{s.SttModel} · 把聲音轉成文字";
-        PipelineLlmDetail.Text = $"{s.LlmModel} · 潤飾文字、回答直接問";
+        PipelineSttDetail.Text = "把聲音轉成文字";
+        PipelineLlmDetail.Text = "潤飾文字";
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ModelTwoBg");
         PipelineLlmFrame.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ModelTwoBorder");
         PipelineLlmFrame.StrokeDashArray = null;

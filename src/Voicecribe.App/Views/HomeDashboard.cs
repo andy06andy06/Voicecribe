@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -60,7 +61,9 @@ public sealed class HomeDashboard : StackPanel
         var stats = StatsCalculator.Compute(history.ToList(), settings.TypingWpm);
 
         Children.Clear();
-        Children.Add(BuildHero(stats, settings.DictationHotkeys.FirstOrDefault()?.Parts ?? ["—"]));
+        Children.Add(BuildHero(stats,
+            settings.DictationHotkeys.FirstOrDefault()?.Parts ?? ["—"],
+            settings.AskHotkeys.FirstOrDefault()?.Parts ?? ["—"]));
 
         var statsRow = Columns([1, 1, 1]);
         statsRow.Margin = new Thickness(0, 20, 0, 0);
@@ -106,7 +109,7 @@ public sealed class HomeDashboard : StackPanel
 
     // ---- 主視覺大卡 ----
 
-    private UIElement BuildHero(DictationStats stats, IReadOnlyList<string> keys)
+    private UIElement BuildHero(DictationStats stats, IReadOnlyList<string> dictationKeys, IReadOnlyList<string> askKeys)
     {
         // 左：累計字數與節省的時間
         var left = new StackPanel { Margin = new Thickness(30, 28, 30, 28), VerticalAlignment = VerticalAlignment.Center };
@@ -142,18 +145,18 @@ public sealed class HomeDashboard : StackPanel
         savedRow.Children.Add(note);
         left.Children.Add(savedRow);
 
-        // 右：開始口述的提示
+        // 右：兩組快捷鍵（口述、直接問）。按鍵一欄、說明一欄，兩列的說明左邊對齊
         var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         right.Children.Add(Text("在任何 App 裡", 13, secondary: true));
-        var pressLine = new WrapPanel { Margin = new Thickness(0, 16, 0, -8) };
-        pressLine.Children.Add(PressText("按一下"));
-        foreach (var key in keys)
-            pressLine.Children.Add(BigKeyCap(key));
-        pressLine.Children.Add(PressText("開始說話"));
-        right.Children.Add(pressLine);
+        var shortcuts = new Grid { Margin = new Thickness(0, 16, 0, 0) };
+        shortcuts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        shortcuts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        AddShortcutRow(shortcuts, dictationKeys, "口述", "按一下開始說，再按一下插入文字");
+        AddShortcutRow(shortcuts, askKeys, "直接問", "問問題，或處理選取的文字");
+        right.Children.Add(shortcuts);
         right.Children.Add(new WaveformBars(animated: !_exporting) { Margin = new Thickness(0, 16, 0, 0) });
         var hint = Text("", 13, secondary: true);
-        hint.Inlines.Add(new Run("說完再按一下，文字會出現在游標的位置。錄音中按 "));
+        hint.Inlines.Add(new Run("錄音中按 "));
         hint.Inlines.Add(new Run("Esc") { FontWeight = FontWeights.Bold });
         hint.Inlines.Add(new Run(" 取消。"));
         hint.TextWrapping = TextWrapping.Wrap;
@@ -182,25 +185,42 @@ public sealed class HomeDashboard : StackPanel
         return hero;
     }
 
-    private static TextBlock PressText(string text) => new()
+    /// <summary>快捷鍵的一列：左邊是按鍵，右邊是功能名稱和一句說明。</summary>
+    private static void AddShortcutRow(Grid grid, IReadOnlyList<string> keys, string title, string detail)
     {
-        Text = text,
-        FontSize = 22,
-        FontWeight = FontWeights.SemiBold,
-        VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(0, 0, 12, 8),
-    };
+        int row = grid.RowDefinitions.Count;
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var top = row == 0 ? 0 : 14;
+
+        var caps = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, top, 16, 0) };
+        foreach (var key in keys)
+            caps.Children.Add(BigKeyCap(key));
+        AutomationProperties.SetName(caps, string.Join(" + ", keys));
+        Grid.SetRow(caps, row);
+        Grid.SetColumn(caps, 0);
+        grid.Children.Add(caps);
+
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, top, 0, 0) };
+        text.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold });
+        var line = Text(detail, 13, secondary: true);
+        line.TextWrapping = TextWrapping.Wrap;
+        line.Margin = new Thickness(0, 3, 0, 0);
+        text.Children.Add(line);
+        Grid.SetRow(text, row);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+    }
 
     /// <summary>主視覺大卡裡的大顆按鍵：底下有一條實心陰影，看起來像實體鍵帽。</summary>
     private static UIElement BigKeyCap(string label)
     {
-        var text = new TextBlock { Text = label, FontSize = 20, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var cap = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), MinWidth = 56, Height = 48, Padding = new Thickness(16, 0, 16, 0), Child = text };
+        var text = new TextBlock { Text = label, FontSize = 17, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var cap = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), MinWidth = 48, Height = 40, Padding = new Thickness(13, 0, 13, 0), Child = text };
         cap.SetResourceReference(Border.BackgroundProperty, "KeyCapBg");
         cap.SetResourceReference(Border.BorderBrushProperty, "KeyCapBorder");
         var shadow = new Border { CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 3, 0, -3) };
         shadow.SetResourceReference(Border.BackgroundProperty, "KeyCapShadow");
-        var grid = new Grid { Margin = new Thickness(0, 0, 8, 11), VerticalAlignment = VerticalAlignment.Center };
+        var grid = new Grid { Margin = new Thickness(0, 0, 6, 3), VerticalAlignment = VerticalAlignment.Center };
         grid.Children.Add(shadow);
         grid.Children.Add(cap);
         return grid;
