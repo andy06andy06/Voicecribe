@@ -114,12 +114,9 @@ private struct HeroCard: View {
 
             // 右：兩組快捷鍵（口述、直接問）
             VStack(alignment: .leading, spacing: 16) {
-                Text("在任何 App 裡")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
                 // 左邊是功能名稱，右邊是按鍵，按鍵下面是一句說明
                 Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 18) {
-                    shortcutRow(title: "口述", keys: dictationKeys, detail: "按一下開始說，再按一下插入文字")
+                    shortcutRow(title: "口述", keys: dictationKeys, detail: "按一下開始，再按一下插入")
                     shortcutRow(title: "直接問", keys: askKeys, detail: "問問題，或處理選取的文字")
                 }
                 WaveformBars(color: palette.accent, animated: animated)
@@ -188,10 +185,12 @@ private struct HeroCard: View {
                 .frame(height: 40)
             VStack(alignment: .leading, spacing: 6) {
                 keyCaps(keys)
+                // 說明固定一行，不換行
                 Text(detail)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
     }
