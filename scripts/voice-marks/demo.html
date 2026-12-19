@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>關鍵字修正測試</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16181c);--line:light-dark(#d5d8dd,#3a3f47);--dim:light-dark(#5a6270,#a3abb8);--soft:light-dark(#f4f5f7,#20242a);
+--rec:light-dark(#c62828,#ff6b6b);--ok:light-dark(#1b7a3d,#6fd08c);--hit:light-dark(#8a5300,#ffc36b);--hitbg:light-dark(#fff1d6,#3d2f14)}
+*{box-sizing:border-box}
+body{font:16px/1.65 "Microsoft JhengHei UI",system-ui,sans-serif;max-width:860px;margin:0 auto;padding:24px 20px 80px;background:var(--bg)}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:0 0 4px}
+section{border-top:1px solid var(--line);padding:28px 0}
+section[inert]{opacity:.45}
+p{margin:4px 0 12px}.dim{color:var(--dim)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,input,select{font:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:8px;min-height:44px}
+input[type=text]{flex:1 1 320px;min-width:0}input[type=checkbox]{min-height:0;width:18px;height:18px}
+button:disabled{opacity:.5}
+button.main{font-weight:600;border-color:currentColor}
+button.small{min-height:32px;padding:2px 10px;font-size:14px}
+button.on{color:var(--rec);border-color:var(--rec);outline:2px solid var(--rec)}
+:focus-visible{outline:3px solid light-dark(#2563eb,#7cb0ff);outline-offset:2px}
+.say{font-size:24px;line-height:1.5;margin:6px 0}
+.say b{color:var(--hit)}
+#status{position:fixed;inset:auto 0 0;padding:12px 20px;background:var(--soft);border-top:1px solid var(--line);text-align:center}
+#status:empty{display:none}#status.bad{color:var(--rec)}#status.ok{color:var(--ok)}
+.card{background:var(--soft);border-radius:12px;padding:16px 18px;margin:14px 0}
+.card dl{display:grid;grid-template-columns:8.5em 1fr;gap:8px 12px;margin:0}
+.card dt{color:var(--dim)}.card dt.wide{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px;font-weight:600}.card dd{margin:0;overflow-wrap:anywhere}
+.card .head{display:flex;justify-content:space-between;gap:12px;align-items:start}
+del,.wrong{color:var(--rec);text-decoration:underline wavy 1px;text-underline-offset:4px}
+mark{background:var(--hitbg);color:inherit;border-radius:6px;padding:2px 6px}
+mark small{color:var(--hit);font-weight:600}
+.right{color:var(--ok);font-weight:600}
+.verdict{font-weight:600;white-space:nowrap}.verdict.n{color:var(--rec)}.verdict.y{color:var(--ok)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}td.num{font-variant-numeric:tabular-nums;font-weight:600}
+@media(max-width:560px){.card dl{grid-template-columns:1fr;gap:2px}.card dd{margin-bottom:10px}}
+</style>
+<h1>關鍵字修正測試</h1>
+<p class="dim">先看語音輸入會聽錯什麼，再教它認得你的關鍵字，比較前後差別。大約 5 分鐘。</p>
+
+<section id="s0">
+<h2>開始之前</h2>
+<p>錄音會送到研究用的語音轉文字伺服器，文字會送到文字模型伺服器。錄音和結果存在這台電腦，你隨時可以刪除。請不要念出密碼、身分證字號等私密內容。</p>
+<div class="row"><label for="code">代號</label><input type="text" id="code" maxlength="20" placeholder="例如：A01（不用寫真名）" style="flex:0 1 260px">
+<label class="row"><input type="checkbox" id="agree">我知道了，同意錄音</label>
+<button id="start" class="main">開始</button></div>
+<div class="row" style="margin-top:12px"><label>麥克風 <select id="mic"></select></label><button id="wipe" class="small" hidden>刪除我的所有資料</button></div>
+</section>
+
+<section id="s1" inert>
+<h2>1　沒有關鍵字，會聽錯什麼？</h2>
+<p class="dim">填一個你想測的專有名詞，下面會給你例句。選一句、照著念，建議至少錄 3 句。</p>
+<div class="row"><input type="text" id="topic" maxlength="12" aria-label="想測的詞" placeholder="想測的詞，例如：陳靜" value="陳靜" autocomplete="off" style="flex:0 1 260px">
+<select id="kind" aria-label="這是什麼詞"><option value="人">人名</option><option value="物">公司、產品</option><option value="會">會議、活動</option></select></div>
+<div class="row" id="picks" style="margin-top:10px"></div>
+<div id="samples"></div>
+<p class="dim" style="margin-top:14px">要念的句子（可以自己改）：</p>
+<div class="row"><input type="text" id="text" maxlength="60" aria-label="要念的句子" placeholder="例如：幫我約何坪下週開會"><button id="recS" class="main">開始錄音</button></div>
+</section>
+
+<section id="s2" inert>
+<h2>2　加入關鍵字</h2>
+<p class="dim">寫下剛才聽錯的詞，再照著念兩個短句。用平常說話的速度，不用刻意念清楚。</p>
+<div class="row"><input type="text" id="word" maxlength="12" aria-label="關鍵字" placeholder="例如：何坪" style="flex:0 1 260px"></div>
+<div id="carriers"></div>
+<div id="words"></div>
+</section>
+
+<section id="s3" inert>
+<h2>3　標記和修正成果</h2>
+<p class="dim" id="hint3">加入關鍵字後，會用你剛才錄的同一批句子重新比較，不用再錄一次。</p>
+<div id="total"></div><div id="cards"></div>
+</section>
+<div id="status" role="status"></div>
+
+<script>
+const $=i=>document.getElementById(i),RATE=16000,CARRIERS=/*CARRIERS*/
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+/* 現成的詞：[句子, 難在哪裡]；第一句放在一般例句，其他放在比較難的 */
+const NO='讀音很像，不該被改',BOTH='一句裡有兩個讀音很像的詞，只有一個是關鍵字',OTHER='另一個名字很像的人'
+const READY={
+陳靜:[['他個性沉靜，不太愛說話。',NO],['陳靜今天特別沉靜，一句話都沒說。',BOTH],['他整個人沉浸在音樂裡。',NO],['我要找的是陳晶，不是陳靜。',OTHER]],
+何坪:[['大家都希望世界和平。',NO],['何坪希望兩邊可以和平解決。',BOTH],['我們最後決定和平分手。',NO],['我要找的是何萍，不是何坪。',OTHER]],
+程實:[['做人要誠實，不要說謊。',NO],['程實這個人一向很誠實。',BOTH],['這座城市的房子越來越貴。',NO]],
+林葳:[['他臨危不亂，把大家都帶出來了。',NO],['林葳遇到事情總是臨危不亂。',BOTH],['他是臨危受命當上隊長的。',NO]],
+余溫:[['這杯咖啡還有一點餘溫。',NO],['余溫說杯子上還有一點餘溫。',BOTH],['石頭上還留著太陽的餘溫。',NO]],
+莊妍:[['典禮上每個人的表情都很莊嚴。',NO],['莊妍今天的表情特別莊嚴。',BOTH],['這座寺廟看起來很莊嚴。',NO]]}
+const FEW='句子很短，沒什麼線索',TWICE='同一句出現兩次',LONG='句子比較長'
+const TRICKY={人:[['那就交給{}。',FEW],['{}到了嗎？我找{}有急事。',TWICE],['我下禮拜要出差，手上的事情會先交給{}，回來再接著做。',LONG]],
+物:[['那就用{}。',FEW],['{}漲價了，還有人在用{}嗎？',TWICE],['我們試過好幾家，比較了價格和速度，最後還是選了{}。',LONG]],
+會:[['等一下有{}。',FEW],['{}結束了嗎？下次{}是什麼時候？',TWICE],['我早上要先去看牙醫，中午才會到，所以{}可能會遲到。',LONG]]}
+const SAMPLES={人:['幫我約{}下週三下午開會。','這份報告是{}昨天晚上寄給我的。','我剛才在樓下遇到{}，聊了一下。'],
+物:['我們公司今年開始用{}了。','你可以幫我查一下{}的價格嗎？','我覺得{}比之前那個好用。'],
+會:['今天的{}改到下午四點。','我忘記準備{}的資料了。','上次{}提到的事情還沒處理完。']}
+const plain=t=>t.replace(/[^\p{L}\p{N}]/gu,'')
+let code='',state={sentences:[],words:[]},chunks=null,busy=false,active=null,ctx,stream,node,running=0
+function say(t,c=''){$('status').textContent=t;$('status').className=c}
+async function api(q){
+  const r=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,...q})})
+  const j=await r.json().catch(()=>({}))
+  if(!r.ok)throw Error(j.error||'連不上測試程式，請確認它還開著。')
+  return j
+}
+/* ---------- 錄音 ---------- */
+async function openMic(){
+  stream?.getTracks().forEach(t=>t.stop())
+  stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:$('mic').value?{exact:$('mic').value}:undefined,channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+  if(!ctx){
+    ctx=new AudioContext({sampleRate:RATE})
+    const js='registerProcessor("tap",class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})'
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([js],{type:'text/javascript'})))
+  }
+  node?.disconnect();node=new AudioWorkletNode(ctx,'tap');node.port.onmessage=e=>chunks?.push(e.data)
+  ctx.createMediaStreamSource(stream).connect(node);node.connect(ctx.destination);await ctx.resume()
+  const id=stream.getAudioTracks()[0].getSettings().deviceId
+  $('mic').replaceChildren(...(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput').map(d=>new Option(d.label,d.deviceId,false,d.deviceId===id)))
+}
+function range(x){
+  const e=[];for(let i=0;i+160<=x.length;i+=160){let t=0;for(let j=i;j<i+160;j++)t+=x[j]*x[j];e.push(10*Math.log10(t/160+1e-12))}
+  e.sort((a,b)=>a-b);return e[Math.floor(e.length*.9)]-e[Math.floor(e.length*.1)]
+}
+function wav(x){
+  const b=new Uint8Array(44+x.length*2),v=new DataView(b.buffer),s=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)))
+  s(0,'RIFF');v.setUint32(4,36+x.length*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true)
+  v.setUint32(24,RATE,true);v.setUint32(28,RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,x.length*2,true)
+  x.forEach((f,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,f))*32767,true))
+  let t='';for(let i=0;i<b.length;i+=8192)t+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(t)
+}
+/** 按一次開始、再按一次停止；停止後把錄音交給 send。 */
+async function toggle(button,check,send){
+  if(busy||(chunks&&active!==button))return
+  busy=true
+  try{
+    if(!chunks){
+      const problem=check();if(problem)return say(problem,'bad')
+      if(!stream?.active)await openMic()
+      chunks=[];active=button;button.dataset.label=button.textContent;button.textContent='停止錄音';button.classList.add('on');return say('錄音中，念完再按一次「停止錄音」。')
+    }
+    await new Promise(r=>setTimeout(r,150))
+    const parts=chunks;chunks=null;active=null;button.textContent=button.dataset.label;button.classList.remove('on')
+    const x=new Float32Array(parts.reduce((n,p)=>n+p.length,0));let o=0;for(const p of parts){x.set(p,o);o+=p.length}
+    if(x.length<RATE*.8)return say('太短了，沒有存檔，請重錄。','bad')
+    if(x.length>RATE*25)return say('超過 25 秒，沒有存檔，請念短一點。','bad')
+    if(x.reduce((m,f)=>Math.max(m,Math.abs(f)),0)<.02||range(x)<10)return say('聽不到說話聲，請檢查選的麥克風對不對。','bad')
+    button.disabled=true;say('轉文字中…');await send(wav(x))
+  }catch(e){chunks=null;active=null;if(button.dataset.label)button.textContent=button.dataset.label;button.classList.remove('on');say(e.name==='NotAllowedError'?'請允許這個頁面使用麥克風。':e.message,'bad');if(code)api({action:'state'}).then(s=>{state=s;show()}).catch(()=>{})}
+  finally{button.disabled=false;busy=false}
+}
+async function play(id,seconds){
+  const r=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,action:'audio',id})})
+  if(!r.ok)return say('找不到這段錄音。','bad')
+  const c=ctx||(ctx=new AudioContext({sampleRate:RATE})),b=await c.decodeAudioData(await r.arrayBuffer()),s=c.createBufferSource();await c.resume()
+  s.buffer=b;s.connect(c.destination)
+  seconds?s.start(0,Math.max(0,seconds[0]-.08),seconds[1]-seconds[0]+.16):s.start()
+}
+/* ---------- 比較 ---------- */
+/** 標出 text 裡和參考句不同的字（最長共同子序列，忽略標點）。 */
+function diff(ref,text){
+  const a=[...plain(ref).toLowerCase()],b=[...text],n=a.length,m=b.length,L=Array.from({length:n+1},()=>new Uint16Array(m+1))
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=a[i]===b[j].toLowerCase()?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1])
+  const out=el('span');let i=0,j=0
+  while(j<m){
+    if(i<n&&a[i]===b[j].toLowerCase()&&L[i][j]===L[i+1][j+1]+1){out.append(b[j]);i++;j++}
+    else if(i<n&&L[i+1][j]>=L[i][j+1])i++
+    else{out.append(plain(b[j])?el('span',{className:'wrong',textContent:b[j]}):b[j]);j++}
+  }
+  return out
+}
+const ready=()=>state.words.filter(w=>w.cut).map(w=>w.word)
+/** 關鍵字該出現的都有、位置也對（差 2 個字以內），不該出現的沒有，也沒有多餘內容。 */
+function judge(s,{text,extra}){
+  if(extra)return false
+  const want=plain(s.text),got=plain(text)
+  const at=(t,w)=>[...t.matchAll(w)].map(m=>m.index)
+  if(ready().some(w=>{const a=at(want,w),b=at(got,w);return a.length!==b.length||a.some((x,i)=>Math.abs(x-b[i])>2)}))return false
+  return got.length<=plain(s.stt).length+6
+}
+const verdict=(s,o)=>{const y=judge(s,o);return el('span',{className:'verdict '+(y?'y':'n'),textContent:y?'　✓ 關鍵字正確':'　✗ 關鍵字有錯'})}
+const STAGES=[['原始聽寫',s=>({text:s.stt})],['沒有關鍵字',s=>s.out.none],['只給關鍵字',s=>s.out.dict],['標記後修正',s=>s.out.mark],['字典有 200 個詞：只給關鍵字',s=>s.out.dict200],['字典有 200 個詞：標記後修正',s=>s.out.mark200]]
+function marked(s){
+  const d=el('span'),notes=s.notes||[],seen=new Set
+  let at=0;const text=s.marked||s.stt,re=/【([^｜【】]*)｜可能是：([^】]*)】/g
+  for(let m;m=re.exec(text);){
+    d.append(text.slice(at,m.index),el('mark',{},m[1],' ',el('small',{textContent:'→ '+m[2]+'？'})));at=m.index+m[0].length
+  }
+  d.append(text.slice(at))
+  for(const n of notes){
+    if(seen.has(n.word))continue;seen.add(n.word)
+    const tail={already:'已經寫對',unplaced:'有聽到，但對不到是哪幾個字',marked:`寫成「${n.text}」`}[n.state]
+    const b=el('button',{className:'small',textContent:'▶ 聽這段'});b.onclick=()=>play(s.id,n.seconds)
+    d.append(el('div',{className:'row dim'},`${n.word}：${n.seconds[0].toFixed(2)}～${n.seconds[1].toFixed(2)} 秒，${tail}`,b))
+  }
+  if(s.marked&&!notes.length)d.append(el('div',{className:'dim',textContent:'沒有聽到關鍵字，不加標記。'}))
+  return d
+}
+function card(s){
+  const has=ready().length,dl=el('dl'),add=(t,...d)=>dl.append(el('dt',{textContent:t}),el('dd',{},...d))
+  const wait=()=>el('span',{className:'dim',textContent:'處理中…'}),late=o=>o.failed?el('span',{className:'dim',textContent:'（文字模型逾時，用原文）'}):''
+  add('聽成',diff(s.text,s.stt),has?verdict(s,{text:s.stt}):'')
+  add('沒有關鍵字',...(s.out.none?[diff(s.text,s.out.none.text),late(s.out.none),has?verdict(s,s.out.none):'']:[wait()]))
+  if(has){
+    const fixed=(t,o)=>add(t,...(o?[diff(s.text,o.text),late(o),verdict(s,o)]:[wait()]))
+    fixed('只給關鍵字',s.out.dict)
+    add('聲音標記',s.marked?marked(s):wait())
+    fixed('標記後修正',s.out.mark)
+    dl.append(el('dt',{className:'wide',textContent:'如果字典裡有 200 個詞'}))
+    fixed('只給關鍵字',s.out.dict200);fixed('標記後修正',s.out.mark200)
+  }
+  const p=el('button',{className:'small',textContent:'▶ 播放'}),x=el('button',{className:'small',textContent:'刪除'})
+  p.onclick=()=>play(s.id);x.onclick=()=>change({action:'delete_sentence',id:s.id})
+  return el('div',{className:'card'},el('div',{className:'head'},el('p',{},el('span',{className:'dim',textContent:'你說的：'}),el('strong',{textContent:s.text})),el('div',{className:'row'},p,x)),dl)
+}
+/** 第 1 步的例句；按下去就放進要念的句子。 */
+function suggest(){
+  const w=plain($('topic').value)
+  $('picks').replaceChildren(el('span',{className:'dim',textContent:'想不到的話，直接選一個：'}),...Object.keys(READY).map(r=>{
+    const b=el('button',{className:'small',textContent:r});b.onclick=()=>{$('topic').value=r;$('kind').value='人';topic()};return b}))
+  if(!w)return $('samples').replaceChildren()
+  const own=Object.hasOwn(READY,w)?READY[w]:[]
+  const row=(t,note)=>{
+    const b=el('button',{className:'small',textContent:'念這句'});b.onclick=()=>{$('text').value=t;$('recS').focus();say('按「開始錄音」，再念出這句。')}
+    const done=state.sentences.some(s=>s.text===t)
+    return el('div',{className:'row',style:'margin-top:8px'},b,el('span',{textContent:t}),note?el('span',{className:'dim',textContent:`（${note}）`}):'',done?el('span',{className:'right',textContent:'✓ 已錄'}):'')
+  }
+  $('samples').replaceChildren(...SAMPLES[$('kind').value].map(t=>row(t.replaceAll('{}',w))),...own.slice(0,1).map(x=>row(...x)),
+    el('p',{className:'dim',style:'margin:14px 0 0',textContent:'比較難的：'}),...own.slice(1).map(x=>row(...x)),...TRICKY[$('kind').value].map(([t,n])=>row(t.replaceAll('{}',w),n)))
+}
+/** 第 1 步填的詞帶到第 2 步。 */
+function topic(){if(!active){$('word').value=$('topic').value;show()}}
+function show(){
+  suggest()
+  $('s1').inert=$('s2').inert=$('s3').inert=!code
+  const w=plain($('word').value)
+  if(!active)$('carriers').replaceChildren(...(w?CARRIERS.map((c,k)=>{
+    const item=state.words.find(x=>x.word===w),done=item?.clips[k],[a,b]=c.split('{}')
+    const go=el('button',{className:done?'':'main',textContent:done?'重錄第 '+(k+1)+' 句':'錄第 '+(k+1)+' 句'})
+    go.onclick=()=>toggle(go,()=>plain($('word').value)===w?'':'關鍵字改過了，請再按一次。',async d=>{state=await api({action:'carrier',word:w,k,wav:d});show();say(state.words.find(x=>x.word===w)?.cut?`「${w}」加好了。`:'存好了，請錄另一句。','ok');fill()})
+    return el('div',{className:'card'},el('p',{className:'say'},a,el('b',{textContent:w}),b),el('div',{className:'row'},go,done?el('span',{className:'right',textContent:'✓ 已錄'}):''))
+  }):[]))
+  $('words').replaceChildren(...state.words.filter(x=>x.cut).map(x=>{
+    const x1=el('button',{className:'small',textContent:'刪除'});x1.onclick=()=>change({action:'delete_word',word:x.word})
+    const heard=x.forms.filter(f=>f!==x.word)
+    return el('div',{className:'row'},el('strong',{textContent:x.word}),el('span',{className:'dim',textContent:heard.length?`常被聽成：${heard.join('、')}`:'短句裡有聽對'}),
+      ...x.seconds.map((c,k)=>{const b=el('button',{className:'small',textContent:`▶ 樣本 ${k+1}`});b.onclick=()=>play(x.clips[k],c);return b}),x1)
+  }))
+  $('cards').replaceChildren(...state.sentences.map(card))
+  $('total').replaceChildren(...(ready().length&&state.sentences.length?[el('table',{},el('tr',{},...['階段','關鍵字正確的句子'].map(t=>el('th',{textContent:t}))),...STAGES.map(([t,get])=>{
+    const r=state.sentences.map(s=>[s,get(s)]).filter(([,x])=>x!==undefined)
+    return el('tr',{},el('td',{textContent:t}),el('td',{className:'num',textContent:r.length<state.sentences.length?'處理中…':`${r.filter(([s,x])=>judge(s,x)).length}／${r.length}`}))
+  }))]:[]))
+}
+async function change(q){try{state=await api(q);show();fill()}catch(e){say(e.message,'bad')}}
+/** 一個一個補上還沒有的結果；途中資料有變就從新的資料重來。 */
+async function fill(){
+  const me=++running,again=ready().length>0
+  let did=0
+  for(;;){
+    const stages=ready().length?['none','mark','dict','dict200','mark200']:['none']
+    let next;for(const g of stages){const s=state.sentences.find(s=>!s.out[g]||(g==='mark'&&!s.marked));if(s){next=[s.id,g];break}}
+    if(me!==running)return
+    if(!next){if(did&&again)say(`比較完成，${state.sentences.length} 句的結果在第 3 步，請往下看。`,'ok');return}
+    if(again&&!chunks)say(`正在用你錄好的 ${state.sentences.length} 句，比較有沒有關鍵字的差別…`)
+    did++
+    try{const r=await api({action:'run',id:next[0],stage:next[1]});if(me!==running)return;state=r;show()}
+    catch(e){if(me===running)say(e.message,'bad');return}
+  }
+}
+$('recS').onclick=()=>toggle($('recS'),()=>plain($('text').value).length<4?'請先寫下要念的句子（至少 4 個字）。':'',async d=>{
+  state=await api({action:'sentence',text:$('text').value,wav:d});$('text').value='';show();say('錄好了，結果在最下面。可以再錄一句，或到第 2 步加入關鍵字。','ok');fill()})
+$('word').oninput=show;$('topic').oninput=topic;$('kind').onchange=suggest
+$('start').onclick=async()=>{
+  if(chunks||busy)return
+  if(!$('agree').checked)return say('請先勾選同意。','bad')
+  try{code=$('code').value.trim();state=await api({action:'state'});await openMic();$('wipe').hidden=false;if(state.words.length)$('topic').value=state.words.at(-1).word;say(state.sentences.length?'已接續上次的資料。':'可以開始第 1 步了。','ok');topic();fill();$('s1').scrollIntoView({behavior:'smooth'})}
+  catch(e){code='';show();say(e.name==='NotAllowedError'?'請允許這個頁面使用麥克風。':e.message,'bad')}
+}
+let sure=0
+$('wipe').onclick=()=>{ // 再按一次才刪
+  if(Date.now()-sure>4000){sure=Date.now();$('wipe').textContent='再按一次確定刪除';setTimeout(()=>$('wipe').textContent='刪除我的所有資料',4000);return}
+  sure=0;running++;change({action:'wipe'}).then(()=>say('已刪除。','ok'))
+}
+$('mic').onchange=()=>{if(!chunks)openMic().catch(e=>say('無法使用麥克風：'+e.message,'bad'))}
+topic()
+</script>
+</html>

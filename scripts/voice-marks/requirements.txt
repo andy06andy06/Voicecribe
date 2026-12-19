@@ -1,0 +1,6 @@
+numpy
+scipy
+onnxruntime
+requests
+pypinyin
+opencc
