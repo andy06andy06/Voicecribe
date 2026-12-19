@@ -10,7 +10,7 @@ struct UpdateReadyCard: View {
     private var version: String { updater.availableVersion?.description ?? "" }
 
     private var detail: String {
-        if updater.phase == .installing { return "正在安裝，完成後會自動重新開啟。" }
+        if updater.phase == .installing { return "完成後會自動重新開啟。" }
         if updater.installRequested { return "口述或回答結束後就會安裝並重新開啟。" }
         return "可以安裝並重新開啟了。"
     }
