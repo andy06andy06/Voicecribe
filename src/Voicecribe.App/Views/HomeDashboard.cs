@@ -185,30 +185,32 @@ public sealed class HomeDashboard : StackPanel
         return hero;
     }
 
-    /// <summary>快捷鍵的一列：左邊是按鍵，右邊是功能名稱和一句說明。</summary>
+    /// <summary>快捷鍵的一列：左邊是功能名稱，右邊是按鍵，按鍵下面是一句說明。</summary>
     private static void AddShortcutRow(Grid grid, IReadOnlyList<string> keys, string title, string detail)
     {
         int row = grid.RowDefinitions.Count;
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var top = row == 0 ? 0 : 14;
+        var top = row == 0 ? 0 : 18;
 
-        var caps = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, top, 16, 0) };
+        // 名稱和按鍵的中線對齊（按鍵高 40）
+        var name = new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, top + 8, 16, 0), VerticalAlignment = VerticalAlignment.Top };
+        Grid.SetRow(name, row);
+        Grid.SetColumn(name, 0);
+        grid.Children.Add(name);
+
+        var body = new StackPanel { Margin = new Thickness(0, top, 0, 0) };
+        var caps = new WrapPanel();
         foreach (var key in keys)
             caps.Children.Add(BigKeyCap(key));
         AutomationProperties.SetName(caps, string.Join(" + ", keys));
-        Grid.SetRow(caps, row);
-        Grid.SetColumn(caps, 0);
-        grid.Children.Add(caps);
-
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, top, 0, 0) };
-        text.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold });
+        body.Children.Add(caps);
         var line = Text(detail, 13, secondary: true);
         line.TextWrapping = TextWrapping.Wrap;
-        line.Margin = new Thickness(0, 3, 0, 0);
-        text.Children.Add(line);
-        Grid.SetRow(text, row);
-        Grid.SetColumn(text, 1);
-        grid.Children.Add(text);
+        line.Margin = new Thickness(0, 6, 0, 0);
+        body.Children.Add(line);
+        Grid.SetRow(body, row);
+        Grid.SetColumn(body, 1);
+        grid.Children.Add(body);
     }
 
     /// <summary>主視覺大卡裡的大顆按鍵：底下有一條實心陰影，看起來像實體鍵帽。</summary>
