@@ -48,7 +48,12 @@ final class LLMProviderTests: XCTestCase {
     func testPolishPrompt() {
         XCTAssertEqual(PolishPrompt.system(base: "B", dictionary: []), "B")
         XCTAssertEqual(PolishPrompt.system(base: "B", dictionary: [" ", ""]), "B")
-        XCTAssertEqual(PolishPrompt.system(base: "B", dictionary: ["Claude", " vLLM "]), "B\n\n以下專有名詞請照這個寫法：Claude、vLLM")
+        XCTAssertEqual(
+            PolishPrompt.system(base: "B", dictionary: ["Claude", " vLLM "]),
+            "B\n\n這段話裡可能提到以下專有名詞：Claude、vLLM。語音辨識常把它們聽錯，寫成發音相近的其他字。"
+                + "如果某個地方的發音和其中一個詞相近，而且依上下文應該是這個詞，就改成這個寫法；"
+                + "上下文說得通的一般詞語不要改。這些詞也可能都沒有出現。"
+        )
         XCTAssertEqual(PolishPrompt.userMessage("嗯 你好"), "<transcript>\n嗯 你好\n</transcript>")
         XCTAssertEqual(PolishPrompt.clean("  你好。\n"), "你好。")
         XCTAssertEqual(PolishPrompt.clean("<transcript>\n你好。\n</transcript>"), "你好。")

@@ -114,13 +114,15 @@ public enum PolishPrompt {
     static let openTag = "<transcript>"
     static let closeTag = "</transcript>"
 
-    /// System Prompt；字典有詞彙時在後面附上專有名詞的寫法。
+    /// System Prompt；字典有詞彙時在後面附上，請模型把聽錯的地方依上下文改回來。
     public static func system(base: String, dictionary: [String]) -> String {
         let terms = dictionary
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard !terms.isEmpty else { return base }
-        return base + "\n\n以下專有名詞請照這個寫法：" + terms.joined(separator: "、")
+        return base + "\n\n這段話裡可能提到以下專有名詞：" + terms.joined(separator: "、") + "。語音辨識常把它們聽錯，寫成發音相近的其他字。"
+            + "如果某個地方的發音和其中一個詞相近，而且依上下文應該是這個詞，就改成這個寫法；"
+            + "上下文說得通的一般詞語不要改。這些詞也可能都沒有出現。"
     }
 
     /// 把轉寫文字包在標籤裡，讓模型分得清哪些是要整理的內容。
