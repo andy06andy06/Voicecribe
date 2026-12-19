@@ -65,7 +65,7 @@ public partial class MainWindow : Window
         UpdateCardTitle.Text = $"新版 {updater.AvailableVersion?.ToString(3)} 已下載";
         if (updater.Phase == UpdatePhase.Installing)
         {
-            UpdateCardDetail.Text = "正在安裝，完成後會自動重新開啟。";
+            UpdateCardDetail.Text = "完成後會自動重新開啟。";
             UpdateCardButton.Content = "正在安裝…";
             UpdateCardButton.IsEnabled = false;
         }
