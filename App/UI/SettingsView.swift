@@ -601,10 +601,7 @@ private struct ServicesSettingsPane: View {
 
     var body: some View {
         SettingsPane(title: "服務") {
-            ModelPipeline(
-                sttModel: state.settings.sttModel,
-                llmModel: state.settings.llmModel
-            )
+            ModelPipeline()
 
             ModelSection(number: 1, title: "語音轉文字模型", subtitle: "Cohere Transcribe", tint: .accentColor) {
                 SettingsRow(title: "伺服器位址", detail: "OpenAI 相容 API") {
@@ -791,9 +788,6 @@ private struct ServicesSettingsPane: View {
 
 /// 服務頁最上面的流程：錄音 → ① 語音轉文字 → ② 文字模型 → 插入文字。
 private struct ModelPipeline: View {
-    let sttModel: String
-    let llmModel: String
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("你說的話會經過這些步驟")
@@ -805,7 +799,7 @@ private struct ModelPipeline: View {
                 PipelineModelNode(
                     number: 1,
                     title: "語音轉文字模型",
-                    detail: "\(sttModel) · 把聲音轉成文字",
+                    detail: "把聲音轉成文字",
                     tint: .accentColor,
                     active: true
                 )
@@ -813,7 +807,7 @@ private struct ModelPipeline: View {
                 PipelineModelNode(
                     number: 2,
                     title: "文字模型",
-                    detail: "\(llmModel) · 潤飾文字",
+                    detail: "潤飾文字",
                     tint: .green,
                     active: true
                 )

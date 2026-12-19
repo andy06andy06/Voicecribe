@@ -112,18 +112,38 @@ private struct HeroCard: View {
             .padding(.vertical, 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
-            // 右：開始口述的提示
+            // 右：兩組快捷鍵（口述、直接問）
             VStack(alignment: .leading, spacing: 16) {
                 Text("在任何 App 裡")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { pressLine }
-                    VStack(alignment: .leading, spacing: 8) { pressLine }
+                    // 寬的時候：按鍵一欄、說明一欄，兩列的說明左邊對齊
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
+                        GridRow {
+                            keyCaps(dictationKeys)
+                            shortcutText(title: "口述", detail: "按一下開始說，再按一下插入文字")
+                        }
+                        GridRow {
+                            keyCaps(askKeys)
+                            shortcutText(title: "直接問", detail: "問問題，或處理選取的文字")
+                        }
+                    }
+                    // 窄的時候：按鍵在上、說明在下
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            keyCaps(dictationKeys)
+                            shortcutText(title: "口述", detail: "按一下開始說，再按一下插入文字")
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            keyCaps(askKeys)
+                            shortcutText(title: "直接問", detail: "問問題，或處理選取的文字")
+                        }
+                    }
                 }
                 WaveformBars(color: palette.accent, animated: animated)
                     .frame(height: 28)
-                (Text("說完再按一下，文字會出現在游標的位置。錄音中按 ") + Text("Esc").bold() + Text(" 取消。"))
+                (Text("錄音中按 ") + Text("Esc").bold() + Text(" 取消。"))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .lineSpacing(3)
@@ -167,24 +187,34 @@ private struct HeroCard: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder
-    private var pressLine: some View {
-        Text("按一下")
-            .font(.system(size: 22, weight: .semibold))
-            .fixedSize()
+    private func keyCaps(_ keys: [String]) -> some View {
         HStack(spacing: 6) {
-            ForEach(Array(primaryKeys.enumerated()), id: \.offset) { _, key in
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                 BigKeyCap(label: key, palette: palette)
             }
         }
         .fixedSize()
-        Text("開始說話")
-            .font(.system(size: 22, weight: .semibold))
-            .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(keys.joined(separator: " + "))
     }
 
-    private var primaryKeys: [String] {
+    private func shortcutText(title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 18, weight: .semibold))
+            Text(detail)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var dictationKeys: [String] {
         state.settings.dictationHotkeys.first?.parts ?? ["—"]
+    }
+
+    private var askKeys: [String] {
+        state.settings.askHotkeys.first?.parts ?? ["—"]
     }
 }
 
@@ -195,9 +225,9 @@ private struct BigKeyCap: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: 20, weight: .bold))
-            .padding(.horizontal, 16)
-            .frame(minWidth: 56, minHeight: 48)
+            .font(.system(size: 17, weight: .bold))
+            .padding(.horizontal, 13)
+            .frame(minWidth: 48, minHeight: 40)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(palette.keyFill)
