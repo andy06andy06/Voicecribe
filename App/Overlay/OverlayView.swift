@@ -74,28 +74,43 @@ private enum OverlayStyle {
     static let shadowRadius: CGFloat = 6
     static let shadowY: CGFloat = 2
     static let cardRadius: CGFloat = 14
+    /// Liquid Glass 的色調：夠深，白色的字和波形才看得清楚，但還透得出後面的畫面。
+    static let glassTint = Color.black.opacity(0.55)
 }
 
 private struct PillBackground: View {
     var body: some View {
-        Capsule()
-            .fill(Color.black)
-            .overlay(Capsule().strokeBorder(OverlayStyle.border, lineWidth: 1))
-            .shadow(color: OverlayStyle.shadow, radius: OverlayStyle.shadowRadius, y: OverlayStyle.shadowY)
+        if #available(macOS 26, *) {
+            // macOS 26：Liquid Glass。加深色色調，白色波形和按鈕在淺色背景上也看得清楚。
+            Color.clear
+                .glassEffect(.regular.tint(OverlayStyle.glassTint), in: Capsule())
+                .environment(\.colorScheme, .dark)
+        } else {
+            Capsule()
+                .fill(Color.black)
+                .overlay(Capsule().strokeBorder(OverlayStyle.border, lineWidth: 1))
+                .shadow(color: OverlayStyle.shadow, radius: OverlayStyle.shadowRadius, y: OverlayStyle.shadowY)
+        }
     }
 }
 
-/// 提示卡片的外框：深色半透明材質，邊框與陰影和膠囊相同。
+/// 提示卡片的外框：macOS 26 是深色調的 Liquid Glass；之前的系統是深色半透明材質，邊框與陰影和膠囊相同。
 private struct ToastBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OverlayStyle.cardRadius, style: .continuous)
-        ZStack {
-            shape.fill(.ultraThinMaterial)
-            shape.fill(Color(white: 0.08).opacity(0.78))
+        if #available(macOS 26, *) {
+            Color.clear
+                .glassEffect(.regular.tint(OverlayStyle.glassTint), in: shape)
+                .environment(\.colorScheme, .dark)
+        } else {
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Color(white: 0.08).opacity(0.78))
+            }
+            .environment(\.colorScheme, .dark)
+            .overlay(shape.strokeBorder(OverlayStyle.border, lineWidth: 1))
+            .shadow(color: OverlayStyle.shadow, radius: OverlayStyle.shadowRadius, y: OverlayStyle.shadowY)
         }
-        .environment(\.colorScheme, .dark)
-        .overlay(shape.strokeBorder(OverlayStyle.border, lineWidth: 1))
-        .shadow(color: OverlayStyle.shadow, radius: OverlayStyle.shadowRadius, y: OverlayStyle.shadowY)
     }
 }
 
