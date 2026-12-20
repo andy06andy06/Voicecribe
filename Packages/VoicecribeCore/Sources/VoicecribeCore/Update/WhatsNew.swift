@@ -26,6 +26,9 @@ public enum WhatsNew {
 
     /// 新的在前面。
     public static let releases: [Release] = [
+        Release(AppVersion(1, 1, 0), [
+            Item("Liquid Glass", "macOS 26 上，口述膠囊和更新卡片換上玻璃質感。"),
+        ]),
         Release(AppVersion(1, 0, 10), [
             Item("更新由你決定", "新版下載好後，在主視窗右下角按「立即更新」才安裝。"),
             Item("上手更快", "第一次打開只要允許權限，就能直接前往服務設定。"),
