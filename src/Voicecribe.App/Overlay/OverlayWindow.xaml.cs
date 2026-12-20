@@ -167,6 +167,7 @@ public partial class OverlayWindow : Window
         // Thinking 和 Mac 版一樣只有文字（Esc 照樣可以取消），一道亮帶由左往右掃過膠囊
         double from = PillBody.ActualWidth;
         SelectionChip.Visibility = Visibility.Collapsed;
+        AskBadge.Visibility = Visibility.Collapsed;
         WaveArea.Visibility = Visibility.Collapsed;
         CancelButton.Visibility = Visibility.Collapsed;
         DoneButton.Visibility = Visibility.Collapsed;
