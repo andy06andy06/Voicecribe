@@ -30,14 +30,14 @@
         <SolidColorBrush x:Key="HudDivider" Color="#1FFFFFFF" />
 
         <Style x:Key="HudCircleButton" TargetType="Button">
-            <Setter Property="Width" Value="30" />
-            <Setter Property="Height" Value="30" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Foreground" Value="{StaticResource HudText}" />
             <Setter Property="Background" Value="{StaticResource HudButton}" />
             <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="10" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -149,56 +149,63 @@
             </TransformGroup>
         </Grid.RenderTransform>
 
-        <!-- 口述中／處理中的膠囊。和提示卡片疊在同一格、對齊底部中央，切換時交叉淡入淡出 -->
-        <Border x:Name="Pill" Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}"
-                BorderThickness="1" CornerRadius="22" Height="44" Padding="6,0" Visibility="Collapsed"
-                HorizontalAlignment="Center" VerticalAlignment="Bottom">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.35" />
-            </Border.Effect>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Button x:Name="CancelButton" Style="{StaticResource HudCircleButton}" Content="&#xE711;"
-                        ToolTip="取消（Esc）" Click="OnCancelClick" />
-                <!-- 直接問：「問答」標籤，以及「已附上選取內容」（✕ 可以不附上） -->
-                <Border x:Name="AskBadge" Visibility="Collapsed" CornerRadius="9" Padding="8,2" Margin="8,0,0,0"
-                        Background="{StaticResource HudBadgeBg}" VerticalAlignment="Center">
-                    <TextBlock Text="問答" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource HudBadgeText}" />
-                </Border>
-                <Border x:Name="SelectionChip" Visibility="Collapsed" CornerRadius="9" Padding="8,2,3,2" Margin="6,0,0,0"
-                        Background="{StaticResource HudButton}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE723;" FontSize="11"
-                                   Foreground="{StaticResource HudSecondary}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                        <TextBlock Text="已附上選取內容" FontSize="12" Foreground="{StaticResource HudText}" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource HudCircleButton}" Width="18" Height="18" FontSize="7" Background="Transparent"
-                                Content="&#xE711;" Margin="4,0,0,0" ToolTip="不要附上選取內容" Click="OnDetachSelectionClick" />
-                    </StackPanel>
-                </Border>
-                <Grid Width="112" Height="30" Margin="8,0">
-                    <StackPanel x:Name="Bars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBlock x:Name="ThinkingText" Text="Thinking" FontSize="14" FontWeight="SemiBold"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock.Foreground>
-                            <LinearGradientBrush x:Name="ThinkingBrush" StartPoint="0,0.5" EndPoint="1,0.5"
-                                                 MappingMode="RelativeToBoundingBox">
-                                <LinearGradientBrush.RelativeTransform>
-                                    <TranslateTransform x:Name="ThinkingShift" X="-1" />
-                                </LinearGradientBrush.RelativeTransform>
-                                <GradientStop Color="#80FFFFFF" Offset="0" />
-                                <GradientStop Color="#80FFFFFF" Offset="0.35" />
-                                <GradientStop Color="#FFFFFFFF" Offset="0.5" />
-                                <GradientStop Color="#80FFFFFF" Offset="0.65" />
-                                <GradientStop Color="#80FFFFFF" Offset="1" />
-                            </LinearGradientBrush>
-                        </TextBlock.Foreground>
-                    </TextBlock>
-                </Grid>
-                <Button x:Name="DoneButton" Style="{StaticResource HudCircleButton}" Content="&#xE73E;"
-                        Background="{StaticResource HudAccent}" ToolTip="完成" Click="OnDoneClick" />
-            </StackPanel>
-        </Border>
+        <!-- 口述中／處理中的膠囊（和 Mac 版相同的尺寸與排版）。和提示卡片疊在同一格、對齊底部中央，切換時交叉淡入淡出。
+             直接問有選取內容時，「已附上選取內容」是膠囊上方另一張小卡片。 -->
+        <StackPanel x:Name="Pill" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+            <Border x:Name="SelectionChip" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,0,0,6"
+                    Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}" BorderThickness="1"
+                    CornerRadius="14" Padding="10,4,4,4">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.3" />
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE723;" FontSize="11"
+                               Foreground="{StaticResource HudText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="已附上選取內容" FontSize="12" FontWeight="Medium" Foreground="{StaticResource HudText}" VerticalAlignment="Center" />
+                    <Button Style="{StaticResource HudCircleButton}" Width="16" Height="16" FontSize="7" Background="Transparent"
+                            Content="&#xE711;" Margin="6,0,0,0" ToolTip="這次不附上選取內容" Click="OnDetachSelectionClick" />
+                </StackPanel>
+            </Border>
 
-        <!-- 提示卡片 -->
+            <Border x:Name="PillBody" Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}"
+                    BorderThickness="1" CornerRadius="17" Height="34" HorizontalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.3" />
+                </Border.Effect>
+                <Grid>
+                    <!-- Thinking：一道亮帶由左往右掃過膠囊 -->
+                    <Border x:Name="ShimmerLayer" CornerRadius="16" Visibility="Collapsed">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                <LinearGradientBrush.RelativeTransform>
+                                    <TranslateTransform x:Name="ShimmerShift" X="-1" />
+                                </LinearGradientBrush.RelativeTransform>
+                                <GradientStop Color="#00FFFFFF" Offset="0.2" />
+                                <GradientStop Color="#33FFFFFF" Offset="0.5" />
+                                <GradientStop Color="#00FFFFFF" Offset="0.8" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="4,0">
+                        <Button x:Name="CancelButton" Style="{StaticResource HudCircleButton}" Content="&#xE711;"
+                                Background="#33FFFFFF" ToolTip="取消（Esc）" Click="OnCancelClick" />
+                        <!-- 直接問：「問答」標籤 -->
+                        <Border x:Name="AskBadge" Visibility="Collapsed" CornerRadius="8" Padding="6,1,6,2" Margin="8,0,0,0"
+                                Background="#8CCCFF" VerticalAlignment="Center">
+                            <TextBlock Text="問答" FontSize="11" FontWeight="SemiBold" Foreground="Black" />
+                        </Border>
+                        <Grid x:Name="WaveArea" Width="52" Height="18" Margin="8,0">
+                            <StackPanel x:Name="Bars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock x:Name="ThinkingText" Text="Thinking" FontSize="13" FontWeight="Medium" Foreground="#BFFFFFFF"
+                                   Margin="13,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Button x:Name="DoneButton" Style="{StaticResource HudCircleButton}" Content="&#xE73E;" FontSize="11"
+                                Background="White" Foreground="Black" ToolTip="完成" Click="OnDoneClick" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+
         <Border x:Name="Toast" Background="{StaticResource HudBg}" BorderBrush="{StaticResource HudBorder}"
                 BorderThickness="1" CornerRadius="14" Padding="14,10" MaxWidth="540" Visibility="Collapsed"
                 HorizontalAlignment="Center" VerticalAlignment="Bottom">

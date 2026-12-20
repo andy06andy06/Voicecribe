@@ -33,13 +33,16 @@ public partial class OverlayWindow : Window
     public const double MaxAnswerWidth = 900;
     private const double AnswerWidthRatio = 0.45;
 
+    // 波形和 Mac 版相同：13 條、寬 52、高 18；中間的條比較高，左右對稱遞減；沒有聲音時是一排淡淡的點。
     private const int BarCount = 13;
-    private const double BarWidth = 4;
-    private const double BarGap = 4;
+    private const double BarWidth = 2;
+    private const double BarGap = 2;
     private const double MinBarHeight = 4;
-    private const double MaxBarHeight = 26;
-    private const double SilenceLevel = 0.04;
-    private static readonly double[] BarShape = [0.45, 0.55, 0.7, 0.8, 0.9, 0.95, 1, 0.95, 0.9, 0.8, 0.7, 0.55, 0.45];
+    private const double MaxBarHeight = 18;
+    private const double DotSize = 2;
+    private const double SilenceLevel = 0.06;
+    private static readonly double[] BarShape = Enumerable.Range(0, BarCount)
+        .Select(i => 0.35 + 0.65 * Math.Sin((double)i / (BarCount - 1) * Math.PI)).ToArray();
 
     private readonly Border[] _bars = new Border[BarCount];
     private readonly double[] _history = new double[BarCount];
@@ -70,7 +73,7 @@ public partial class OverlayWindow : Window
             _bars[i] = new Border
             {
                 Width = BarWidth,
-                Height = MinBarHeight,
+                Height = DotSize,
                 CornerRadius = new CornerRadius(BarWidth / 2),
                 Background = Brushes.White,
                 Margin = new Thickness(i == 0 ? 0 : BarGap, 0, 0, 0),
@@ -142,8 +145,10 @@ public partial class OverlayWindow : Window
         _smoothedLevel = 0;
         UpdateBars();
         Motion.Set(Bars, OpacityProperty, 1);
-        Bars.Visibility = Visibility.Visible;
+        WaveArea.Visibility = Visibility.Visible;
         ThinkingText.Visibility = Visibility.Collapsed;
+        ShimmerLayer.Visibility = Visibility.Collapsed;
+        CancelButton.Visibility = Visibility.Visible;
         Motion.Set(DoneButton, OpacityProperty, 1);
         DoneButton.Visibility = Visibility.Visible;
         ClearPillWidth();
@@ -158,36 +163,47 @@ public partial class OverlayWindow : Window
     {
         StopToast();
         _waveTimer.Stop();
-        bool morph = IsVisible && !_hiding && Pill.Visibility == Visibility.Visible && Bars.Visibility == Visibility.Visible;
+        bool morph = IsVisible && !_hiding && Pill.Visibility == Visibility.Visible && WaveArea.Visibility == Visibility.Visible;
+        // Thinking 和 Mac 版一樣只有文字（Esc 照樣可以取消），一道亮帶由左往右掃過膠囊
+        double from = PillBody.ActualWidth;
+        SelectionChip.Visibility = Visibility.Collapsed;
+        WaveArea.Visibility = Visibility.Collapsed;
+        CancelButton.Visibility = Visibility.Collapsed;
+        DoneButton.Visibility = Visibility.Collapsed;
+        ThinkingText.Visibility = Visibility.Visible;
+        ShimmerLayer.Visibility = Visibility.Visible;
         if (morph)
         {
-            // 口述中 → Thinking：波形淡出、文字淡入，✓ 淡出，膠囊寬度縮短
-            double from = Pill.ActualWidth;
-            SelectionChip.Visibility = Visibility.Collapsed;
-            Bars.Visibility = Visibility.Collapsed;
-            ThinkingText.Visibility = Visibility.Visible;
-            DoneButton.Visibility = Visibility.Collapsed;
-            Pill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double to = Pill.DesiredSize.Width;
+            // 口述中 → Thinking：按鈕和波形換成文字，膠囊寬度縮短
+            PillBody.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double to = PillBody.DesiredSize.Width;
             Motion.Animate(ThinkingText, OpacityProperty, 1, Motion.Standard, from: 0);
             AnimatePillWidth(from, to);
         }
         else
         {
-            SelectionChip.Visibility = Visibility.Collapsed;
-            Bars.Visibility = Visibility.Collapsed;
-            ThinkingText.Visibility = Visibility.Visible;
             Motion.Set(ThinkingText, OpacityProperty, 1);
-            DoneButton.Visibility = Visibility.Collapsed;
             ClearPillWidth();
             Present(Pill);
         }
 
-        var animation = new DoubleAnimation(-1, 1, TimeSpan.FromSeconds(1.4)) { RepeatBehavior = RepeatBehavior.Forever };
-        Storyboard.SetTarget(animation, ThinkingText);
-        Storyboard.SetTargetProperty(animation, new PropertyPath("Foreground.RelativeTransform.X"));
         _thinking = new Storyboard();
-        _thinking.Children.Add(animation);
+        if (Motion.Enabled)
+        {
+            var sweep = new DoubleAnimation(-1, 1, TimeSpan.FromSeconds(1.4)) { RepeatBehavior = RepeatBehavior.Forever };
+            Storyboard.SetTarget(sweep, ShimmerLayer);
+            Storyboard.SetTargetProperty(sweep, new PropertyPath("Background.RelativeTransform.X"));
+            _thinking.Children.Add(sweep);
+        }
+        else
+        {
+            // 減少動態效果：亮帶停在中間，整層緩慢明暗呼吸
+            ShimmerShift.X = 0;
+            var breathe = new DoubleAnimation(0.3, 0.7, TimeSpan.FromSeconds(0.7)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+            Storyboard.SetTarget(breathe, ShimmerLayer);
+            Storyboard.SetTargetProperty(breathe, new PropertyPath(OpacityProperty));
+            _thinking.Children.Add(breathe);
+        }
         _thinking.Begin();
     }
 
@@ -439,13 +455,13 @@ public partial class OverlayWindow : Window
         {
             if (token == _transition) ClearPillWidth();
         };
-        Pill.BeginAnimation(WidthProperty, animation);
+        PillBody.BeginAnimation(WidthProperty, animation);
     }
 
     private void ClearPillWidth()
     {
-        Pill.BeginAnimation(WidthProperty, null);
-        Pill.Width = double.NaN;
+        PillBody.BeginAnimation(WidthProperty, null);
+        PillBody.Width = double.NaN;
     }
 
     private void StartCountdown(TimeSpan? duration)
@@ -477,6 +493,7 @@ public partial class OverlayWindow : Window
     {
         _thinking?.Stop();
         _thinking = null;
+        Motion.Set(ShimmerLayer, OpacityProperty, 1);
     }
 
     // ---- 波形 ----
@@ -492,12 +509,14 @@ public partial class OverlayWindow : Window
         for (int i = 0; i < BarCount; i++)
         {
             double value = _history[i];
-            double target = value < SilenceLevel
-                ? MinBarHeight
-                : MinBarHeight + (MaxBarHeight - MinBarHeight) * Math.Min(1, value * 1.3) * BarShape[i];
+            bool silent = value < SilenceLevel;
+            double target = silent
+                ? DotSize
+                : Math.Max(MinBarHeight, MaxBarHeight * Math.Min(1, value * BarShape[i] * 1.3));
             // 每一格往目標高度靠近一段，高度變化比較平順，不會一格一格跳
             _shown[i] = _shown[i] <= 0 ? target : _shown[i] + (target - _shown[i]) * 0.6;
             _bars[i].Height = _shown[i];
+            _bars[i].Opacity = silent ? 0.55 : 1;
         }
     }
 
