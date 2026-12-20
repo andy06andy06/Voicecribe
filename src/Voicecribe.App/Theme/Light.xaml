@@ -49,6 +49,15 @@
         <GradientStop Color="#F6F6F8" Offset="0.55" />
         <GradientStop Color="#EBEBEE" Offset="1" />
     </RadialGradientBrush>
+    <!-- 浮動卡片的玻璃質感（模擬 Liquid Glass）：半透明底色上亮下暗，邊框上緣亮、往下淡掉 -->
+    <LinearGradientBrush x:Key="GlassCardBg" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#F2FFFFFF" Offset="0" />
+        <GradientStop Color="#D1F4F4F7" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GlassCardBorder" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFFFFFFF" Offset="0" />
+        <GradientStop Color="#1F000000" Offset="1" />
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="SidebarPanelBg" Color="#EEEEF1" />
     <SolidColorBrush x:Key="SidebarPanelBorder" Color="#0F000000" />
     <SolidColorBrush x:Key="HeroBg" Color="#FFFFFF" />

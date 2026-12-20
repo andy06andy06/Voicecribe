@@ -67,9 +67,9 @@
         <Border x:Name="UpdateCard" Grid.Column="1" Panel.ZIndex="5" Visibility="Collapsed"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,20" Width="360"
                 Padding="16,14" CornerRadius="14" BorderThickness="1"
-                Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}">
+                Background="{DynamicResource GlassCardBg}" BorderBrush="{DynamicResource GlassCardBorder}">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.28" />
+                <DropShadowEffect BlurRadius="28" ShadowDepth="8" Direction="270" Opacity="0.22" />
             </Border.Effect>
             <Grid>
                 <Grid.ColumnDefinitions>
