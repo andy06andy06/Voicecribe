@@ -9,16 +9,8 @@
         FontFamily="{StaticResource UiFont}" FontSize="13"
         UseLayoutRounding="True">
     <Window.Resources>
-        <!-- 玻璃質感（模擬 Liquid Glass）：半透明深色，上緣略亮；邊框上緣亮、往下淡掉。
-             底色保持夠深，白字和波形在任何背景上都看得清楚。 -->
-        <LinearGradientBrush x:Key="HudBg" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#E0343438" Offset="0" />
-            <GradientStop Color="#E6141416" Offset="1" />
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="HudBorder" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#73FFFFFF" Offset="0" />
-            <GradientStop Color="#14FFFFFF" Offset="1" />
-        </LinearGradientBrush>
+        <SolidColorBrush x:Key="HudBg" Color="#F2161616" />
+        <SolidColorBrush x:Key="HudBorder" Color="#33FFFFFF" />
         <SolidColorBrush x:Key="HudText" Color="#FFFFFFFF" />
         <SolidColorBrush x:Key="HudSecondary" Color="#B3FFFFFF" />
         <SolidColorBrush x:Key="HudButton" Color="#26FFFFFF" />

@@ -15,7 +15,6 @@ public static class WhatsNew
     [
         new(new Version(1, 1, 0),
         [
-            new("玻璃質感", "口述膠囊和更新卡片換上半透明的玻璃外觀。"),
             new("膠囊和 Mac 一致", "口述時的膠囊改成和 Mac 版相同的設計。"),
         ]),
         new(new Version(1, 0, 10),
