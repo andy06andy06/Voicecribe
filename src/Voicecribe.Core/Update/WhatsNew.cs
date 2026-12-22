@@ -13,6 +13,10 @@ public static class WhatsNew
     /// <summary>新的在前面。</summary>
     public static readonly IReadOnlyList<Release> Releases =
     [
+        new(new Version(1, 1, 1),
+        [
+            new("回到原本外觀", "口述膠囊和更新卡片改回原本的底色。"),
+        ]),
         new(new Version(1, 1, 0),
         [
             new("膠囊和 Mac 一致", "口述時的膠囊改成和 Mac 版相同的設計。"),
