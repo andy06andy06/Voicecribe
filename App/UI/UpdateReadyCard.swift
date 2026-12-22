@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// 新版下載好之後，顯示在主視窗右下角的小卡片：按「立即更新」就安裝並重新開啟。
-/// macOS 26 是 Liquid Glass 外框。
 /// 沒有關閉按鈕；裝好（或下載的新版失效）之前都會留著。
 struct UpdateReadyCard: View {
     @EnvironmentObject var updater: AutoUpdater
@@ -43,25 +42,12 @@ struct UpdateReadyCard: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(width: 340)
-        .modifier(CardChrome(palette: palette, colorScheme: colorScheme))
+        .background(palette.hero, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.heroBorder)
+        )
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.4 : 0.12), radius: 16, y: 6)
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// 卡片外框：macOS 26 用 Liquid Glass，之前的系統用不透明卡片加邊框和陰影。
-private struct CardChrome: ViewModifier {
-    let palette: Palette
-    let colorScheme: ColorScheme
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            content
-                .background(palette.hero, in: shape)
-                .overlay(shape.strokeBorder(palette.heroBorder))
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.4 : 0.12), radius: 16, y: 6)
-        }
     }
 }
