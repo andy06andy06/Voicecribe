@@ -57,6 +57,12 @@
     <SolidColorBrush x:Key="HeroAccent" Color="#2F6FE8" />
     <SolidColorBrush x:Key="BadgeBg" Color="#1F2F6FE8" />
     <SolidColorBrush x:Key="BadgeText" Color="#1F56C4" />
+    <!-- 聖誕期間（12/20–12/26）首頁標題旁的「聖誕快樂」小標籤 -->
+    <SolidColorBrush x:Key="HolidayTagBg" Color="#FCEDEB" />
+    <SolidColorBrush x:Key="HolidayTagText" Color="#A8342A" />
+    <SolidColorBrush x:Key="HolidayTree" Color="#2E7D5B" />
+    <SolidColorBrush x:Key="HolidayTrunk" Color="#8B5E3C" />
+    <SolidColorBrush x:Key="HolidayStar" Color="#D4A24C" />
     <SolidColorBrush x:Key="KeyCapBg" Color="#FFFFFF" />
     <SolidColorBrush x:Key="KeyCapBorder" Color="#24000000" />
     <SolidColorBrush x:Key="KeyCapShadow" Color="#1F000000" />

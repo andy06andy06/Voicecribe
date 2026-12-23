@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Voicecribe.App.Controls;
 using Voicecribe.App.Theme;
 using Voicecribe.Core.Context;
 using Voicecribe.Core.Stats;
@@ -178,7 +179,17 @@ public sealed class HomeDashboard : StackPanel
         Place(grid, left, 0);
         Place(grid, aside, 2);
 
-        var hero = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Child = grid };
+        // 聖誕期間：淺色外觀飄小雪、深色外觀掛小燈串（分享圖片不加）
+        UIElement content = grid;
+        if (!_exporting && Festive.Christmas)
+        {
+            var layered = new Grid();
+            layered.Children.Add(grid);
+            layered.Children.Add(new HeroHolidayDecoration(cornerRadius: 17));
+            content = layered;
+        }
+
+        var hero = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Child = content };
         hero.SetResourceReference(Border.BackgroundProperty, "HeroBg");
         hero.SetResourceReference(Border.BorderBrushProperty, "HeroBorder");
         return hero;

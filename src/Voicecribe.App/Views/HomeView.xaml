@@ -13,7 +13,24 @@
                             <TextBlock Text="分享" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="首頁" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="首頁" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+                        <!-- 聖誕期間（12/20–12/26）才出現 -->
+                        <Border x:Name="HolidayTag" Visibility="Collapsed" Margin="12,0,0,0" VerticalAlignment="Center"
+                                CornerRadius="11" Padding="8,3,10,3" Background="{DynamicResource HolidayTagBg}"
+                                AutomationProperties.Name="聖誕快樂">
+                            <StackPanel Orientation="Horizontal">
+                                <Canvas Width="14" Height="16" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Path Data="M7 2 L10.5 6 L8.8 6 L12 10 L9.8 10 L12.8 14 L1.2 14 L4.2 10 L2 10 L5.2 6 L3.5 6 Z"
+                                          Fill="{DynamicResource HolidayTree}" />
+                                    <Rectangle Canvas.Left="6.1" Canvas.Top="14" Width="1.8" Height="2" Fill="{DynamicResource HolidayTrunk}" />
+                                    <Ellipse Canvas.Left="5.5" Canvas.Top="0.3" Width="3" Height="3" Fill="{DynamicResource HolidayStar}" />
+                                </Canvas>
+                                <TextBlock Text="聖誕快樂" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource HolidayTagText}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </DockPanel>
 
                 <ContentControl x:Name="DashboardHost" Margin="0,20,0,0" Focusable="False" />

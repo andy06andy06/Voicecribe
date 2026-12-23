@@ -3,12 +3,14 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using Voicecribe.App.Theme;
 
 namespace Voicecribe.App.Controls;
 
 /// <summary>
 /// 開啟 App 時蓋在主視窗上的開場動畫（不到 1 秒）：App 圖示的主體（音波＋文字線，不含深色底）淡入，
 /// 左邊四條音波從左到右依序伸縮一輪，接著整層淡出露出首頁。
+/// 聖誕期間（12/20–12/26）音波換成紅、金、綠，最高那條戴一頂小聖誕帽，帽子跟著那條音波上下。
 /// 平常是隱藏的；系統關閉動畫效果時不播。
 /// </summary>
 public sealed class LaunchSplash : Grid
@@ -16,7 +18,8 @@ public sealed class LaunchSplash : Grid
     /// <summary>主體的寬度；高度依畫布的比例。</summary>
     private const double IconWidth = 150;
     private const double GlyphWidth = 292;
-    private const double CanvasHeight = 300;
+    /// <summary>上下各多留 85 給拉長的音波和聖誕帽。</summary>
+    private const double CanvasHeight = 380;
     private const double Padding = (CanvasHeight - 210) / 2;
     private const double OriginX = 110;
     private const double OriginY = 150;
@@ -29,6 +32,14 @@ public sealed class LaunchSplash : Grid
     private readonly Viewbox _icon;
     private readonly ScaleTransform _iconScale = new(1, 1);
     private readonly List<ScaleTransform> _barScales = [];
+    private readonly List<Rectangle> _bars = [];
+    /// <summary>平常的藍色漸層（每條各一個，對齊整個主體的高度）。</summary>
+    private readonly List<Brush> _gradients = [];
+    /// <summary>聖誕帽：戴在第三條（最高的）音波上。</summary>
+    private readonly Canvas _hat = new() { Visibility = Visibility.Collapsed };
+    private readonly Path _hatBody = new();
+    private readonly TranslateTransform _hatShift = new();
+    private const int HatBar = 2;
 
     public LaunchSplash()
     {
@@ -36,7 +47,7 @@ public sealed class LaunchSplash : Grid
         SetResourceReference(BackgroundProperty, "FocusBg");
 
         // 座標和 AppGlyph 相同（512 × 512 的圖示中，主體在 (110, 150) 起、292 × 210 的範圍），
-        // 上下各多留 Padding 給拉長的音波。
+        // 上下各多留 Padding 給拉長的音波和聖誕帽。
         var canvas = new Canvas { Width = GlyphWidth, Height = CanvasHeight };
 
         // 四條音波：漸層對齊整個主體的高度，而不是每一條自己的高度
@@ -55,8 +66,13 @@ public sealed class LaunchSplash : Grid
             bar.RenderTransformOrigin = new Point(0.5, 0.5);
             bar.RenderTransform = scale;
             _barScales.Add(scale);
+            _bars.Add(bar);
+            _gradients.Add(brush);
             canvas.Children.Add(bar);
         }
+
+        BuildHat();
+        canvas.Children.Add(_hat);
 
         // 三條文字線：顏色跟著主題（淺色時是深灰）
         foreach (var (y, w, key) in new[] { (196.0, 116.0, "GlyphLine1"), (245, 96, "GlyphLine2"), (294, 65, "GlyphLine3") })
@@ -84,6 +100,7 @@ public sealed class LaunchSplash : Grid
     public void Prepare()
     {
         if (!SystemParameters.ClientAreaAnimation) return;
+        ApplySeason();
         Visibility = Visibility.Visible;
         Opacity = 1;
         _icon.Opacity = 0;
@@ -107,6 +124,15 @@ public sealed class LaunchSplash : Grid
             _barScales[i].BeginAnimation(ScaleTransform.ScaleYProperty, wave);
         }
 
+        // 帽子跟著最高那條音波的上緣移動：音波以中心縮放，上緣移動 -(高度 / 2) × (縮放 - 1)
+        if (_hat.Visibility == Visibility.Visible)
+        {
+            double half = Bars[HatBar].H / 2;
+            var follow = Keys(0.10 + HatBar * 0.07, (0, 0), (0.10, -half * 0.35), (0.21, half * 0.38), (0.32, 0));
+            follow.FillBehavior = FillBehavior.Stop;
+            _hatShift.BeginAnimation(TranslateTransform.YProperty, follow);
+        }
+
         var fade = Keys(0, (0, 1), (0.70, 1), (0.95, 0));
         fade.Completed += (_, _) => Finish();
         BeginAnimation(OpacityProperty, fade);
@@ -119,23 +145,65 @@ public sealed class LaunchSplash : Grid
         _icon.BeginAnimation(OpacityProperty, null);
         _iconScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         _iconScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        _hatShift.BeginAnimation(TranslateTransform.YProperty, null);
         Opacity = 1;
         _icon.Opacity = 1;
+    }
+
+    /// <summary>依今天的日期和目前的外觀，決定音波的顏色和要不要戴帽子。</summary>
+    private void ApplySeason()
+    {
+        bool festive = Festive.Christmas;
+        bool dark = ThemeManager.IsDark;
+        var colors = Festive.SplashBars(dark);
+        for (int i = 0; i < _bars.Count; i++)
+            _bars[i].Fill = festive ? Festive.Brush(colors[i]) : _gradients[i];
+        _hatBody.Fill = Festive.Brush(Festive.HatRed(dark));
+        _hat.Visibility = festive ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>聖誕帽（圖示座標）：紅色帽身、白色帽緣和毛球。</summary>
+    private void BuildHat()
+    {
+        double dx = -OriginX, dy = -OriginY + Padding;
+        var body = new PathGeometry();
+        var figure = new PathFigure { StartPoint = new Point(188 + dx, 152 + dy), IsClosed = true, IsFilled = true };
+        figure.Segments.Add(new BezierSegment(new Point(192 + dx, 134 + dy), new Point(204 + dx, 124 + dy), new Point(222 + dx, 126 + dy), true));
+        figure.Segments.Add(new BezierSegment(new Point(214 + dx, 132 + dy), new Point(212 + dx, 142 + dy), new Point(213 + dx, 152 + dy), true));
+        body.Figures.Add(figure);
+        body.Freeze();
+        _hatBody.Data = body;
+        _hat.Children.Add(_hatBody);
+
+        var white = Festive.Brush(Colors.White);
+        var edge = Festive.Brush(Festive.Hex(0xE4E4E8));
+        var brim = new Rectangle { Width = 31, Height = 9, RadiusX = 4.5, RadiusY = 4.5, Fill = white, Stroke = edge, StrokeThickness = 1.5 };
+        Canvas.SetLeft(brim, 185 + dx);
+        Canvas.SetTop(brim, 147 + dy);
+        _hat.Children.Add(brim);
+        var pompom = new Ellipse { Width = 11, Height = 11, Fill = white, Stroke = edge, StrokeThickness = 1.5 };
+        Canvas.SetLeft(pompom, 223 - 5.5 + dx);
+        Canvas.SetTop(pompom, 126 - 5.5 + dy);
+        _hat.Children.Add(pompom);
+        _hat.RenderTransform = _hatShift;
     }
 
     /// <summary>測試用：顯示靜止的開場畫面（音波拉長的那一刻）。</summary>
     internal void ShowForTesting()
     {
+        ApplySeason();
         Visibility = Visibility.Visible;
         Opacity = 1;
         _icon.Opacity = 1;
         _barScales[1].ScaleY = 1.35;
-        _barScales[2].ScaleY = 0.8;
+        _barScales[HatBar].ScaleY = 0.8;
+        _hatShift.Y = Bars[HatBar].H / 2 * 0.2;
     }
 
     internal void HideForTesting()
     {
         foreach (var scale in _barScales) scale.ScaleY = 1;
+        _hatShift.Y = 0;
         Visibility = Visibility.Collapsed;
     }
 

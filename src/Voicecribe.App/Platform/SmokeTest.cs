@@ -33,6 +33,8 @@ public static class SmokeTest
         int failures = 0;
         // 截圖要的是最後的畫面：動畫直接跳到結果
         Motion.Instant = true;
+        // 一般截圖不受今天日期影響；聖誕裝飾另外截
+        Festive.Override = false;
         Directory.CreateDirectory(outputDirectory);
         string reportPath = Path.Combine(outputDirectory, "report.txt");
         _reportPath = reportPath;
@@ -116,6 +118,17 @@ public static class SmokeTest
                             s.Main.Splash.ShowForTesting();
                             Capture(s.Main, Path.Combine(outputDirectory, $"launch-splash-{suffix}.png"));
                             s.Main.Splash.HideForTesting();
+                            if (s.Main.PageHost.Content is HomeView home)
+                            {
+                                Festive.Override = true;
+                                home.RefreshForTesting();
+                                Capture(s.Main, Path.Combine(outputDirectory, $"main-home-christmas-{suffix}.png"));
+                                s.Main.Splash.ShowForTesting();
+                                Capture(s.Main, Path.Combine(outputDirectory, $"launch-splash-christmas-{suffix}.png"));
+                                s.Main.Splash.HideForTesting();
+                                Festive.Override = false;
+                                home.RefreshForTesting();
+                            }
                             if (s.Updater is { } updater)
                             {
                                 updater.SetForTesting(UpdatePhase.Ready, new Version(1, 0, 10));

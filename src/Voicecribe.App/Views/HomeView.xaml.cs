@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using Voicecribe.App.Controls;
 using Voicecribe.App.Platform;
 
 namespace Voicecribe.App.Views;
@@ -59,8 +60,12 @@ public partial class HomeView : UserControl
     {
         _dirty = false;
         _builtOn = DateTime.Today;
+        HolidayTag.Visibility = Festive.Christmas ? Visibility.Visible : Visibility.Collapsed;
         _dashboard.Refresh();
     }
+
+    /// <summary>截圖測試用：馬上重畫（例如切換節日裝飾之後）。</summary>
+    internal void RefreshForTesting() => Refresh();
 
     // ---- 分享 ----
 
