@@ -17,6 +17,9 @@ public static class Notifications
     public const string AppId = "Voicecribe.App";
     private const string RegistryPath = @"Software\Classes\AppUserModelId\" + AppId;
 
+    /// <summary>上一次顯示失敗的原因（測試用）。</summary>
+    internal static string? LastFailure { get; private set; }
+
     public static bool TryShow(string title, string text)
     {
         try
@@ -31,6 +34,7 @@ public static class Notifications
             var notifier = ToastNotificationManager.CreateToastNotifier(AppId);
             if (notifier.Setting != NotificationSetting.Enabled)
             {
+                LastFailure = "setting = " + notifier.Setting;
                 Log.Info($"Windows 通知未啟用（{notifier.Setting}），改用系統匣通知");
                 return false;
             }
@@ -39,6 +43,7 @@ public static class Notifications
         }
         catch (Exception ex)
         {
+            LastFailure = $"{ex.GetType().Name}: {ex.Message}";
             Log.Error("無法顯示 Windows 通知", ex);
             return false;
         }
