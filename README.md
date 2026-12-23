@@ -57,6 +57,8 @@ App 沒有經過 Apple 公證，第一次打開會顯示「無法打開」。允
 
 安裝程式沒有程式碼簽章。按「**其他資訊**」，再按「**仍要執行**」。
 
+防毒軟體把 Voicecribe 當成可疑程式時：Voicecribe 會監聽口述快捷鍵、模擬貼上，這些動作和部分惡意程式相似，沒有簽章的程式比較容易被誤判。可以在防毒軟體裡把 Voicecribe 加入允許清單；用 Microsoft Defender 的話，也可以到 [Microsoft 的檔案提交網站](https://www.microsoft.com/en-us/wdsi/filesubmission) 回報誤判。
+
 </details>
 
 ## 使用
