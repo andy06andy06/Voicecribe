@@ -13,6 +13,12 @@ public static class WhatsNew
     /// <summary>新的在前面。</summary>
     public static readonly IReadOnlyList<Release> Releases =
     [
+        new(new Version(1, 1, 2),
+        [
+            new("聖誕小裝飾", "12/20 到 12/26，首頁和開場動畫換上節日的樣子。"),
+            new("看得到進度", "處理時膠囊會顯示「轉文字中」或「整理中」。"),
+            new("開得更快", "改成預先編譯，啟動更快；開始功能表也找得到。"),
+        ]),
         new(new Version(1, 1, 1),
         [
             new("回到原本外觀", "口述膠囊和更新卡片改回原本的底色。"),
