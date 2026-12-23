@@ -222,7 +222,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// 伺服器位址欄位空著時顯示的範例。
     public static let endpointPlaceholder = "https://litellm.example.com"
     public static let defaultLLMModel = "qwen4"
-    /// 舊版的預設伺服器位址。讀到這些值時改成新的預設，使用者自己改過的值不動。
+    /// 0.x 版的預設伺服器位址。從舊版的設定檔讀到這些值時改成新的預設，使用者自己填的值不動。
     public static let legacySTTEndpoint = "http://localhost:8000"
     public static let legacyLLMEndpoint = "http://localhost:8001"
 
@@ -231,7 +231,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     /// 直接問的預設指示。
     public static let defaultAskSystemPrompt = "你是簡潔的助理。一律使用繁體中文（台灣用語）回答，除非使用者要求其他語言。回答精簡，必要時用條列。"
-    /// 舊版的預設模型名稱。讀到這個值時改成 `defaultSTTModel`，使用者自訂的名稱不動。
+    /// 0.x 版的預設模型名稱。從舊版的設定檔讀到這個值時改成 `defaultSTTModel`，使用者自訂的名稱不動。
     public static let legacySTTModel = "CohereLabs/cohere-transcribe-03-2026"
 
     /// 預設的潤飾指示。語音轉文字已經用 transcript_mode=clean 刪掉語助詞、重複和改口，
@@ -307,6 +307,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case dictationHotkeys, askHotkeys, hotkey, microphoneDeviceUID, maxRecordingSeconds, interactionSounds, muteWhileDictating
         case appearance, showInDock, showInMenuBar, restoreClipboard, launchAtLogin, onboardingCompleted, historyRetention, typingWPM, autoUpdate
         case lastSeenVersion
+        // 只有 0.x 版的設定檔有這個欄位（Mock 模式在 1.0.0 移除），用來判斷舊預設值是不是從舊版留下來的；不會再寫出去。
+        case sttUseMock
     }
 
     public init(from decoder: Decoder) throws {
@@ -315,17 +317,20 @@ public struct AppSettings: Codable, Equatable, Sendable {
         func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
             ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
         }
+        // 舊版的預設值改成新的預設。只轉換舊版的設定檔：同樣的值在新版是使用者自己填的
+        // （伺服器跑在同一台電腦），不能清掉。
+        let fromOldVersion = c.contains(.sttUseMock)
         let sttURL = value(.sttEndpoint, d.sttEndpoint)
-        sttEndpoint = sttURL == Self.legacySTTEndpoint ? Self.defaultSTTEndpoint : sttURL
+        sttEndpoint = fromOldVersion && sttURL == Self.legacySTTEndpoint ? Self.defaultSTTEndpoint : sttURL
         let model = value(.sttModel, d.sttModel)
-        sttModel = model == Self.legacySTTModel || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        sttModel = (fromOldVersion && model == Self.legacySTTModel) || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? Self.defaultSTTModel
             : model
         sttAPIKey = value(.sttAPIKey, d.sttAPIKey)
         language = value(.language, d.language)
         convertToTraditional = value(.convertToTraditional, d.convertToTraditional)
         let llmURL = value(.llmEndpoint, d.llmEndpoint)
-        llmEndpoint = llmURL == Self.legacyLLMEndpoint ? Self.defaultLLMEndpoint : llmURL
+        llmEndpoint = fromOldVersion && llmURL == Self.legacyLLMEndpoint ? Self.defaultLLMEndpoint : llmURL
         let llmName = value(.llmModel, d.llmModel)
         llmModel = llmName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultLLMModel : llmName
         llmAPIKey = value(.llmAPIKey, d.llmAPIKey)

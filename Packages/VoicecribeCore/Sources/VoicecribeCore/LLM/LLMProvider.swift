@@ -17,6 +17,8 @@ public struct ChatRequest: Sendable, Equatable {
 public enum LLMError: Error, LocalizedError, Equatable {
     case invalidEndpoint(String)
     case server(status: Int, message: String)
+    /// HTTP 是 200，但伺服器在串流裡回報錯誤（例如產生到一半記憶體不足）。
+    case streamError(String)
     case emptyResponse
     case timedOut(seconds: Int)
     case connection(String)
@@ -30,6 +32,8 @@ public enum LLMError: Error, LocalizedError, Equatable {
             return "文字模型伺服器位址無效：\(s)"
         case .server(let status, let message):
             return "文字模型伺服器錯誤（\(status)）：\(message)"
+        case .streamError(let message):
+            return "文字模型伺服器回報錯誤：\(message)"
         case .emptyResponse:
             return "文字模型伺服器的回應無法解析。"
         case .timedOut(let seconds):
@@ -60,14 +64,27 @@ public enum AskPrompt {
         if context.count > selectionLimit {
             context = String(context.prefix(selectionLimit)) + "（已截斷）"
         }
-        return "以下是我選取的內容：\n```\n\(context)\n```\n\n\(question)"
+        let marks = fence(for: context)
+        return "以下是我選取的內容：\n\(marks)\n\(context)\n\(marks)\n\n\(question)"
+    }
+
+    /// 圍欄要比內容裡最長的一串 ` 還長，模型才分得清選取的內容到哪裡結束。
+    private static func fence(for text: String) -> String {
+        var longest = 0
+        var run = 0
+        for character in text {
+            run = character == "`" ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        return String(repeating: "`", count: max(3, longest + 1))
     }
 }
 
-/// Server-Sent Events 的一個事件：一段新文字，或串流結束。
+/// Server-Sent Events 的一個事件：一段新文字、串流結束，或伺服器回報的錯誤。
 public enum SSEEvent: Equatable, Sendable {
     case delta(String)
     case done
+    case error(String)
 }
 
 /// 解析 chat completions 的串流回應（`data: {...}` 每行一則，`data: [DONE]` 結束）。
@@ -102,10 +119,42 @@ public struct SSEParser {
         guard line.hasPrefix("data:") else { return nil }
         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
         if payload == "[DONE]" { return .done }
+        if let message = errorMessage(in: payload) { return .error(message) }
         guard let chunk = try? JSONDecoder().decode(Chunk.self, from: Data(payload.utf8)),
               let content = chunk.choices.first?.delta?.content,
               !content.isEmpty else { return nil }
         return .delta(content)
+    }
+
+    /// 錯誤的幾種寫法：`{"error":{"message":"…"}}`、`{"error":"…"}`、`{"object":"error","message":"…"}`。
+    /// 不是錯誤時回傳 nil。
+    private static func errorMessage(in payload: String) -> String? {
+        // 絕大多數是一般的文字片段，先用字串比對排除，不用每段都解析兩次
+        guard payload.contains("\"error\""),
+              let root = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else { return nil }
+        if let error = root["error"] as? [String: Any] { return error["message"] as? String ?? payload }
+        if let error = root["error"] as? String { return error }
+        if root["object"] as? String == "error" { return root["message"] as? String ?? payload }
+        return nil
+    }
+}
+
+/// 推理模型（例如 Qwen3、DeepSeek-R1）的伺服器沒有設定 reasoning parser 時，思考過程會用
+/// `<think>…</think>` 夾在回應前面。這裡把它拿掉，只留下答案。
+public enum ReasoningText {
+    private static let openTag = "<think>"
+    private static let closeTag = "</think>"
+
+    /// 只處理放在最前面的思考過程，內文提到這個標籤時不動。還沒思考完時回傳空字串。
+    public static func strip(_ text: String) -> String {
+        if text.drop(while: \.isWhitespace).hasPrefix(openTag) {
+            guard let close = text.range(of: closeTag) else { return "" }
+            return text[close.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        // 有些模型的 chat template 已經先放了 <think>，回應裡只看得到自成一行的 </think>
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard let end = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == closeTag }) else { return text }
+        return lines[(end + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -148,9 +197,9 @@ public enum PolishPrompt {
         "\(openTag)\n\(transcript)\n\(closeTag)"
     }
 
-    /// 清理模型的回應：去頭尾空白；整段被標籤包住時去掉標籤。結果是空的就回傳 nil（改用原文）。
+    /// 清理模型的回應：去掉思考過程和頭尾空白；整段被標籤包住時去掉標籤。結果是空的就回傳 nil（改用原文）。
     public static func clean(_ response: String) -> String? {
-        var text = response.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = ReasoningText.strip(response).trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix(openTag), text.hasSuffix(closeTag), text.count >= openTag.count + closeTag.count {
             text = String(text.dropFirst(openTag.count).dropLast(closeTag.count))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -239,7 +288,7 @@ public struct ChatCompletionsProvider: LLMProvider {
         } else {
             trimmed += "/v1/chat/completions"
         }
-        guard let url = URL(string: trimmed), let scheme = url.scheme, ["http", "https"].contains(scheme), url.host != nil else {
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
             throw LLMError.invalidEndpoint(endpoint)
         }
         return url
@@ -314,7 +363,7 @@ public struct ChatCompletionsProvider: LLMProvider {
                 do {
                     var parser = SSEParser()
                     var received = false
-                    func handle(_ events: [SSEEvent]) -> Bool {
+                    func handle(_ events: [SSEEvent]) throws -> Bool {
                         for event in events {
                             switch event {
                             case .delta(let text):
@@ -322,6 +371,8 @@ public struct ChatCompletionsProvider: LLMProvider {
                                 continuation.yield(text)
                             case .done:
                                 return true
+                            case .error(let message):
+                                throw LLMError.streamError(message)
                             }
                         }
                         return false
@@ -330,7 +381,7 @@ public struct ChatCompletionsProvider: LLMProvider {
                     // Linux 的 Foundation 沒有 bytes(for:)：整包收完再解析，只為了能編譯與測試。
                     let (data, response) = try await URLSession.shared.data(for: urlRequest)
                     try Self.check(response, body: data)
-                    _ = handle(parser.feed(data))
+                    _ = try handle(parser.feed(data))
                     #else
                     let (bytes, response) = try await URLSession.shared.bytes(for: urlRequest)
                     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -347,12 +398,12 @@ public struct ChatCompletionsProvider: LLMProvider {
                         pending.append(byte)
                         // 一行結束才交給 parser，避免每個位元組都解析一次。
                         if byte == UInt8(ascii: "\n") {
-                            finished = handle(parser.feed(pending))
+                            finished = try handle(parser.feed(pending))
                             pending.removeAll(keepingCapacity: true)
                             if finished { break }
                         }
                     }
-                    if !finished, !pending.isEmpty { _ = handle(parser.feed(pending + Data([UInt8(ascii: "\n")]))) }
+                    if !finished, !pending.isEmpty { _ = try handle(parser.feed(pending + Data([UInt8(ascii: "\n")]))) }
                     #endif
                     if !received { throw LLMError.emptyResponse }
                     continuation.finish()

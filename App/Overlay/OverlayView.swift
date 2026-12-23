@@ -524,22 +524,31 @@ private struct ToastCard: View {
             case .info(let message), .error(let message):
                 HStack(spacing: 10) {
                     if case .error = toast {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Color.yellow)
+                        WarningIcon()
                     } else {
                         InfoIcon()
                     }
-                    Text(message)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color.white)
-                        // 錯誤訊息常常超過一行：放寬寬度並允許三行，避免重要的提示被截掉
-                        .lineLimit(3)
-                        .frame(maxWidth: 380, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ToastMessage(text: message)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
+
+            case .retry(let message, let button):
+                HStack(spacing: 10) {
+                    WarningIcon()
+                    ToastMessage(text: message)
+                    Button(button, action: model.onUndo)
+                        .buttonStyle(ToastButtonStyle())
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 8)
+                .padding(.vertical, 9)
+                .overlay(alignment: .bottom) {
+                    // 還有多久可以按
+                    CountdownBar(duration: model.toastDuration)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 3)
+                }
             }
         }
         .background {
@@ -567,6 +576,28 @@ private struct CountdownBar: View {
                 remaining = 0
             }
         }
+    }
+}
+
+private struct ToastMessage: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Color.white)
+            // 錯誤訊息常常超過一行：放寬寬度並允許三行，避免重要的提示被截掉
+            .lineLimit(3)
+            .frame(maxWidth: 380, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct WarningIcon: View {
+    var body: some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(Color.yellow)
     }
 }
 

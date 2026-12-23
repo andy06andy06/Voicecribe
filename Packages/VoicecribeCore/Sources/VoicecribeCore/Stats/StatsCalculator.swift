@@ -152,6 +152,7 @@ public enum StatsCalculator {
     public static func heatmap(
         entries: [HistoryEntry],
         weeks: Int,
+        weeksBack: Int = 0,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [HeatmapWeek] {
@@ -166,8 +167,9 @@ public enum StatsCalculator {
 
         let today = cal.startOfDay(for: now)
         let weekday = cal.component(.weekday, from: today) // 1 = 週日
+        // 翻頁（weeksBack）只移動顯示的範圍，「今天」不變：以前的日子都不是未來
         guard let thisWeekStart = cal.date(byAdding: .day, value: -(weekday - 1), to: today),
-              let firstWeekStart = cal.date(byAdding: .day, value: -7 * (weeks - 1), to: thisWeekStart) else {
+              let firstWeekStart = cal.date(byAdding: .day, value: -7 * (weeksBack + weeks - 1), to: thisWeekStart) else {
             return []
         }
 

@@ -40,8 +40,7 @@ struct HeatmapView: View, Equatable {
     private static let monthNames = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
 
     private var weeks: [HeatmapWeek] {
-        let now = Calendar.current.date(byAdding: .day, value: -7 * visibleWeeks * page, to: Date()) ?? Date()
-        return StatsCalculator.heatmap(entries: entries, weeks: visibleWeeks, now: now)
+        StatsCalculator.heatmap(entries: entries, weeks: visibleWeeks, weeksBack: visibleWeeks * page)
     }
 
     private var canGoBack: Bool {

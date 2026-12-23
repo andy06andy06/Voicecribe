@@ -94,6 +94,8 @@ struct HotkeyRecorderView: View {
         .animation(Motion.quick, value: target)
         .animation(Motion.standard, value: message)
         .onDisappear { stopRecording() }
+        // 錄到一半切到別的 App 或關掉視窗：停止錄製，否則全域快捷鍵會一直暫停
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stopRecording() }
     }
 
     /// 錄製中框裡顯示的文字。

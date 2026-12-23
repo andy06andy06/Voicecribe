@@ -19,16 +19,20 @@ final class AppCoordinator {
     private let inserter = TextInserter()
     private let muter = SystemAudioMuter()
 
-    /// 被取消的那段錄音，按「撤銷」時拿來重新處理。
+    /// 被取消或處理失敗的那段錄音，按「撤銷」或「重試」時拿來重新處理。
     private struct PendingUndo {
         var audio: AudioPayload
         var target: FrontmostApp
+        var mode: Mode = .dictation
+        /// 直接問附上的選取內容。
+        var selection: String?
     }
 
     private var targetApp = FrontmostApp.none
     private var currentAudio: AudioPayload?
     private var pendingUndo: PendingUndo?
     private var maxDurationTask: Task<Void, Never>?
+    private var muteTask: Task<Void, Never>?
     private var processingTask: Task<Void, Never>?
     private var hotkeyRetryTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
@@ -61,6 +65,11 @@ final class AppCoordinator {
         hotkey.onEscape = { [weak self] in self?.escape() }
 
         recorder.onLevel = { [weak self] level in self?.overlay.push(level: level) }
+        recorder.onInterrupted = { [weak self] audio, _ in self?.recordingInterrupted(audio) }
+        // 口述途中結束 App 時也要把系統聲音還原，否則整台電腦會一直是靜音
+        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in self?.unmute() }
+            .store(in: &cancellables)
 
         overlay.model.onCancel = { [weak self] in self?.cancel() }
         overlay.model.onConfirm = { [weak self] in self?.stopAndProcess() }
@@ -204,7 +213,35 @@ final class AppCoordinator {
         guard let undo = pendingUndo, state.phase == .idle else { return }
         pendingUndo = nil
         targetApp = undo.target
-        process(undo.audio)
+        mode = undo.mode
+        askSelection = undo.selection
+        if undo.mode == .ask {
+            processAsk(undo.audio)
+        } else {
+            process(undo.audio)
+        }
+    }
+
+    /// 顯示錯誤，並留著錄音讓使用者按按鈕重新處理。
+    private func offerRetry(_ message: String, button: String = "重試", undo: PendingUndo) {
+        state.lastError = message
+        pendingUndo = undo
+        overlay.showToast(.retry(message, button: button), duration: 8)
+    }
+
+    /// 錄音途中麥克風斷線：已經錄到的部分留著，讓使用者決定要不要轉錄。
+    private func recordingInterrupted(_ audio: AudioPayload) {
+        guard state.phase == .recording else { return }
+        maxDurationTask?.cancel()
+        maxDurationTask = nil
+        finishSession()
+        let message = "錄音中斷了（麥克風可能被拔除）。"
+        if audio.duration >= minimumDuration {
+            let selection = mode == .ask ? askSelection : nil
+            offerRetry(message, button: "轉錄已錄到的部分", undo: PendingUndo(audio: audio, target: targetApp, mode: mode, selection: selection))
+        } else {
+            overlay.showToast(.error(message), duration: 4)
+        }
     }
 
     private func startRecording(mode: Mode) {
@@ -235,7 +272,7 @@ final class AppCoordinator {
         state.phase = .recording
         hotkey.escapeEnabled = true
         playSound("Tink")
-        if state.settings.muteWhileDictating { muter.mute() }
+        if state.settings.muteWhileDictating { muteAfterStartSound() }
         overlay.model.askSelection = mode == .ask ? askSelection : nil
         overlay.show(mode == .ask ? .asking : .listening)
 
@@ -254,7 +291,7 @@ final class AppCoordinator {
         maxDurationTask = nil
         let audio = recorder.stop()
         playSound("Pop")
-        muter.restore()
+        unmute()
 
         guard let audio, audio.duration >= minimumDuration else {
             finishSession()
@@ -331,7 +368,8 @@ final class AppCoordinator {
             } catch {
                 guard !Task.isCancelled else { return }
                 Self.logTimings(timer, title: "口述計時", audio: audio, note: "轉文字失敗：\(error.localizedDescription)")
-                self?.fail(error)
+                self?.finishSession()
+                self?.offerRetry(error.localizedDescription, undo: PendingUndo(audio: audio, target: target))
             }
         }
     }
@@ -495,15 +533,19 @@ final class AppCoordinator {
                     guard !Task.isCancelled else { return }
                     if raw.isEmpty { timer.mark("等回答的第一個字") }
                     raw += piece
+                    let partial = ReasoningText.strip(raw)
+                    guard !partial.isEmpty else { continue } // 模型還在思考，卡片維持等待的樣子
                     // 每次都把整段累積的文字轉一次：分段轉換可能在詞的中間斷開。
-                    let shown = settings.shouldConvertToTraditional ? await Self.toTraditional(raw, keeping: keptTerms).text : raw
+                    let shown = settings.shouldConvertToTraditional ? await Self.toTraditional(partial, keeping: keptTerms).text : partial
                     guard !Task.isCancelled else { return }
                     self.updateAnswer(shown)
                 }
                 guard !Task.isCancelled else { return }
-                let answer = settings.shouldConvertToTraditional ? await Self.toTraditional(raw, keeping: keptTerms).text : raw
+                let cleaned = ReasoningText.strip(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleaned.isEmpty else { throw LLMError.emptyResponse }
+                let answer = settings.shouldConvertToTraditional ? await Self.toTraditional(cleaned, keeping: keptTerms).text : cleaned
                 guard !Task.isCancelled else { return }
-                timer.mark(raw.isEmpty ? "等回答" : "其餘的回答")
+                timer.mark("其餘的回答")
                 Self.logTimings(timer, title: "直接問計時", audio: audio)
                 self.completeAnswer(answer, question: question, audio: audio, target: target)
             } catch is CancellationError {
@@ -511,7 +553,7 @@ final class AppCoordinator {
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 Self.logTimings(timer, title: "直接問計時", audio: audio, note: "失敗：\(error.localizedDescription)")
-                self.failAsk(error, question: question)
+                self.failAsk(error, audio: audio, target: target)
             }
         }
         askTask = task
@@ -554,16 +596,16 @@ final class AppCoordinator {
         ))
     }
 
-    private func failAsk(_ error: Error, question: String) {
+    private func failAsk(_ error: Error, audio: AudioPayload, target: FrontmostApp) {
         askTask = nil
         let message = error.localizedDescription
-        state.lastError = message
         guard answerVisible else {
-            // 轉寫就失敗了：還沒有卡片，用一般的錯誤提示。
+            // 轉寫就失敗了：還沒有卡片，用一般的錯誤提示，錄音留著可以重試。
             finishSession()
-            overlay.showToast(.error(message), duration: 4)
+            offerRetry(message, undo: PendingUndo(audio: audio, target: target, mode: .ask, selection: askSelection))
             return
         }
+        state.lastError = message
         overlay.model.askStreaming = false
         overlay.model.askError = message
         overlay.relayout()
@@ -617,19 +659,33 @@ final class AppCoordinator {
         inserter.copy(text)
     }
 
-    private func fail(_ error: Error) {
-        finishSession()
-        state.lastError = error.localizedDescription
-        overlay.showToast(.error(error.localizedDescription), duration: 4)
-    }
-
     /// 回到 idle，清掉這次聽寫的暫存狀態。
     private func finishSession() {
         processingTask = nil
         currentAudio = nil
         hotkey.escapeEnabled = false
-        muter.restore()
+        unmute()
         state.phase = .idle
+    }
+
+    /// 等開始音效播完再靜音，不然會連音效一起消掉。
+    private func muteAfterStartSound() {
+        muteTask?.cancel()
+        guard state.settings.interactionSounds else {
+            muter.mute()
+            return
+        }
+        muteTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, let self, self.state.phase == .recording else { return }
+            self.muter.mute()
+        }
+    }
+
+    private func unmute() {
+        muteTask?.cancel()
+        muteTask = nil
+        muter.restore()
     }
 
     private func playSound(_ name: String) {

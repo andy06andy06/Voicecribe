@@ -12,6 +12,8 @@ enum OverlayToast: Equatable {
     case info(String)
     /// 錯誤訊息
     case error(String)
+    /// 錯誤訊息，錄音還留著：按 button（例如「重試」）重新處理
+    case retry(String, button: String)
 }
 
 enum OverlayState: Equatable {

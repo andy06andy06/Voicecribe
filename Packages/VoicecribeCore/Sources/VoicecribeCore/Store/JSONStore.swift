@@ -14,16 +14,32 @@ public struct JSONFileStore<Value: Codable> {
         return try Self.decoder.decode(Value.self, from: data)
     }
 
-    /// 讀取；檔案不存在或壞掉時回傳 defaultValue（壞掉的檔案會先備份成 .corrupt）。
+    /// 讀取；檔案不存在時回傳 defaultValue。檔案有問題時先備份成 .corrupt；
+    /// 是清單的話只丟掉讀不懂的那幾筆，其他筆救回來。完全讀不懂才回傳 defaultValue。
     public func load(default defaultValue: @autoclosure () -> Value) -> Value {
         do {
             return try load() ?? defaultValue()
         } catch {
-            let backup = url.appendingPathExtension("corrupt")
-            try? FileManager.default.removeItem(at: backup)
-            try? FileManager.default.moveItem(at: url, to: backup)
-            return defaultValue()
+            let salvaged = (try? Data(contentsOf: url)).flatMap { data in
+                (Value.self as? SalvageableList.Type)?.salvage(from: data, using: Self.decoder) as? Value
+            }
+            try? FileManager.default.moveItem(at: url, to: backupURL())
+            guard let salvaged else { return defaultValue() }
+            try? save(salvaged)
+            return salvaged
         }
+    }
+
+    /// 還沒用過的備份檔名：.corrupt、.corrupt.2…。不蓋掉之前的備份，那可能是唯一完整的一份。
+    private func backupURL() -> URL {
+        let first = url.appendingPathExtension("corrupt")
+        var backup = first
+        var number = 2
+        while FileManager.default.fileExists(atPath: backup.path) {
+            backup = first.appendingPathExtension(String(number))
+            number += 1
+        }
+        return backup
     }
 
     public func save(_ value: Value) throws {
@@ -43,6 +59,27 @@ public struct JSONFileStore<Value: Codable> {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
         return d
+    }
+}
+
+/// 可以逐筆讀取的清單：有一筆讀不懂時，其他筆照樣讀得出來。
+private protocol SalvageableList {
+    /// 整個檔案都不是 JSON 清單時回傳 nil。
+    static func salvage(from data: Data, using decoder: JSONDecoder) -> Any?
+}
+
+extension Array: SalvageableList where Element: Decodable {
+    static func salvage(from data: Data, using decoder: JSONDecoder) -> Any? {
+        (try? decoder.decode([Lossy<Element>].self, from: data))?.compactMap(\.value)
+    }
+}
+
+/// 讀不懂時是 nil，不會讓整個清單讀取失敗。
+private struct Lossy<Wrapped: Decodable>: Decodable {
+    let value: Wrapped?
+
+    init(from decoder: Decoder) throws {
+        value = try? Wrapped(from: decoder)
     }
 }
 

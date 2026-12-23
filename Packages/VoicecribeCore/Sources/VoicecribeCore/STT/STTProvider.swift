@@ -97,7 +97,7 @@ public struct TranscribeHTTPProvider: STTProvider {
         } else {
             trimmed += "/v1/audio/transcriptions"
         }
-        guard let url = URL(string: trimmed), let scheme = url.scheme, ["http", "https"].contains(scheme), url.host != nil else {
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
             throw STTError.invalidEndpoint(endpoint)
         }
         return url
@@ -117,7 +117,7 @@ public struct TranscribeHTTPProvider: STTProvider {
         var urlRequest = URLRequest(url: url, timeoutInterval: timeout)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        if let key = apiKey, !key.isEmpty {
+        if let key = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty {
             urlRequest.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
 
@@ -141,12 +141,18 @@ public struct TranscribeHTTPProvider: STTProvider {
         if let decoded = try? JSONDecoder().decode(TranscriptionResponse.self, from: data) {
             return decoded.text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        // response_format=text 時伺服器直接回傳純文字
+        // response_format=text 時伺服器直接回傳純文字。
+        // 伺服器前面的登入頁或錯誤頁（HTTP 200 的 HTML）不是轉錄結果，不能貼出去。
         if let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !text.isEmpty, !text.hasPrefix("{"), !text.hasPrefix("[") {
+           !text.isEmpty, !text.hasPrefix("{"), !text.hasPrefix("["), !isHTML(text) {
             return text
         }
         throw STTError.emptyResponse
+    }
+
+    private static func isHTML(_ text: String) -> Bool {
+        let start = text.prefix(9).lowercased()
+        return start.hasPrefix("<!doctype") || start.hasPrefix("<html")
     }
 
     public func transcribe(_ request: TranscriptionRequest) async throws -> String {

@@ -243,6 +243,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         statusItem.button?.image = Self.statusBarImage()
         let menu = NSMenu()
         menu.delegate = self
+        // 自己決定哪些項目能按；不關掉的話，系統會把「轉寫中…」變成可以按
+        menu.autoenablesItems = false
         statusItem.menu = menu
     }
 

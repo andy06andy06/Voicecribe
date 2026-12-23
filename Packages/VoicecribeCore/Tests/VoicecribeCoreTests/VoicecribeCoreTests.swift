@@ -221,7 +221,7 @@ final class SettingsMigrationTests: XCTestCase {
     }
 
     func testLegacySTTModelBecomesCohere() throws {
-        let legacy = #"{"sttModel":"CohereLabs/cohere-transcribe-03-2026"}"#
+        let legacy = #"{"sttUseMock":true,"sttModel":"CohereLabs/cohere-transcribe-03-2026"}"#
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8)).sttModel, "cohere")
         let custom = #"{"sttModel":"my-whisper"}"#
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(custom.utf8)).sttModel, "my-whisper")

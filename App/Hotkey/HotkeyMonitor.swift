@@ -16,14 +16,14 @@ final class HotkeyMonitor {
         get { matcher.combos }
         set {
             matcher.combos = newValue
-            matcher.reset()
+            matcher.reset(held: held)
         }
     }
     var askCombos: [HotkeyCombo] {
         get { askMatcher.combos }
         set {
             askMatcher.combos = newValue
-            askMatcher.reset()
+            askMatcher.reset(held: held)
         }
     }
     var escapeEnabled = false
@@ -36,6 +36,10 @@ final class HotkeyMonitor {
 
     private var matcher = HotkeyMatcher(combos: [.fn])
     private var askMatcher = HotkeyMatcher(combos: AppSettings.defaultAskHotkeys)
+    /// 現在按住的修飾鍵。暫停時也會更新，恢復後才知道哪些鍵還沒放開。
+    private var held: Set<ModifierKey> = []
+    /// 上次修飾鍵改變時，系統累計的滑鼠按下次數。
+    private var mouseDowns: UInt32 = 0
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
@@ -93,12 +97,20 @@ final class HotkeyMonitor {
         }
         eventTap = nil
         runLoopSource = nil
+        held = []
         resetMatchers()
     }
 
     private func resetMatchers() {
-        matcher.reset()
-        askMatcher.reset()
+        matcher.reset(held: held)
+        askMatcher.reset(held: held)
+    }
+
+    /// 系統累計的滑鼠按下次數（不用監聽滑鼠事件，也不會拖慢點擊）。
+    private static func mouseDownCount() -> UInt32 {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(0) {
+            $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)
+        }
     }
 
     /// 回傳 true 代表要吃掉這個事件。
@@ -106,9 +118,13 @@ final class HotkeyMonitor {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // 系統覺得我們太慢或使用者輸入時停用了 tap，重新啟用。
+            // 停用期間的按鍵沒有收到，修飾鍵當作都放開了。
             if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
+            held = []
             resetMatchers()
             return false
+        case .flagsChanged:
+            held = ModifierKey.held(fromFlags: event.flags.rawValue)
         default:
             break
         }
@@ -117,8 +133,14 @@ final class HotkeyMonitor {
 
         switch type {
         case .flagsChanged:
-            let held = ModifierKey.held(fromFlags: event.flags.rawValue)
             let time = ProcessInfo.processInfo.systemUptime
+            // 按住修飾鍵時點過滑鼠（例如 ⌘ + 點連結），不算單按一下
+            let clicks = Self.mouseDownCount()
+            if clicks != mouseDowns {
+                mouseDowns = clicks
+                matcher.noteOtherInput()
+                askMatcher.noteOtherInput()
+            }
             let dictation = matcher.handleFlagsChanged(held: held, time: time)
             let ask = askMatcher.handleFlagsChanged(held: held, time: time)
             return apply(dictation, ask)

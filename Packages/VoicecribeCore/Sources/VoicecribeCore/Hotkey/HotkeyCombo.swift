@@ -138,10 +138,16 @@ public struct HotkeyMatcher: Sendable {
         self.maxTapDuration = maxTapDuration
     }
 
-    public mutating func reset() {
-        held = []
+    /// 按住修飾鍵時用了滑鼠（例如 ⌘ + 點連結）：這次按壓不算「單按一下」。
+    public mutating func noteOtherInput() {
+        if !held.isEmpty { otherKeyUsed = true }
+    }
+
+    /// 重新開始比對。`newHeld` 是現在還按著的修飾鍵：放開它們是上一次按壓的尾巴，不會觸發。
+    public mutating func reset(held newHeld: Set<ModifierKey> = []) {
+        held = newHeld
         peak = []
-        otherKeyUsed = false
+        otherKeyUsed = !newHeld.isEmpty
         consumedKeyCodes = []
     }
 

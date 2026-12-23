@@ -4,12 +4,14 @@ import Foundation
 import VoicecribeCore
 
 enum AudioRecorderError: LocalizedError {
+    case noInput
     case converterUnavailable
     case engineStart(Error)
     case deviceSelection(OSStatus)
 
     var errorDescription: String? {
         switch self {
+        case .noInput: return "找不到麥克風。請確認麥克風已連接。"
         case .converterUnavailable: return "無法建立音訊格式轉換器。"
         case .engineStart(let error): return "無法開始錄音：\(error.localizedDescription)"
         case .deviceSelection(let status): return "無法切換麥克風（錯誤碼 \(status)）。"
@@ -23,7 +25,15 @@ final class AudioRecorder {
 
     /// 音量（0...1），在主執行緒呼叫。
     var onLevel: (Float) -> Void = { _ in }
+    /// 錄音途中麥克風斷線，而且接不回來。附上已經錄到的音訊，在主執行緒呼叫。
+    var onInterrupted: (AudioPayload, Error) -> Void = { _, _ in }
 
+    /// 一次錄音最多重新連接這麼多次，避免裝置一直變動時沒完沒了。
+    private static let maxReconnects = 5
+
+    private var deviceUID: String?
+    private var reconnects = 0
+    private var configurationObserver: NSObjectProtocol?
     private var engine: AVAudioEngine?
     private var converter: AVAudioConverter?
     private let lock = NSLock()
@@ -35,6 +45,18 @@ final class AudioRecorder {
     func start(deviceUID: String?) throws {
         _ = stop()
 
+        lock.lock()
+        samples = []
+        samples.reserveCapacity(Int(Self.sampleRate) * 60)
+        lock.unlock()
+
+        self.deviceUID = deviceUID
+        reconnects = 0
+        try startEngine()
+    }
+
+    /// 建立並啟動錄音引擎，錄到的聲音接在 `samples` 後面。
+    private func startEngine() throws {
         let engine = AVAudioEngine()
         let input = engine.inputNode
 
@@ -43,6 +65,7 @@ final class AudioRecorder {
         }
 
         let inputFormat = input.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw AudioRecorderError.noInput }
         guard let targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: Self.sampleRate,
@@ -51,11 +74,6 @@ final class AudioRecorder {
         ), let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
             throw AudioRecorderError.converterUnavailable
         }
-
-        lock.lock()
-        samples = []
-        samples.reserveCapacity(Int(Self.sampleRate) * 60)
-        lock.unlock()
 
         let ratio = Self.sampleRate / inputFormat.sampleRate
         input.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { [weak self] buffer, _ in
@@ -87,25 +105,58 @@ final class AudioRecorder {
             DispatchQueue.main.async { self.onLevel(level) }
         }
 
+        // 啟動前就要開始聽：藍牙耳機切換到通話模式常發生在剛啟動的時候。
+        // 通知可能在引擎自己的執行緒上送出，那時不能動引擎，所以一律排到主執行緒再處理
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self, weak engine] _ in
+            DispatchQueue.main.async { self?.reconnect(after: engine) }
+        }
+
         engine.prepare()
         do {
             try engine.start()
         } catch {
-            input.removeTap(onBus: 0)
+            tearDownEngine(engine)
             throw AudioRecorderError.engineStart(error)
         }
         self.engine = engine
         self.converter = converter
     }
 
-    /// 停止錄音並回傳錄到的音訊；沒有在錄音時回傳 nil。
-    func stop() -> AudioPayload? {
-        guard let engine else { return nil }
+    /// 音訊裝置改變時（拔掉麥克風、藍牙耳機切換模式），引擎會自己停下來。
+    /// 用現在的裝置重新開始錄，前面錄到的留著；接不回來才通知外面。
+    private func reconnect(after changed: AVAudioEngine?) {
+        guard let engine, engine === changed, !engine.isRunning else { return }
+        tearDownEngine(engine)
+        do {
+            guard reconnects < Self.maxReconnects else { throw AudioRecorderError.noInput }
+            reconnects += 1
+            try startEngine()
+            AppLog.info("錄音途中音訊裝置改變，已重新連接麥克風")
+        } catch {
+            AppLog.error("錄音途中音訊裝置改變，無法重新連接：\(error.localizedDescription)")
+            onInterrupted(takeRecording(), error)
+        }
+    }
+
+    private func tearDownEngine(_ engine: AVAudioEngine) {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         self.engine = nil
         self.converter = nil
+    }
 
+    /// 停止錄音並回傳錄到的音訊；沒有在錄音時回傳 nil。
+    func stop() -> AudioPayload? {
+        guard let engine else { return nil }
+        tearDownEngine(engine)
+        return takeRecording()
+    }
+
+    private func takeRecording() -> AudioPayload {
         lock.lock()
         let recorded = samples
         samples = []
