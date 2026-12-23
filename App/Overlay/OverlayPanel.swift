@@ -25,6 +25,12 @@ enum OverlayState: Equatable {
     case toast(OverlayToast)
 }
 
+/// 處理中膠囊上的文字：目前在哪一步。
+enum ThinkingStage: String, CaseIterable {
+    case transcribing = "轉文字中"
+    case polishing = "整理中"
+}
+
 @MainActor
 final class OverlayModel: ObservableObject {
     static let barCount = 13
@@ -35,6 +41,8 @@ final class OverlayModel: ObservableObject {
     @Published var toastDuration: TimeInterval = 0
     /// 每顯示一張新卡片就加一，讓同類型的卡片也會重新出現、重新倒數。
     @Published var toastToken = 0
+    /// 處理中膠囊顯示的步驟。
+    @Published var thinkingStage: ThinkingStage = .transcribing
 
     // 直接問
     @Published var askQuestion = ""

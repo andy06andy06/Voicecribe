@@ -404,18 +404,27 @@ private struct AnswerCard: View {
 // MARK: - 處理中
 
 private struct ThinkingPill: View {
+    @EnvironmentObject var model: OverlayModel
     let chrome: Namespace.ID
 
     var body: some View {
-        Text("Thinking")
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Color.white.opacity(0.75))
-            .padding(.horizontal, 18)
-            .frame(height: 34)
-            .background {
-                ShimmerBackground()
-                    .matchedGeometryEffect(id: OverlayStyle.chromeID, in: chrome)
+        // 每個步驟的文字疊在一起，只顯示目前這一步：膠囊寬度固定，換步驟時淡入淡出
+        ZStack {
+            ForEach(ThinkingStage.allCases, id: \.self) { stage in
+                Text(stage.rawValue)
+                    .opacity(stage == model.thinkingStage ? 1 : 0)
+                    .accessibilityHidden(stage != model.thinkingStage)
             }
+        }
+        .animation(Motion.reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.thinkingStage)
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(Color.white.opacity(0.75))
+        .padding(.horizontal, 18)
+        .frame(height: 34)
+        .background {
+            ShimmerBackground()
+                .matchedGeometryEffect(id: OverlayStyle.chromeID, in: chrome)
+        }
     }
 }
 

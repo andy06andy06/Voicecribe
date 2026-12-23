@@ -1277,9 +1277,15 @@ private struct AboutSettingsPane: View {
             }
 
             SettingsSection(title: "資料") {
-                SettingsRow(title: "資料夾", detail: dataFolder.path, showDivider: false) {
+                SettingsRow(title: "資料夾", detail: dataFolder.path) {
                     Button("在 Finder 中顯示") {
                         NSWorkspace.shared.activateFileViewerSelecting([dataFolder])
+                    }
+                }
+                SettingsRow(title: "記錄檔", detail: "錯誤和每次口述各階段花的時間。回報問題時可以附上這個檔案。", showDivider: false) {
+                    Button("在 Finder 中顯示") {
+                        AppLog.ensureFileExists()
+                        NSWorkspace.shared.activateFileViewerSelecting([AppLog.fileURL])
                     }
                 }
             }

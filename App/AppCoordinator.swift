@@ -275,6 +275,7 @@ final class AppCoordinator {
         currentAudio = audio
         state.phase = .processing
         hotkey.escapeEnabled = true
+        overlay.model.thinkingStage = .transcribing
         overlay.show(.thinking)
 
         // 字典詞彙只在潤飾時送給文字模型
@@ -284,18 +285,23 @@ final class AppCoordinator {
         let stt = Self.makeSTT(settings)
 
         processingTask = Task { [weak self] in
+            // 各階段花的時間，最後寫進記錄檔
+            var timer = StageTimer()
             do {
                 var text = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !Task.isCancelled else { return }
+                timer.mark("轉文字")
                 var conversionError: String?
                 if settings.shouldConvertToTraditional, !text.isEmpty {
                     let result = await Self.toTraditional(text, keeping: keptTerms)
                     guard !Task.isCancelled else { return }
                     text = result.text
                     conversionError = result.error
+                    timer.mark("簡轉繁")
                 }
                 var polishError: String?
                 if !text.isEmpty {
+                    self?.overlay.model.thinkingStage = .polishing
                     let polished = try await Self.polish(text, settings: settings, dictionary: dictionary)
                     guard !Task.isCancelled else { return }
                     polishError = polished.error
@@ -309,12 +315,14 @@ final class AppCoordinator {
                             conversionError = conversionError ?? result.error
                         }
                     }
+                    timer.mark(polishError == nil ? "潤飾" : "潤飾（失敗，改用原文）")
                 }
                 self?.finish(
                     text: text,
                     audio: audio,
                     target: target,
                     settings: settings,
+                    timer: timer,
                     conversionError: conversionError,
                     polishError: polishError
                 )
@@ -322,9 +330,17 @@ final class AppCoordinator {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
+                Self.logTimings(timer, title: "口述計時", audio: audio, note: "轉文字失敗：\(error.localizedDescription)")
                 self?.fail(error)
             }
         }
+    }
+
+    /// 把各階段花的時間寫進記錄檔，例如「口述計時：錄音 3.2 秒、音訊 100 KB｜轉文字 820 ms｜…｜總共 2100 ms」。
+    nonisolated private static func logTimings(_ timer: StageTimer, title: String, audio: AudioPayload, note: String? = nil) {
+        var line = timer.summary(title, details: StageTimer.recordingDetails(duration: audio.duration, bytes: audio.wavData.count))
+        if let note { line += "｜" + note }
+        AppLog.info(line)
     }
 
     private func finish(
@@ -332,15 +348,18 @@ final class AppCoordinator {
         audio: AudioPayload,
         target: FrontmostApp,
         settings: AppSettings,
+        timer: StageTimer,
         conversionError: String? = nil,
         polishError: String? = nil
     ) {
+        var timer = timer
         finishSession()
         if let polishError {
             state.lastError = polishError
         }
 
         guard !text.isEmpty else {
+            Self.logTimings(timer, title: "口述計時", audio: audio, note: "沒有偵測到語音")
             overlay.showToast(.error("沒有偵測到語音"), duration: 3)
             return
         }
@@ -353,12 +372,19 @@ final class AppCoordinator {
         ))
 
         // 焦點不在可輸入的欄位時不貼上，改成讓使用者複製。
-        if FocusInspector.inspectFocusedElement() == .notEditable {
+        let focus = FocusInspector.inspectFocusedElement()
+        timer.mark("檢查輸入框")
+        if focus == .notEditable {
+            Self.logTimings(timer, title: "口述計時", audio: audio, note: "沒有輸入框，改成複製")
             overlay.showToast(.copyFallback(text), duration: 10)
             return
         }
 
-        inserter.insert(text, restoreClipboard: settings.restoreClipboard)
+        inserter.insert(text, restoreClipboard: settings.restoreClipboard) { [timer] in
+            var timer = timer
+            timer.mark("貼上")
+            Self.logTimings(timer, title: "口述計時", audio: audio)
+        }
         if let conversionError {
             // 文字已經照原文插入，這裡只是讓使用者知道沒有轉成繁體。
             state.lastError = conversionError
@@ -378,7 +404,7 @@ final class AppCoordinator {
                 let converted = try ChineseConverter.simplifiedToTaiwan().convert(text, keeping: terms)
                 return (text: converted, error: nil)
             } catch {
-                NSLog("Voicecribe: 簡轉繁失敗，改用原本的文字：%@", error.localizedDescription)
+                AppLog.error("簡轉繁失敗，改用原本的文字：\(error.localizedDescription)")
                 return (text: text, error: error.localizedDescription)
             }
         }.value
@@ -410,13 +436,13 @@ final class AppCoordinator {
                 return first
             }
             guard let cleaned = PolishPrompt.clean(response) else {
-                NSLog("Voicecribe: 潤飾的回應是空的，改用原文")
+                AppLog.error("潤飾的回應是空的，改用原文")
                 return (text, LLMError.emptyResponse.localizedDescription)
             }
             return (cleaned, nil)
         } catch {
             if Task.isCancelled { throw CancellationError() }
-            NSLog("Voicecribe: 潤飾失敗，改用原文：%@", error.localizedDescription)
+            AppLog.error("潤飾失敗，改用原文：\(error.localizedDescription)")
             return (text, error.localizedDescription)
         }
     }
@@ -430,6 +456,7 @@ final class AppCoordinator {
         currentAudio = audio
         state.phase = .processing
         hotkey.escapeEnabled = true
+        overlay.model.thinkingStage = .transcribing
         overlay.show(.thinking)
 
         let request = TranscriptionRequest(audio: audio, language: settings.language)
@@ -439,12 +466,16 @@ final class AppCoordinator {
 
         let task = Task { [weak self] in
             var question = ""
+            // 各階段花的時間，最後寫進記錄檔
+            var timer = StageTimer()
             do {
                 question = try await stt.transcribe(request).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !Task.isCancelled else { return }
+                timer.mark("轉文字")
                 if settings.shouldConvertToTraditional, !question.isEmpty {
                     question = await Self.toTraditional(question, keeping: keptTerms).text
                     guard !Task.isCancelled else { return }
+                    timer.mark("簡轉繁")
                 }
                 guard let self else { return }
                 guard !question.isEmpty else {
@@ -462,6 +493,7 @@ final class AppCoordinator {
                 var raw = ""
                 for try await piece in llm.stream(chat) {
                     guard !Task.isCancelled else { return }
+                    if raw.isEmpty { timer.mark("等回答的第一個字") }
                     raw += piece
                     // 每次都把整段累積的文字轉一次：分段轉換可能在詞的中間斷開。
                     let shown = settings.shouldConvertToTraditional ? await Self.toTraditional(raw, keeping: keptTerms).text : raw
@@ -471,11 +503,14 @@ final class AppCoordinator {
                 guard !Task.isCancelled else { return }
                 let answer = settings.shouldConvertToTraditional ? await Self.toTraditional(raw, keeping: keptTerms).text : raw
                 guard !Task.isCancelled else { return }
+                timer.mark(raw.isEmpty ? "等回答" : "其餘的回答")
+                Self.logTimings(timer, title: "直接問計時", audio: audio)
                 self.completeAnswer(answer, question: question, audio: audio, target: target)
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled, let self else { return }
+                Self.logTimings(timer, title: "直接問計時", audio: audio, note: "失敗：\(error.localizedDescription)")
                 self.failAsk(error, question: question)
             }
         }
