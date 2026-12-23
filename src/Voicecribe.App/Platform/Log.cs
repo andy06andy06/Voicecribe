@@ -3,7 +3,7 @@ using Voicecribe.Core.Store;
 
 namespace Voicecribe.App;
 
-/// <summary>錯誤紀錄，寫在 %APPDATA%\Voicecribe\logs\voicecribe.log。</summary>
+/// <summary>紀錄檔：錯誤和每次口述各階段花的時間，寫在 %APPDATA%\Voicecribe\logs\voicecribe.log。</summary>
 public static class Log
 {
     private static readonly object Lock = new();

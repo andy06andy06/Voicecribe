@@ -16,8 +16,9 @@ public static class TextInserter
     /// <summary>貼上後等多久再還原剪貼簿（有些 App 讀剪貼簿比較慢）。</summary>
     public static readonly TimeSpan RestoreDelay = TimeSpan.FromMilliseconds(600);
 
+    /// <param name="onPaste">送出 Ctrl+V 之後呼叫（計時用）。</param>
     /// <returns>是否成功送出 Ctrl+V。</returns>
-    public static async Task<bool> InsertAsync(string text, bool restoreClipboard)
+    public static async Task<bool> InsertAsync(string text, bool restoreClipboard, Action? onPaste = null)
     {
         var saved = restoreClipboard ? Snapshot() : null;
 
@@ -26,6 +27,7 @@ public static class TextInserter
 
         await WaitForModifiersReleasedAsync(TimeSpan.FromSeconds(1.5));
         bool sent = SendPaste();
+        onPaste?.Invoke();
 
         if (saved is not null)
         {

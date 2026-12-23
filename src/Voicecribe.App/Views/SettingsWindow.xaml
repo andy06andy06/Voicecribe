@@ -607,8 +607,8 @@
                             <DockPanel Style="{StaticResource Row}">
                                 <Button DockPanel.Dock="Right" Margin="16,0,0,0" Content="開啟紀錄檔" MinWidth="104" VerticalAlignment="Center" Click="OnOpenLog" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="錯誤紀錄" Style="{StaticResource RowTitle}" />
-                                    <TextBlock Text="回報問題時可以附上這個檔案。" Style="{StaticResource SettingsDetail}" />
+                                    <TextBlock Text="紀錄檔" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="錯誤和每次口述各階段花的時間。回報問題時可以附上這個檔案。" Style="{StaticResource SettingsDetail}" />
                                 </StackPanel>
                             </DockPanel>
                             <Border Style="{StaticResource DividerLine}" />

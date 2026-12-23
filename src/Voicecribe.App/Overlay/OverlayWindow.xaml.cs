@@ -13,6 +13,13 @@ using static Voicecribe.App.Native.NativeMethods;
 
 namespace Voicecribe.App.Overlay;
 
+/// <summary>處理中膠囊上的文字：目前在哪一步。</summary>
+public enum ThinkingStage
+{
+    Transcribing,
+    Polishing,
+}
+
 public enum ToastKind
 {
     Info,
@@ -159,9 +166,11 @@ public partial class OverlayWindow : Window
     /// <summary>從任何執行緒呼叫都可以。</summary>
     public void SetLevel(float level) => _latestLevel = level;
 
-    public void ShowThinking()
+    public void ShowThinking(ThinkingStage stage = ThinkingStage.Transcribing)
     {
         StopToast();
+        ThinkingLabel.Text = LabelFor(stage);
+        ThinkingLabel.Opacity = 1;
         _waveTimer.Stop();
         bool morph = IsVisible && !_hiding && Pill.Visibility == Visibility.Visible && WaveArea.Visibility == Visibility.Visible;
         // Thinking 和 Mac 版一樣只有文字（Esc 照樣可以取消），一道亮帶由左往右掃過膠囊
@@ -207,6 +216,22 @@ public partial class OverlayWindow : Window
         }
         _thinking.Begin();
     }
+
+    /// <summary>處理中換到下一步（例如轉文字 → 整理）：膠囊寬度不變，文字淡入。</summary>
+    public void SetThinkingStage(ThinkingStage stage)
+    {
+        var label = LabelFor(stage);
+        if (ThinkingLabel.Text == label) return;
+        ThinkingLabel.Text = label;
+        if (Motion.Enabled && ThinkingText.Visibility == Visibility.Visible)
+            Motion.Animate(ThinkingLabel, OpacityProperty, 1, Motion.Standard, from: 0);
+    }
+
+    private static string LabelFor(ThinkingStage stage) => stage switch
+    {
+        ThinkingStage.Polishing => "整理中",
+        _ => "轉文字中",
+    };
 
     public void ShowToast(ToastKind kind, string message, string? actionText = null, Action? action = null, TimeSpan? duration = null)
     {

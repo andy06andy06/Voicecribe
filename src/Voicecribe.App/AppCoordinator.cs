@@ -7,6 +7,7 @@ using Voicecribe.App.Hotkeys;
 using Voicecribe.App.Insert;
 using Voicecribe.App.Overlay;
 using Voicecribe.Core.Audio;
+using Voicecribe.Core.Diagnostics;
 using Voicecribe.Core.Llm;
 using Voicecribe.Core.Models;
 using Voicecribe.Core.Stt;
@@ -234,6 +235,8 @@ public sealed class AppCoordinator : IDisposable
         _maxDurationTimer.Stop();
         SetState(DictationState.Processing);
         _overlay.ShowThinking();
+        // 各階段花的時間，最後寫進紀錄檔
+        var timer = new StageTimer();
 
         AudioPayload audio;
         try
@@ -251,6 +254,7 @@ public sealed class AppCoordinator : IDisposable
             _muter.Restore();
         }
         if (_state.Settings.InteractionSounds) Sounds.PlayStop();
+        timer.Mark("停止錄音");
 
         if (DateTime.UtcNow - _recordingStarted < MinimumRecording || audio.Duration < MinimumRecording.TotalSeconds)
         {
@@ -259,8 +263,15 @@ public sealed class AppCoordinator : IDisposable
             return;
         }
 
-        if (_mode == CaptureMode.Ask) await ProcessAskAsync(audio, _target);
-        else await ProcessAsync(new PendingDictation(audio, _target));
+        if (_mode == CaptureMode.Ask) await ProcessAskAsync(audio, _target, timer);
+        else await ProcessAsync(new PendingDictation(audio, _target), timer);
+    }
+
+    /// <summary>把各階段花的時間寫進紀錄檔，例如「口述計時：錄音 3.2 秒、音訊 100 KB｜轉文字 820 ms｜…｜總共 2100 ms」。</summary>
+    private static void LogTimings(StageTimer timer, string title, AudioPayload audio, string? note = null)
+    {
+        var line = timer.Summary(title, StageTimer.RecordingDetails(audio.Duration, audio.WavData.Length));
+        Log.Info(note is null ? line : line + "｜" + note);
     }
 
     /// <summary>Esc：回答卡片開著時關掉卡片，否則取消錄音或轉錄。</summary>
@@ -380,8 +391,9 @@ public sealed class AppCoordinator : IDisposable
         }
     }
 
-    private async Task ProcessAskAsync(AudioPayload audio, ForegroundAppInfo target)
+    private async Task ProcessAskAsync(AudioPayload audio, ForegroundAppInfo target, StageTimer? timer = null)
     {
+        timer ??= new StageTimer();
         var settings = _state.Settings;
         var selection = _askSelection;
         string question;
@@ -402,12 +414,16 @@ public sealed class AppCoordinator : IDisposable
             catch (SttException ex)
             {
                 Log.Error("直接問：轉文字失敗", ex);
+                timer.Mark("轉文字（失敗）");
+                LogTimings(timer, "直接問計時", audio, "轉文字失敗");
                 EndWithError(ex.Message);
                 return;
             }
             catch (Exception ex)
             {
                 Log.Error("直接問：轉文字失敗", ex);
+                timer.Mark("轉文字（失敗）");
+                LogTimings(timer, "直接問計時", audio, "轉文字失敗");
                 EndWithError("轉文字失敗：" + ex.Message);
                 return;
             }
@@ -416,8 +432,13 @@ public sealed class AppCoordinator : IDisposable
                 _processing = null;
             }
         }
+        timer.Mark("轉文字");
 
-        if (settings.ShouldConvertToTraditional) question = ToTraditional(question);
+        if (settings.ShouldConvertToTraditional)
+        {
+            question = ToTraditional(question);
+            timer.Mark("簡轉繁");
+        }
         if (question.Length == 0)
         {
             SetState(DictationState.Idle);
@@ -442,6 +463,7 @@ public sealed class AppCoordinator : IDisposable
             var request = new ChatRequest(settings.EffectiveAskSystemPrompt, AskPrompt.UserMessage(question, selection));
             await foreach (var piece in CreateLlmProvider(settings).StreamAsync(request, askCts.Token))
             {
+                if (raw.Length == 0) timer.Mark("等回答的第一個字");
                 raw.Append(piece);
                 long now = Environment.TickCount64;
                 if (now - lastUpdate < 50) continue; // 太頻繁地重畫會卡
@@ -452,6 +474,8 @@ public sealed class AppCoordinator : IDisposable
 
             var answer = raw.ToString().Trim();
             if (settings.ShouldConvertToTraditional) answer = ToTraditional(answer);
+            timer.Mark(raw.Length == 0 ? "等回答" : "其餘的回答");
+            LogTimings(timer, "直接問計時", audio);
             _askStreaming = false;
             if (answer.Length == 0) throw LlmException.EmptyResponse();
             _askAnswer = answer;
@@ -474,6 +498,8 @@ public sealed class AppCoordinator : IDisposable
         catch (Exception ex)
         {
             Log.Error("直接問：文字模型回答失敗", ex);
+            timer.Mark("回答（失敗）");
+            LogTimings(timer, "直接問計時", audio, "回答失敗");
             _askFailed = true;
             if (_answerVisible && _askCts == askCts)
                 _overlay.ShowAnswerError(ex is LlmException ? ex.Message : "文字模型回答失敗：" + ex.Message);
@@ -550,8 +576,10 @@ public sealed class AppCoordinator : IDisposable
         await ProcessAsync(pending);
     }
 
-    private async Task ProcessAsync(PendingDictation pending)
+    private async Task ProcessAsync(PendingDictation pending, StageTimer? timer = null)
     {
+        // 撤銷後重新處理時從這裡開始計時
+        timer ??= new StageTimer();
         var settings = _state.Settings;
         using var cts = new CancellationTokenSource();
         _processing = cts;
@@ -571,12 +599,16 @@ public sealed class AppCoordinator : IDisposable
         catch (SttException ex)
         {
             Log.Error("轉文字失敗", ex);
+            timer.Mark("轉文字（失敗）");
+            LogTimings(timer, "口述計時", pending.Audio, "轉文字失敗");
             EndWithError(ex.Message, pending);
             return;
         }
         catch (Exception ex)
         {
             Log.Error("轉文字失敗", ex);
+            timer.Mark("轉文字（失敗）");
+            LogTimings(timer, "口述計時", pending.Audio, "轉文字失敗");
             EndWithError("轉文字失敗：" + ex.Message, pending);
             return;
         }
@@ -584,9 +616,11 @@ public sealed class AppCoordinator : IDisposable
         {
             _processing = null;
         }
+        timer.Mark("轉文字");
 
         if (text.Length == 0)
         {
+            LogTimings(timer, "口述計時", pending.Audio, "沒有辨識到任何文字");
             SetState(DictationState.Idle);
             _overlay.ShowToast(ToastKind.Info, "沒有辨識到任何文字。");
             return;
@@ -608,6 +642,7 @@ public sealed class AppCoordinator : IDisposable
                 text = original;
                 conversionError = ex.Message;
             }
+            timer.Mark("簡轉繁");
         }
 
         // 口述後潤飾（一律開啟）：失敗、逾時或回傳空白時照樣插入原文，不要讓使用者的內容消失。
@@ -615,6 +650,7 @@ public sealed class AppCoordinator : IDisposable
         {
             using var polishCts = new CancellationTokenSource();
             _processing = polishCts;
+            _overlay.SetThinkingStage(ThinkingStage.Polishing);
             try
             {
                 var polished = await PolishAsync(text, settings, polishCts.Token);
@@ -631,6 +667,7 @@ public sealed class AppCoordinator : IDisposable
             {
                 _processing = null;
             }
+            timer.Mark(polishFailed ? "潤飾（失敗，改用原文）" : "潤飾");
         }
 
         _state.AddHistory(new HistoryEntry
@@ -642,7 +679,7 @@ public sealed class AppCoordinator : IDisposable
             AppId = pending.Target.ProcessName,
         });
 
-        await DeliverAsync(text, settings);
+        await DeliverAsync(text, settings, timer, pending.Audio);
         if (conversionError is not null && !_overlay.IsShowingToast)
         {
             // 文字已經照原文送出，這裡只是讓使用者知道沒有轉成繁體。
@@ -693,25 +730,31 @@ public sealed class AppCoordinator : IDisposable
         }
     }
 
-    private async Task DeliverAsync(string text, AppSettings settings)
+    private async Task DeliverAsync(string text, AppSettings settings, StageTimer timer, AudioPayload audio)
     {
         var current = ForegroundApp.Capture();
         if (ForegroundApp.InputBlockedByElevation(current))
         {
             await TextInserter.CopyAsync(text);
+            timer.Mark("複製");
+            LogTimings(timer, "口述計時", audio, "視窗以系統管理員身分執行，改成複製");
             _overlay.ShowToast(ToastKind.Copy, "目前的視窗以系統管理員身分執行，無法自動貼上。已複製到剪貼簿，請按 Ctrl+V。");
             return;
         }
 
         var focus = await FocusInspector.InspectAsync();
+        timer.Mark("檢查輸入框");
         if (focus == FocusKind.NotEditable)
         {
+            LogTimings(timer, "口述計時", audio, "沒有輸入框，改成複製");
             _overlay.ShowToast(ToastKind.Copy, "沒有偵測到輸入欄位。", "複製最後的轉錄", () => CopyLastTranscript());
             return;
         }
 
         _overlay.HideOverlay();
-        bool sent = await TextInserter.InsertAsync(text, settings.RestoreClipboard);
+        // 送出 Ctrl+V 時記下時間；InsertAsync 之後還會等一下再還原剪貼簿，那段不算
+        bool sent = await TextInserter.InsertAsync(text, settings.RestoreClipboard, onPaste: () => timer.Mark("貼上"));
+        LogTimings(timer, "口述計時", audio, sent ? null : "無法自動貼上");
         if (!sent)
             _overlay.ShowToast(ToastKind.Copy, "無法自動貼上。", "複製最後的轉錄", () => CopyLastTranscript());
     }

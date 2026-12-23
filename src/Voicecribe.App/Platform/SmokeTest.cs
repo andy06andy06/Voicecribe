@@ -264,6 +264,9 @@ public static class SmokeTest
                 s.Overlay.ShowThinking();
                 Pump(TimeSpan.FromMilliseconds(300));
                 Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-thinking.png"), show: false);
+                s.Overlay.SetThinkingStage(ThinkingStage.Polishing);
+                Pump(TimeSpan.FromMilliseconds(300));
+                Capture(s.Overlay, Path.Combine(outputDirectory, "overlay-polishing.png"), show: false);
             });
             Step("浮動膠囊：直接問", () =>
             {
@@ -293,6 +296,8 @@ public static class SmokeTest
                 }
                 s.Overlay.ShowThinking();
                 Check("Thinking");
+                s.Overlay.SetThinkingStage(ThinkingStage.Polishing);
+                Check("整理中");
                 s.Overlay.ShowAnswer("這段在說什麼？");
                 Check("思考中");
                 s.Overlay.UpdateAnswer(string.Join("\n", Enumerable.Range(1, 30).Select(i => $"第 {i} 行")), streaming: true);

@@ -189,8 +189,12 @@
                         <Grid x:Name="WaveArea" Width="52" Height="18" Margin="8,0">
                             <StackPanel x:Name="Bars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
-                        <TextBlock x:Name="ThinkingText" Text="Thinking" FontSize="13" FontWeight="Medium" Foreground="#BFFFFFFF"
-                                   Margin="13,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <!-- 處理中：目前在哪一步。先用最長的文字撐開寬度，換步驟時膠囊寬度不變 -->
+                        <Grid x:Name="ThinkingText" Margin="13,0" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="轉文字中" FontSize="13" FontWeight="Medium" Visibility="Hidden" />
+                            <TextBlock x:Name="ThinkingLabel" Text="轉文字中" FontSize="13" FontWeight="Medium" Foreground="#BFFFFFFF"
+                                       HorizontalAlignment="Center" />
+                        </Grid>
                         <Button x:Name="DoneButton" Style="{StaticResource HudCircleButton}" Content="&#xE73E;" FontSize="11"
                                 Background="White" Foreground="Black" ToolTip="完成" Click="OnDoneClick" />
                     </StackPanel>
