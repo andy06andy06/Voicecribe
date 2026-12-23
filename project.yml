@@ -39,8 +39,8 @@ targets:
       properties:
         CFBundleName: Voicecribe
         CFBundleDisplayName: Voicecribe
-        CFBundleShortVersionString: "1.1.1"
-        CFBundleVersion: "15"
+        CFBundleShortVersionString: "1.1.2"
+        CFBundleVersion: "16"
         LSMinimumSystemVersion: "14.0"
         # 只在選單列顯示，不出現在 Dock（開啟主視窗時會暫時顯示）
         LSUIElement: true
