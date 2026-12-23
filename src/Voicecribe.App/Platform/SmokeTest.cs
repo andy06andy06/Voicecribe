@@ -524,6 +524,7 @@ public static class SmokeTest
             {
                 // CI 的工作階段不一定能顯示通知，只記錄結果，不算失敗
                 bool shown = Notifications.TryShow("Voicecribe 測試", "這是自動測試送出的通知。");
+                Thread.Sleep(1500);
                 Trace($"toast shown = {shown}, history = {Notifications.HistoryCount()}, failure = {Notifications.LastFailure}");
                 Notifications.ClearHistory();
             });

@@ -32,13 +32,14 @@ public static class Notifications
                 $"<text>{SecurityElement.Escape(text)}</text>" +
                 "</binding></visual></toast>");
             var notifier = ToastNotificationManager.CreateToastNotifier(AppId);
-            if (notifier.Setting != NotificationSetting.Enabled)
+            if (ReadSetting(notifier) is { } setting && setting != NotificationSetting.Enabled)
             {
-                LastFailure = "setting = " + notifier.Setting;
-                Log.Info($"Windows 通知未啟用（{notifier.Setting}），改用系統匣通知");
+                LastFailure = "setting = " + setting;
+                Log.Info($"Windows 通知未啟用（{setting}），改用系統匣通知");
                 return false;
             }
             notifier.Show(new ToastNotification(xml) { ExpirationTime = DateTimeOffset.Now.AddDays(1) });
+            LastFailure = null;
             return true;
         }
         catch (Exception ex)
@@ -46,6 +47,20 @@ public static class Notifications
             LastFailure = $"{ex.GetType().Name}: {ex.Message}";
             Log.Error("無法顯示 Windows 通知", ex);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// 使用者是否允許這個 App 的通知。還沒送過通知的桌面 App 讀這個值會失敗（Element not found），
+    /// 這時當作允許，照樣送出。
+    /// </summary>
+    private static NotificationSetting? ReadSetting(ToastNotifier notifier)
+    {
+        try { return notifier.Setting; }
+        catch (Exception ex)
+        {
+            Log.Info($"讀不到通知設定（{ex.Message}），照樣送出");
+            return null;
         }
     }
 
