@@ -19,8 +19,14 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .center, spacing: 16) {
-                    Text("首頁")
-                        .font(.pageTitle)
+                    HStack(alignment: .center, spacing: 12) {
+                        Text("首頁")
+                            .font(.pageTitle)
+                        // 聖誕期間（12/20–12/26）才出現
+                        if Festive.christmas {
+                            HolidayTag()
+                        }
+                    }
                     Spacer(minLength: 12)
                     ShareButton()
                 }
@@ -49,7 +55,7 @@ struct HomeDashboard: View {
         let heatmapWidth = ((contentWidth - Self.spacing) * 0.6).rounded(.down)
 
         VStack(alignment: .leading, spacing: 20) {
-            HeroCard(stats: stats, palette: palette, animated: !exporting)
+            HeroCard(stats: stats, palette: palette, animated: !exporting, festive: !exporting && Festive.christmas)
 
             HStack(alignment: .top, spacing: Self.spacing) {
                 SpeedCard(stats: stats, typingWPM: state.settings.typingWPM, palette: palette)
@@ -76,6 +82,8 @@ private struct HeroCard: View {
     let stats: DictationStats
     let palette: Palette
     let animated: Bool
+    /// 聖誕期間：淺色外觀飄小雪、深色外觀掛小燈串（分享圖片不加）。
+    let festive: Bool
 
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
@@ -137,6 +145,11 @@ private struct HeroCard: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .background(palette.hero)
+        .overlay {
+            if festive {
+                HeroHolidayDecoration()
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)

@@ -29,6 +29,8 @@ struct LaunchSplashView: View {
     var onFinished: () -> Void
 
     @State private var start = Date()
+    /// 聖誕期間（12/20–12/26）：音波換成紅、金、綠，最高那條戴一頂小聖誕帽。
+    @State private var festive = Festive.christmas
     @Environment(\.colorScheme) private var colorScheme
 
     static let duration: TimeInterval = 0.95
@@ -42,7 +44,7 @@ struct LaunchSplashView: View {
                 // 和主視窗相同的聚焦式背景，淡出時不會看到色差
                 Palette(scheme: colorScheme)
                     .focusBackground(center: UnitPoint(x: 0.58, y: 0.45))
-                LaunchIcon(barScales: (0..<4).map { Self.barScale(index: $0, at: t) })
+                LaunchIcon(barScales: (0..<4).map { Self.barScale(index: $0, at: t) }, festive: festive)
                     .frame(width: Self.iconWidth, height: Self.iconWidth * LaunchIcon.height / LaunchIcon.width)
                     .opacity(Self.value(at: t, [(0, 0), (0.12, 1)]))
                     .scaleEffect(Self.value(at: t, [(0, 0.9), (0.15, 1), (0.70, 1), (0.95, 1.06)]))
@@ -79,13 +81,16 @@ struct LaunchSplashView: View {
 
 /// App 圖示的主體（藍色音波＋三條文字線），不含深色底；barScales 是四條音波以各自中心的垂直縮放。
 /// 座標和 AppGlyph 相同（512 × 512 的圖示中，主體在 (110, 150) 起、292 × 210 的範圍），
-/// 上下各多留 45 的空間給拉長的音波。淺色外觀時三條線是深灰。
+/// 上下各多留 85 的空間給拉長的音波和聖誕帽。淺色外觀時三條線是深灰。
+/// festive 時音波是紅、金、綠的純色，第三條（最高的）戴聖誕帽，帽子跟著那條音波的上緣移動。
 private struct LaunchIcon: View {
     var barScales: [CGFloat]
+    var festive = false
     @Environment(\.colorScheme) private var scheme
 
     static let width: CGFloat = 292
-    static let height: CGFloat = 300
+    static let height: CGFloat = 380
+    private static let hatBar = 2
     private static let padding: CGFloat = (height - 210) / 2
     private static let bars: [(CGFloat, CGFloat, CGFloat)] = [(117, 226, 60), (153, 185, 141), (190, 155, 200), (227, 201, 110)]
     private static let lines: [(CGFloat, CGFloat)] = [(196, 116), (245, 96), (294, 65)]
@@ -105,16 +110,48 @@ private struct LaunchIcon: View {
                 Gradient(colors: [Color(hex: 0x8F9DFF), Color(hex: 0x4C5CF5)]),
                 startPoint: CGPoint(x: 0, y: offset.y + Self.padding * s),
                 endPoint: CGPoint(x: 0, y: offset.y + (Self.padding + 210) * s))
+            let festiveColors = festive ? Festive.splashBars(scheme) : []
             for (i, bar) in Self.bars.enumerated() {
                 let scale = i < barScales.count ? barScales[i] : 1
                 let height = bar.2 * scale
                 let r = rect(bar.0, bar.1 + (bar.2 - height) / 2, 21, height)
-                context.fill(Path(roundedRect: r, cornerRadius: min(10.5 * s, r.width / 2, r.height / 2)), with: gradient)
+                let shape = Path(roundedRect: r, cornerRadius: min(10.5 * s, r.width / 2, r.height / 2))
+                if i < festiveColors.count {
+                    context.fill(shape, with: .color(festiveColors[i]))
+                } else {
+                    context.fill(shape, with: gradient)
+                }
+            }
+            if festive {
+                // 音波以中心縮放，上緣移動 -(高度 / 2) × (縮放 - 1)
+                let bar = Self.bars[Self.hatBar]
+                let scale = Self.hatBar < barScales.count ? barScales[Self.hatBar] : 1
+                let shift = -bar.2 / 2 * (scale - 1)
+                var hat = context
+                hat.translateBy(x: offset.x - 110 * s, y: offset.y + (Self.padding - 150 + shift) * s)
+                hat.scaleBy(x: s, y: s)
+                Self.drawHat(in: &hat, red: Festive.hatRed(scheme))
             }
             for (i, line) in Self.lines.enumerated() {
                 context.fill(Path(roundedRect: rect(280, line.0, line.1, 21), cornerRadius: 10.5 * s), with: .color(lineColors[i]))
             }
         }
         .accessibilityHidden(true)
+    }
+
+    /// 聖誕帽（圖示座標）：紅色帽身、白色帽緣和毛球。
+    private static func drawHat(in context: inout GraphicsContext, red: Color) {
+        var body = Path()
+        body.move(to: CGPoint(x: 188, y: 152))
+        body.addCurve(to: CGPoint(x: 222, y: 126), control1: CGPoint(x: 192, y: 134), control2: CGPoint(x: 204, y: 124))
+        body.addCurve(to: CGPoint(x: 213, y: 152), control1: CGPoint(x: 214, y: 132), control2: CGPoint(x: 212, y: 142))
+        body.closeSubpath()
+        context.fill(body, with: .color(red))
+        let edge = Color(hex: 0xE4E4E8)
+        for trim in [Path(roundedRect: CGRect(x: 185, y: 147, width: 31, height: 9), cornerRadius: 4.5),
+                     Path(ellipseIn: CGRect(x: 217.5, y: 120.5, width: 11, height: 11))] {
+            context.fill(trim, with: .color(.white))
+            context.stroke(trim, with: .color(edge), lineWidth: 1.5)
+        }
     }
 }
