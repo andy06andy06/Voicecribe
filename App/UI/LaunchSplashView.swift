@@ -17,6 +17,12 @@ final class LaunchSplashTrigger: ObservableObject {
     }
 }
 
+/// 要求主視窗打開設定（選單的「設定…」、⌘,）。主視窗剛打開時，等開場動畫播完才打開。
+@MainActor
+final class SettingsRequest: ObservableObject {
+    @Published var pending = false
+}
+
 /// 開啟主視窗時蓋在上面的開場動畫（不到 1 秒）：App 圖示的主體（音波＋文字線，不含深色底）淡入，
 /// 左邊四條音波從左到右依序伸縮一輪，接著整層淡出露出首頁。
 struct LaunchSplashView: View {

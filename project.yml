@@ -45,7 +45,9 @@ targets:
         # 只在選單列顯示，不出現在 Dock（開啟主視窗時會暫時顯示）
         LSUIElement: true
         NSMicrophoneUsageDescription: "Voicecribe 需要使用麥克風，才能把你說的話轉成文字。"
-        NSHumanReadableCopyright: ""
+        NSHumanReadableCopyright: "© 2026 Voicecribe"
+        # App Store 與 Finder 的分類：生產力工具
+        LSApplicationCategoryType: public.app-category.productivity
     entitlements:
       path: App/Voicecribe.entitlements
       properties:

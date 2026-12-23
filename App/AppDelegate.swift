@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var mainWindow: NSWindow?
     /// 開場動畫：每次打開主視窗時播一次。
     private let launchSplash = LaunchSplashTrigger()
+    private let settingsRequest = SettingsRequest()
     /// 自動更新後重新開啟時，第一次打開不播開場動畫（會跳出更新說明）。
     private var skipLaunchAnimation = false
     /// 這次更新後還沒給使用者看的「更新內容」；下次打開主視窗時顯示，顯示後才記下目前的版本。
@@ -164,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let root = MainView()
                 .environmentObject(state)
                 .environmentObject(launchSplash)
+                .environmentObject(settingsRequest)
                 .environmentObject(permissions)
                 .environmentObject(updater)
                 .environment(\.coordinator, coordinator)
@@ -307,9 +309,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             menu.addItem(.separator())
         }
 
-        let open = NSMenuItem(title: "開啟 Voicecribe…", action: #selector(openMainWindow), keyEquivalent: ",")
+        let open = NSMenuItem(title: "開啟 Voicecribe…", action: #selector(openMainWindow), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
+        let settings = NSMenuItem(title: "設定…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
 
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "結束 Voicecribe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -322,6 +327,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func openMainWindow() {
         showMainWindow()
+    }
+
+    /// 「輔助說明」：打開 GitHub 上的說明（README）。
+    @objc private func openHelp() {
+        if let url = URL(string: "https://github.com/andy06andy06/Voicecribe#readme") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// 「設定…」（⌘,）：打開主視窗，再打開設定。
+    @objc private func openSettings() {
+        showMainWindow()
+        settingsRequest.pending = true
     }
 
     @objc private func copyLast() {
@@ -338,7 +356,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "關於 Voicecribe", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
+        let settings = appMenu.addItem(withTitle: "設定…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "隱藏 Voicecribe", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = appMenu.addItem(withTitle: "隱藏其他", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: "全部顯示", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "結束 Voicecribe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
@@ -361,10 +385,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let windowMenu = NSMenu(title: "視窗")
         windowMenu.addItem(withTitle: "關閉", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: "縮到最小", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "縮放", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(withTitle: "將此 App 的所有視窗移到最前", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         windowItem.submenu = windowMenu
         mainMenu.addItem(windowItem)
 
+        // 「輔助說明」選單：系統會自動加上搜尋選單項目的欄位
+        let helpItem = NSMenuItem()
+        let helpMenu = NSMenu(title: "輔助說明")
+        let guide = helpMenu.addItem(withTitle: "Voicecribe 使用說明", action: #selector(openHelp), keyEquivalent: "")
+        guide.target = self
+        helpItem.submenu = helpMenu
+        mainMenu.addItem(helpItem)
+
         NSApp.mainMenu = mainMenu
+        // 讓系統在「視窗」選單列出開著的視窗、在「輔助說明」加上搜尋欄位
+        NSApp.windowsMenu = windowMenu
+        NSApp.helpMenu = helpMenu
     }
 }
 

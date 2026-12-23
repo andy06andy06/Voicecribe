@@ -37,6 +37,8 @@ struct MainView: View {
     @State private var settingsTab: SettingsTab = .general
     /// 開場動畫（AppDelegate 在打開主視窗時觸發）。
     @EnvironmentObject var launchSplash: LaunchSplashTrigger
+    /// 選單的「設定…」（⌘,）。
+    @EnvironmentObject var settingsRequest: SettingsRequest
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 主視窗目前的大小，用來決定設定視窗的大小（不要比主視窗還大）。
     @State private var windowSize: CGSize = .zero
@@ -104,8 +106,23 @@ struct MainView: View {
                 .environmentObject(updater)
                 .environment(\.coordinator, coordinator)
         }
-        .onAppear { permissions.startPolling() }
+        .onAppear {
+            permissions.startPolling()
+            openRequestedSettings()
+        }
         .onDisappear { permissions.stopPolling() }
+        .onChange(of: settingsRequest.pending) { _, _ in openRequestedSettings() }
+        .onChange(of: launchSplash.playID) { _, _ in openRequestedSettings() }
+    }
+
+    /// 處理「設定…」：開場動畫播完後打開設定；還在引導畫面時不打開。
+    private func openRequestedSettings() {
+        guard settingsRequest.pending else { return }
+        guard launchSplash.playID == nil || reduceMotion else { return }
+        settingsRequest.pending = false
+        guard state.settings.onboardingCompleted, !showSettings else { return }
+        settingsTab = .general
+        showSettings = true
     }
 
     private var showsUpdateCard: Bool {
