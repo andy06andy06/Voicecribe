@@ -20,6 +20,8 @@ public sealed class KeyboardHook : IDisposable
     private const ushort VK_MASK = 0xE8;
     /// <summary>AltGr 會先送出一個掃描碼 0x21D 的假 Left Ctrl。</summary>
     private const uint AltGrFakeCtrlScanCode = 0x21D;
+    /// <summary>左、右、中、X1、X2 鍵。</summary>
+    private static readonly int[] MouseButtons = [0x01, 0x02, 0x04, 0x05, 0x06];
 
     private readonly Dispatcher _dispatcher;
     private readonly LowLevelKeyboardProc _proc; // 要存著，避免被 GC 回收
@@ -207,6 +209,12 @@ public sealed class KeyboardHook : IDisposable
         HotkeyAction action, askAction;
         lock (_matcherLock)
         {
+            if (isDown) DropStaleModifiers();
+            if (ModifierKeys.FromVirtualKey(vk) is not null && !isRepeat && MouseUsedSinceLastCheck())
+            {
+                Matcher.NoteOtherInput();
+                AskMatcher.NoteOtherInput();
+            }
             action = isDown ? Matcher.KeyDown(vk, isRepeat, time) : Matcher.KeyUp(vk, time);
             askAction = isDown ? AskMatcher.KeyDown(vk, isRepeat, time) : AskMatcher.KeyUp(vk, time);
         }
@@ -225,6 +233,30 @@ public sealed class KeyboardHook : IDisposable
 
         // 修飾鍵不能攔，否則系統會以為它一直按著
         return (action.Consume || askAction.Consume) && !isModifier;
+    }
+
+    /// <summary>
+    /// 拿掉系統回報沒有按著、我們卻以為還按著的修飾鍵。鎖定電腦（Win + L）、UAC 或以系統管理員身分執行的視窗在前景時，
+    /// hook 收不到放開事件。callback 執行時，正在處理的這個按鍵還沒算進 GetAsyncKeyState，其他按鍵的狀態是準的。
+    /// </summary>
+    private void DropStaleModifiers()
+    {
+        static bool IsDown(ModifierKey key) => (GetAsyncKeyState(key.VirtualKey()) & 0x8000) != 0;
+        bool dropped = Matcher.SyncHeld(IsDown);
+        dropped |= AskMatcher.SyncHeld(IsDown);
+        // 同一段時間按下的其他鍵（例如 Win + L 的 L）也沒收到放開，不然下次按會被當成按住不放的重複事件
+        if (dropped) _down.Clear();
+    }
+
+    /// <summary>
+    /// 上次檢查之後有沒有按過滑鼠鍵（最低位元），或正按著（最高位元）。
+    /// 每個修飾鍵事件都檢查一次，所以放開時只會看到按住期間的點擊。
+    /// </summary>
+    private static bool MouseUsedSinceLastCheck()
+    {
+        bool used = false;
+        foreach (int button in MouseButtons) used |= GetAsyncKeyState(button) != 0; // 每個都要讀，才會清掉「按過」的記號
+        return used;
     }
 
     private static void SendMaskKey()

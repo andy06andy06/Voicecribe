@@ -242,6 +242,13 @@ public sealed record AppSettings
         string.IsNullOrWhiteSpace(PolishSystemPrompt) ? DefaultPolishSystemPrompt : PolishSystemPrompt;
 
     /// <summary>這次轉錄是否要做簡轉繁。</summary>
+    /// <summary>
+    /// 只有 0.x 版的設定檔有這個欄位（Mock 模式在 1.0.0 移除），用來判斷 localhost 等舊預設值是不是從舊版留下來的。
+    /// <see cref="Normalized"/> 之後是 null，不會再寫進設定檔。
+    /// </summary>
+    [JsonInclude, JsonPropertyName("sttUseMock")]
+    internal bool? LegacySttUseMock { get; init; }
+
     [JsonIgnore]
     public bool ShouldConvertToTraditional => ConvertToTraditional && Language != TranscriptionLanguage.En;
 
@@ -266,15 +273,18 @@ public sealed record AppSettings
             .ToList();
         if (askHotkeys.Count == 0 && !hotkeys.Contains(HotkeyCombo.DefaultAsk)) askHotkeys = [HotkeyCombo.DefaultAsk];
 
+        // 舊版的預設值改成新的預設。只轉換舊版的設定檔：同樣的值在新版是使用者自己填的
+        // （伺服器跑在同一台電腦），不能清掉。
+        bool fromOldVersion = LegacySttUseMock is not null;
+
         return this with
         {
-            // 舊版的預設值改成新的預設；使用者自己改過的值不動
-            SttEndpoint = SttEndpoint == LegacySttEndpoint ? DefaultSttEndpoint : SttEndpoint ?? "",
-            // 舊版的預設模型名稱改成新的預設；使用者自己改過的值不動
+            LegacySttUseMock = null,
+            SttEndpoint = fromOldVersion && SttEndpoint == LegacySttEndpoint ? DefaultSttEndpoint : SttEndpoint ?? "",
             // 空白時用預設的 cohere
-            SttModel = SttModel == LegacySttModel || string.IsNullOrWhiteSpace(SttModel) ? DefaultSttModel : SttModel,
+            SttModel = (fromOldVersion && SttModel == LegacySttModel) || string.IsNullOrWhiteSpace(SttModel) ? DefaultSttModel : SttModel,
             SttApiKey = SttApiKey ?? "",
-            LlmEndpoint = LlmEndpoint == LegacyLlmEndpoint ? DefaultLlmEndpoint : LlmEndpoint ?? "",
+            LlmEndpoint = fromOldVersion && LlmEndpoint == LegacyLlmEndpoint ? DefaultLlmEndpoint : LlmEndpoint ?? "",
             LlmModel = string.IsNullOrWhiteSpace(LlmModel) ? DefaultLlmModel : LlmModel,
             LlmApiKey = LlmApiKey ?? "",
             // 沒改過的舊版預設潤飾指示換成新的預設；使用者自己改過的不動

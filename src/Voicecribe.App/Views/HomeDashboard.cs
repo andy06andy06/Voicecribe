@@ -431,8 +431,7 @@ public sealed class HomeDashboard : StackPanel
     {
         var history = _services.State.History;
         _heatmap.Children.Clear();
-        var now = DateTimeOffset.Now.AddDays(-7 * _weeks * _pageOffset);
-        var weeks = StatsCalculator.Heatmap(history, _weeks, now);
+        var weeks = StatsCalculator.Heatmap(history, _weeks, weeksBack: _weeks * _pageOffset);
         if (weeks.Count == 0) return;
 
         var first = weeks[0].StartDate;

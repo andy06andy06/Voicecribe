@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Voicecribe.Core.Models;
 
@@ -35,26 +37,88 @@ public sealed class JsonFileStore<T>(string path)
         return JsonSerializer.Deserialize<T>(stream, JsonDefaults.Options);
     }
 
-    /// <summary>讀取；檔案不存在或壞掉時回傳 defaultValue（壞掉的檔案會先備份成 .corrupt）。</summary>
+    /// <summary>
+    /// 讀取；檔案不存在時回傳 defaultValue。檔案有問題時先備份成 .corrupt，再盡量把讀得懂的部分救回來
+    /// （清單逐筆讀、設定逐欄讀），完全讀不懂才回傳 defaultValue。
+    /// </summary>
     public T Load(Func<T> defaultValue)
     {
         try
         {
             return Load() ?? defaultValue();
         }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex) when (IsUnreadable(ex))
         {
+            T? salvaged = default;
             try
             {
-                File.Copy(Path, Path + ".corrupt", overwrite: true);
-                File.Delete(Path);
+                salvaged = Salvage(File.ReadAllText(Path));
+                File.Copy(Path, BackupPath());
+                if (salvaged is null) File.Delete(Path);
+                else Save(salvaged);
             }
-            catch (IOException)
+            catch (Exception io) when (io is IOException or UnauthorizedAccessException)
             {
             }
-            return defaultValue();
+            return salvaged ?? defaultValue();
         }
     }
+
+    /// <summary>還沒用過的備份檔名：.corrupt、.corrupt.2…。不蓋掉之前的備份，那可能是唯一完整的一份。</summary>
+    private string BackupPath()
+    {
+        var path = Path + ".corrupt";
+        for (int i = 2; File.Exists(path); i++) path = $"{Path}.corrupt.{i}";
+        return path;
+    }
+
+    /// <summary>一筆或一個欄位讀不懂時，只丟掉那一筆或那個欄位。整個檔案都不是 JSON 時回傳 default。</summary>
+    private static T? Salvage(string json)
+    {
+        try
+        {
+            var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
+            if (root is JsonArray array && typeof(IList).IsAssignableFrom(typeof(T)) && typeof(T).IsGenericType)
+            {
+                var itemType = typeof(T).GetGenericArguments()[0];
+                for (int i = array.Count - 1; i >= 0; i--)
+                {
+                    if (!CanRead(array[i], itemType)) array.RemoveAt(i);
+                }
+            }
+            // 每個欄位都有預設值的型別（可以不帶參數建立）才逐欄救；其他型別少一個欄位就沒有意義
+            else if (root is JsonObject obj && typeof(T).GetConstructor(Type.EmptyTypes) is not null)
+            {
+                foreach (var name in obj.Select(p => p.Key).ToList())
+                {
+                    if (!CanRead(new JsonObject { [name] = obj[name]?.DeepClone() }, typeof(T))) obj.Remove(name);
+                }
+            }
+            return root.Deserialize<T>(JsonDefaults.Options);
+        }
+        catch (Exception ex) when (IsUnreadable(ex))
+        {
+            return default;
+        }
+    }
+
+    private static bool CanRead(JsonNode? node, Type type)
+    {
+        try
+        {
+            return node.Deserialize(type, JsonDefaults.Options) is not null;
+        }
+        catch (Exception ex) when (IsUnreadable(ex))
+        {
+            return false;
+        }
+    }
+
+    private static bool IsUnreadable(Exception ex) => ex is JsonException or NotSupportedException or InvalidOperationException;
 
     public void Save(T value)
     {

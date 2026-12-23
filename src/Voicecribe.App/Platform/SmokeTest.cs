@@ -427,6 +427,55 @@ public static class SmokeTest
                 Trace("Ctrl + Alt + D -> triggered " + triggered + " (expect 2)");
                 hook.Dispose();
             });
+            Step("快捷鍵：漏掉放開事件、按住時點滑鼠", () =>
+            {
+                var hook = new KeyboardHook([HotkeyCombo.RightAlt]) { AcceptInjectedForTesting = true };
+                int triggered = 0;
+                hook.Triggered += () => triggered++;
+                hook.Install();
+                try
+                {
+                    const ushort RightAlt = 0xA5, LeftShift = 0xA0;
+                    void Tap() => Send((RightAlt, false, true), (RightAlt, true, true));
+                    Tap();
+                    Pump(TimeSpan.FromMilliseconds(300));
+                    if (triggered != 1)
+                    {
+                        Trace("這台機器收不到模擬的按鍵，略過");
+                        return;
+                    }
+
+                    // 按下 Shift 後 hook 收不到放開（和 Win + L 鎖定電腦時一樣），之後的快捷鍵要照樣觸發
+                    Send((LeftShift, false, false));
+                    Pump(TimeSpan.FromMilliseconds(100));
+                    hook.AcceptInjectedForTesting = false;
+                    Send((LeftShift, true, false));
+                    Pump(TimeSpan.FromMilliseconds(100));
+                    hook.AcceptInjectedForTesting = true;
+                    Tap();
+                    Pump(TimeSpan.FromMilliseconds(300));
+                    Trace("missed key-up, then Right Alt tap -> triggered " + triggered + " (expect 2)");
+                    if (triggered != 2) throw new InvalidOperationException("漏掉放開事件之後，快捷鍵沒有觸發");
+
+                    // 按住快捷鍵時點滑鼠中鍵：不算單按一下
+                    Send((RightAlt, false, true));
+                    Pump(TimeSpan.FromMilliseconds(50));
+                    ClickMiddleButton();
+                    Pump(TimeSpan.FromMilliseconds(50));
+                    Send((RightAlt, true, true));
+                    Pump(TimeSpan.FromMilliseconds(300));
+                    Trace("Right Alt + mouse click -> triggered " + triggered + " (expect 2)");
+                    if (triggered != 2) throw new InvalidOperationException("按住修飾鍵點滑鼠時不應該觸發");
+                    Tap();
+                    Pump(TimeSpan.FromMilliseconds(300));
+                    Trace("Right Alt tap -> triggered " + triggered + " (expect 3)");
+                    if (triggered != 3) throw new InvalidOperationException("點過滑鼠之後，快捷鍵沒有觸發");
+                }
+                finally
+                {
+                    hook.Dispose();
+                }
+            });
             Step("焦點在按鈕（資訊）", () =>
             {
                 var button = new Button { Content = "OK" };
@@ -512,6 +561,49 @@ public static class SmokeTest
                 s.Coordinator.CloseAnswer();
                 Pump(TimeSpan.FromMilliseconds(400));
                 if (s.Coordinator.IsAnswerVisibleForTesting) throw new InvalidOperationException("回答卡片沒有關閉");
+            });
+            Step("直接問：轉文字失敗後重試", () =>
+            {
+                var audio = new Voicecribe.Core.Audio.AudioPayload(new float[16_000 * 2], 16_000);
+                int before = s.State.History.Count;
+                var working = AppCoordinator.SttProviderOverride;
+                AppCoordinator.SttProviderOverride = _ => throw SttException.Server(503, "busy");
+                Wait(s.Coordinator.AskForTestingAsync(audio, "選取的文字").ContinueWith(_ => true), TimeSpan.FromSeconds(5));
+                AppCoordinator.SttProviderOverride = working;
+                Trace($"after failure: state {s.Coordinator.State}, toast {s.Overlay.IsShowingToast}, history {s.State.History.Count}");
+                if (s.Coordinator.State != DictationState.Idle || !s.Overlay.IsShowingToast)
+                    throw new InvalidOperationException("轉文字失敗後沒有回到待命或沒有顯示錯誤");
+
+                s.Coordinator.UndoForTesting();
+                Pump(TimeSpan.FromMilliseconds(4000));
+                Trace($"after retry: history {before} -> {s.State.History.Count} (expect +1), kind {s.State.History[0].Kind}, visible {s.Coordinator.IsAnswerVisibleForTesting}");
+                if (s.State.History.Count != before + 1 || s.State.History[0].Kind != HistoryKind.Ask)
+                    throw new InvalidOperationException("重試沒有完成提問");
+
+                // 回答卡片被提示卡片換掉後，Esc 不能再被攔下來
+                s.Overlay.ShowToast(ToastKind.Info, "測試");
+                if (s.Coordinator.IsAnswerVisibleForTesting || s.Coordinator.IsBusy)
+                    throw new InvalidOperationException("卡片已經不在畫面上，狀態還是顯示中");
+                s.Overlay.HideOverlay();
+                Pump(TimeSpan.FromMilliseconds(400));
+            });
+            Step("處理途中發生錯誤時回到待命", () =>
+            {
+                var audio = new Voicecribe.Core.Audio.AudioPayload(new float[16_000 * 2], 16_000);
+                void Fail() => throw new InvalidOperationException("測試用的錯誤");
+                s.State.HistoryChanged += Fail;
+                try
+                {
+                    Wait(s.Coordinator.ProcessForTestingAsync(audio).ContinueWith(_ => true), TimeSpan.FromSeconds(10));
+                }
+                finally
+                {
+                    s.State.HistoryChanged -= Fail;
+                }
+                Trace($"state {s.Coordinator.State} (expect Idle), toast {s.Overlay.IsShowingToast}");
+                if (s.Coordinator.State != DictationState.Idle) throw new InvalidOperationException("狀態卡在處理中");
+                s.Overlay.HideOverlay();
+                Pump(TimeSpan.FromMilliseconds(400));
             });
             Step("登入時自動啟動", () =>
             {
@@ -705,6 +797,16 @@ public static class SmokeTest
     {
         var inputs = keys.Select(k => Native.NativeMethods.KeyInput(k.Vk, k.Up, k.Extended)).ToArray();
         Native.NativeMethods.SendInput((uint)inputs.Length, inputs, Native.NativeMethods.INPUT.Size);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
+
+    private static void ClickMiddleButton()
+    {
+        const uint middleDown = 0x0020, middleUp = 0x0040;
+        mouse_event(middleDown, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(middleUp, 0, 0, 0, UIntPtr.Zero);
     }
 
     private static T? Wait<T>(Task<T> task, TimeSpan timeout)

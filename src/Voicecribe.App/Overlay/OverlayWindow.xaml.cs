@@ -113,6 +113,9 @@ public partial class OverlayWindow : Window
     /// <summary>回答卡片：按下 ✕ 或「關閉」。</summary>
     public event Action? AnswerCloseRequested;
 
+    /// <summary>回答卡片被其他卡片或膠囊換掉了（不是按「關閉」）。</summary>
+    public event Action? AnswerReplaced;
+
     public bool IsShowingToast => IsVisible && !_hiding && _current == Toast;
 
     public bool IsShowingAnswer => IsVisible && !_hiding && _current == AnswerCard;
@@ -430,6 +433,7 @@ public partial class OverlayWindow : Window
         _current = incoming;
         bool appearing = !IsVisible || _hiding;
         _hiding = false;
+        if (!appearing && previous == AnswerCard && incoming != AnswerCard) AnswerReplaced?.Invoke();
 
         if (appearing)
         {

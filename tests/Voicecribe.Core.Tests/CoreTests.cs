@@ -673,7 +673,7 @@ public class PolishSettingsTests
     [Fact]
     public void LegacySttModelIsMigratedButCustomIsKept()
     {
-        var legacy = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"CohereLabs/cohere-transcribe-03-2026"}""", JsonDefaults.Options)!.Normalized();
+        var legacy = JsonSerializer.Deserialize<AppSettings>("""{"sttUseMock":true,"sttModel":"CohereLabs/cohere-transcribe-03-2026"}""", JsonDefaults.Options)!.Normalized();
         Assert.Equal("cohere", legacy.SttModel);
         var custom = JsonSerializer.Deserialize<AppSettings>("""{"sttModel":"my-model"}""", JsonDefaults.Options)!.Normalized();
         Assert.Equal("my-model", custom.SttModel);

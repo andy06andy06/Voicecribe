@@ -49,6 +49,20 @@ public sealed class HotkeyMatcher
         _otherKeyUsed = false;
     }
 
+    /// <summary>
+    /// 拿掉其實已經放開的修飾鍵。鎖定電腦（Win + L）、UAC 視窗或以系統管理員身分執行的視窗在前景時，
+    /// 放開按鍵的事件不會送到 hook；不處理的話會一直以為修飾鍵還按著，之後的快捷鍵都不會觸發。
+    /// </summary>
+    /// <param name="isDown">這個修飾鍵現在是否真的按著。</param>
+    /// <returns>有拿掉任何修飾鍵時回傳 true。</returns>
+    public bool SyncHeld(Func<ModifierKey, bool> isDown) => _held.RemoveWhere(m => !isDown(m)) > 0;
+
+    /// <summary>按住修飾鍵時用了滑鼠（例如 Ctrl + 點連結）：這次按壓不算「單按一下」。</summary>
+    public void NoteOtherInput()
+    {
+        if (_held.Count > 0) _otherKeyUsed = true;
+    }
+
     /// <param name="vk">虛擬按鍵碼。</param>
     /// <param name="isRepeat">按住不放產生的重複事件。</param>
     /// <param name="time">事件時間（秒，單調遞增即可）。</param>

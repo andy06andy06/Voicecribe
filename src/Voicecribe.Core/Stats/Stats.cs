@@ -133,7 +133,7 @@ public static class StatsCalculator
 
     /// <summary>熱力圖資料：最近 <paramref name="weeks"/> 週，每週從週日開始，最後一週包含今天。</summary>
     public static IReadOnlyList<HeatmapWeek> Heatmap(IEnumerable<HistoryEntry> entries, int weeks,
-        DateTimeOffset? now = null, TimeZoneInfo? zone = null)
+        DateTimeOffset? now = null, TimeZoneInfo? zone = null, int weeksBack = 0)
     {
         if (weeks <= 0) return [];
         zone ??= TimeZoneInfo.Local;
@@ -146,7 +146,9 @@ public static class StatsCalculator
 
         var today = DayOf(now ?? DateTimeOffset.Now, zone);
         var thisWeekStart = today.AddDays(-(int)today.DayOfWeek); // DayOfWeek.Sunday = 0
-        var firstWeekStart = thisWeekStart.AddDays(-7 * (weeks - 1));
+        // 翻頁只移動顯示的範圍，「今天」不變：以前的日子都不是未來
+        var lastWeekStart = thisWeekStart.AddDays(-7 * weeksBack);
+        var firstWeekStart = lastWeekStart.AddDays(-7 * (weeks - 1));
         var thresholds = LevelThresholds(wordsByDay.Values);
 
         var result = new List<HeatmapWeek>(weeks);

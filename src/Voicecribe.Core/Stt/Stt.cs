@@ -146,6 +146,10 @@ public sealed class TranscribeHttpProvider : ISttProvider
             }
             throw SttException.EmptyResponse();
         }
+        // 伺服器前面的登入頁或錯誤頁（HTTP 200 的 HTML）不是轉錄結果，不能貼出去
+        if (trimmed.StartsWith("<!doctype", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+            throw SttException.EmptyResponse();
         // response_format=text 時伺服器直接回傳純文字
         if (trimmed.Length > 0 && !trimmed.StartsWith('[')) return trimmed;
         throw SttException.EmptyResponse();

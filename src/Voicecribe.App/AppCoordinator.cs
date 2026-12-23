@@ -50,7 +50,7 @@ public sealed class AppCoordinator : IDisposable
     private CancellationTokenSource? _processing;
     private ForegroundAppInfo _target = ForegroundAppInfo.None;
     private DateTime _recordingStarted;
-    private PendingDictation? _undoable;
+    private PendingCapture? _undoable;
     private int _session;
 
     // 直接問
@@ -66,7 +66,8 @@ public sealed class AppCoordinator : IDisposable
     private string _askAnswer = "";
     private CancellationTokenSource? _askCts;
 
-    private sealed record PendingDictation(AudioPayload Audio, ForegroundAppInfo Target);
+    /// <summary>一段錄好的音訊，失敗或取消後可以重新處理。Selection 只有直接問會用到。</summary>
+    private sealed record PendingCapture(AudioPayload Audio, ForegroundAppInfo Target, CaptureMode Mode, string? Selection = null);
 
     public AppCoordinator(AppState state, KeyboardHook hook, OverlayWindow overlay)
     {
@@ -82,6 +83,8 @@ public sealed class AppCoordinator : IDisposable
         _overlay.DetachSelectionRequested += DetachSelection;
         _overlay.AnswerCopyRequested += CopyAnswer;
         _overlay.AnswerCloseRequested += CloseAnswer;
+        // 卡片不在畫面上了，Esc 就要還給前景 App；回答照樣收完，存進歷史紀錄
+        _overlay.AnswerReplaced += () => _answerVisible = false;
 
         _overlay.CancelRequested += Cancel;
         _overlay.DoneRequested += () =>
@@ -111,7 +114,7 @@ public sealed class AppCoordinator : IDisposable
     public event Action<DictationState>? StateChanged;
 
     /// <summary>正在口述、處理、抓選取內容，或顯示直接問的回答（自動更新會等到不忙時才安裝）。</summary>
-    public bool IsBusy => State != DictationState.Idle || _answerVisible || _grabbing;
+    public bool IsBusy => State != DictationState.Idle || _answerVisible || _askStreaming || _grabbing;
 
     /// <summary>最後一筆紀錄要複製的文字（給「複製最後的轉錄」）：口述是轉錄，直接問是回答。</summary>
     public string? LastTranscript => _state.History.FirstOrDefault()?.CopyText;
@@ -235,6 +238,30 @@ public sealed class AppCoordinator : IDisposable
         _maxDurationTimer.Stop();
         SetState(DictationState.Processing);
         _overlay.ShowThinking();
+        await RunAsync(StopAndProcessAsync);
+    }
+
+    /// <summary>
+    /// 執行錄音後的處理。途中發生沒預期到的錯誤時回到待命；
+    /// 否則狀態會一直停在「處理中」，快捷鍵再也沒有反應。
+    /// </summary>
+    private async Task RunAsync(Func<Task> work)
+    {
+        int session = _session;
+        try
+        {
+            await work();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("處理錄音時發生錯誤", ex);
+            if (session == _session && State == DictationState.Processing)
+                EndWithError("發生錯誤：" + ex.Message);
+        }
+    }
+
+    private async Task StopAndProcessAsync()
+    {
         // 各階段花的時間，最後寫進紀錄檔
         var timer = new StageTimer();
 
@@ -263,9 +290,15 @@ public sealed class AppCoordinator : IDisposable
             return;
         }
 
-        if (_mode == CaptureMode.Ask) await ProcessAskAsync(audio, _target, timer);
-        else await ProcessAsync(new PendingDictation(audio, _target), timer);
+        await ProcessAsync(CurrentCapture(audio), timer);
     }
+
+    /// <summary>把剛錄好的音訊和這次的目標、模式、選取內容包在一起。</summary>
+    private PendingCapture CurrentCapture(AudioPayload audio) =>
+        new(audio, _target, _mode, _mode == CaptureMode.Ask ? _askSelection : null);
+
+    private Task ProcessAsync(PendingCapture pending, StageTimer? timer = null) =>
+        pending.Mode == CaptureMode.Ask ? ProcessAskAsync(pending, timer) : ProcessDictationAsync(pending, timer);
 
     /// <summary>把各階段花的時間寫進紀錄檔，例如「口述計時：錄音 3.2 秒、音訊 100 KB｜轉文字 820 ms｜…｜總共 2100 ms」。</summary>
     private static void LogTimings(StageTimer timer, string title, AudioPayload audio, string? note = null)
@@ -318,7 +351,7 @@ public sealed class AppCoordinator : IDisposable
                 }
                 _muter.Restore();
                 SetState(DictationState.Idle);
-                ShowCancelled(audio is { Duration: > 0.3 } ? new PendingDictation(audio, _target) : null);
+                ShowCancelled(audio is { Duration: > 0.3 } ? CurrentCapture(audio) : null);
                 break;
             }
             case DictationState.Processing:
@@ -354,21 +387,19 @@ public sealed class AppCoordinator : IDisposable
         if (State != DictationState.Idle) return;
         SetState(DictationState.Processing);
         _overlay.ShowThinking();
-        await ProcessAsync(new PendingDictation(audio, ForegroundApp.Capture()));
+        await RunAsync(() => ProcessAsync(new PendingCapture(audio, ForegroundApp.Capture(), CaptureMode.Dictation)));
     }
 
-    /// <summary>只給自我檢查用：按下「撤銷」。</summary>
+    /// <summary>只給自我檢查用：按下「撤銷」或「重試」。</summary>
     internal void UndoForTesting() => Undo();
 
     /// <summary>只給自我檢查用：跳過取得選取文字與錄音，直接用這段音訊和選取內容跑直接問。</summary>
     internal async Task AskForTestingAsync(AudioPayload audio, string? selection)
     {
         if (State != DictationState.Idle) return;
-        _mode = CaptureMode.Ask;
-        _askSelection = selection;
         SetState(DictationState.Processing);
         _overlay.ShowThinking();
-        await ProcessAskAsync(audio, ForegroundApp.Capture());
+        await RunAsync(() => ProcessAsync(new PendingCapture(audio, ForegroundApp.Capture(), CaptureMode.Ask, selection)));
     }
 
     /// <summary>只給自我檢查用：回答卡片是否開著。</summary>
@@ -391,11 +422,11 @@ public sealed class AppCoordinator : IDisposable
         }
     }
 
-    private async Task ProcessAskAsync(AudioPayload audio, ForegroundAppInfo target, StageTimer? timer = null)
+    private async Task ProcessAskAsync(PendingCapture pending, StageTimer? timer = null)
     {
         timer ??= new StageTimer();
         var settings = _state.Settings;
-        var selection = _askSelection;
+        var (audio, target, _, selection) = pending;
         string question;
         using (var cts = new CancellationTokenSource())
         {
@@ -416,7 +447,7 @@ public sealed class AppCoordinator : IDisposable
                 Log.Error("直接問：轉文字失敗", ex);
                 timer.Mark("轉文字（失敗）");
                 LogTimings(timer, "直接問計時", audio, "轉文字失敗");
-                EndWithError(ex.Message);
+                EndWithError(ex.Message, pending);
                 return;
             }
             catch (Exception ex)
@@ -424,7 +455,7 @@ public sealed class AppCoordinator : IDisposable
                 Log.Error("直接問：轉文字失敗", ex);
                 timer.Mark("轉文字（失敗）");
                 LogTimings(timer, "直接問計時", audio, "轉文字失敗");
-                EndWithError("轉文字失敗：" + ex.Message);
+                EndWithError("轉文字失敗：" + ex.Message, pending);
                 return;
             }
             finally
@@ -456,6 +487,9 @@ public sealed class AppCoordinator : IDisposable
 
         var askCts = new CancellationTokenSource();
         _askCts = askCts;
+        // 卡片可能已經關掉、被換掉，或在顯示下一個問題；這時不能再動它
+        bool IsCurrent() => _askCts == askCts;
+        bool IsShowing() => IsCurrent() && _answerVisible;
         var raw = new StringBuilder();
         long lastUpdate = 0;
         try
@@ -468,18 +502,22 @@ public sealed class AppCoordinator : IDisposable
                 long now = Environment.TickCount64;
                 if (now - lastUpdate < 50) continue; // 太頻繁地重畫會卡
                 lastUpdate = now;
-                var partial = raw.ToString();
+                var partial = ReasoningText.Strip(raw.ToString());
+                if (partial.Length == 0 || !IsShowing()) continue; // 模型還在思考，卡片維持「思考中…」
                 _overlay.UpdateAnswer(settings.ShouldConvertToTraditional ? ToTraditional(partial) : partial, streaming: true);
             }
 
-            var answer = raw.ToString().Trim();
+            var answer = ReasoningText.Strip(raw.ToString()).Trim();
             if (settings.ShouldConvertToTraditional) answer = ToTraditional(answer);
             timer.Mark(raw.Length == 0 ? "等回答" : "其餘的回答");
             LogTimings(timer, "直接問計時", audio);
-            _askStreaming = false;
             if (answer.Length == 0) throw LlmException.EmptyResponse();
-            _askAnswer = answer;
-            _overlay.UpdateAnswer(answer, streaming: false);
+            if (IsCurrent())
+            {
+                _askStreaming = false;
+                _askAnswer = answer;
+            }
+            if (IsShowing()) _overlay.UpdateAnswer(answer, streaming: false);
             _state.AddHistory(new HistoryEntry
             {
                 Date = DateTimeOffset.Now,
@@ -500,14 +538,17 @@ public sealed class AppCoordinator : IDisposable
             Log.Error("直接問：文字模型回答失敗", ex);
             timer.Mark("回答（失敗）");
             LogTimings(timer, "直接問計時", audio, "回答失敗");
-            _askFailed = true;
-            if (_answerVisible && _askCts == askCts)
+            if (IsCurrent()) _askFailed = true;
+            if (IsShowing())
                 _overlay.ShowAnswerError(ex is LlmException ? ex.Message : "文字模型回答失敗：" + ex.Message);
         }
         finally
         {
-            _askStreaming = false;
-            if (_askCts == askCts) _askCts = null;
+            if (IsCurrent())
+            {
+                _askStreaming = false;
+                _askCts = null;
+            }
             askCts.Dispose();
         }
     }
@@ -555,7 +596,7 @@ public sealed class AppCoordinator : IDisposable
         if (await TextInserter.CopyAsync(text)) _overlay.ShowAnswerCopied();
     }
 
-    private void ShowCancelled(PendingDictation? pending)
+    private void ShowCancelled(PendingCapture? pending)
     {
         _undoable = pending;
         if (pending is null)
@@ -573,10 +614,10 @@ public sealed class AppCoordinator : IDisposable
         if (pending is null || State != DictationState.Idle) return;
         SetState(DictationState.Processing);
         _overlay.ShowThinking();
-        await ProcessAsync(pending);
+        await RunAsync(() => ProcessAsync(pending));
     }
 
-    private async Task ProcessAsync(PendingDictation pending, StageTimer? timer = null)
+    private async Task ProcessDictationAsync(PendingCapture pending, StageTimer? timer = null)
     {
         // 撤銷後重新處理時從這裡開始計時
         timer ??= new StageTimer();
@@ -759,24 +800,35 @@ public sealed class AppCoordinator : IDisposable
             _overlay.ShowToast(ToastKind.Copy, "無法自動貼上。", "複製最後的轉錄", () => CopyLastTranscript());
     }
 
-    private void EndWithError(string message, PendingDictation? pending = null)
+    private void EndWithError(string message, PendingCapture? pending = null, string retryText = "重試")
     {
         _muter.Restore();
         SetState(DictationState.Idle);
         _undoable = pending;
         if (pending is not null)
-            _overlay.ShowToast(ToastKind.Error, message, "重試", Undo);
+            _overlay.ShowToast(ToastKind.Error, message, retryText, Undo);
         else
             _overlay.ShowToast(ToastKind.Error, message);
     }
 
-    private void OnRecorderFailed(Exception ex)
+    /// <summary>錄音途中麥克風斷線：已經錄到的部分留著，讓使用者決定要不要轉錄。</summary>
+    private async void OnRecorderFailed(Exception ex)
     {
         Log.Error("錄音中斷", ex);
         if (State != DictationState.Recording) return;
         _maxDurationTimer.Stop();
-        _recorder.Abort();
-        EndWithError("錄音中斷了（麥克風可能被拔除）。");
+        SetState(DictationState.Processing);
+        AudioPayload? audio = null;
+        try
+        {
+            audio = await _recorder.StopAsync();
+        }
+        catch (Exception stopError)
+        {
+            Log.Error("錄音中斷後取出音訊失敗", stopError);
+        }
+        EndWithError("錄音中斷了（麥克風可能被拔除）。",
+            audio is { Duration: > 0.3 } ? CurrentCapture(audio) : null, "轉錄已錄到的部分");
     }
 
     /// <summary>CI 的自我檢查連不到真的伺服器，用這兩個換成假的模型。App 裡不會設定。</summary>
@@ -785,7 +837,7 @@ public sealed class AppCoordinator : IDisposable
 
     internal static ISttProvider CreateProvider(AppSettings settings) =>
         SttProviderOverride?.Invoke(settings)
-            ?? new TranscribeHttpProvider(settings.SttEndpoint, settings.SttModel,
+            ?? new TranscribeHttpProvider(settings.SttEndpoint, settings.SttModel.Trim(),
                 string.IsNullOrWhiteSpace(settings.SttApiKey) ? null : settings.SttApiKey.Trim());
 
     internal static ILlmProvider CreateLlmProvider(AppSettings settings) =>

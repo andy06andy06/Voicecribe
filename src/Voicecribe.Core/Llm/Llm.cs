@@ -18,6 +18,8 @@ public sealed class LlmException(string message, int? status = null) : Exception
         ? new("還沒填文字模型的伺服器位址，請到「設定 › 服務」填寫。")
         : new($"文字模型伺服器位址無效：{endpoint}");
     public static LlmException Server(int status, string body) => new($"文字模型伺服器錯誤（{status}）：{body}", status);
+    /// <summary>HTTP 是 200，但伺服器在串流裡回報錯誤（例如產生到一半記憶體不足）。</summary>
+    public static LlmException StreamError(string message) => new($"文字模型伺服器回報錯誤：{message}");
     public static LlmException EmptyResponse() => new("文字模型伺服器的回應無法解析。");
 }
 
@@ -41,8 +43,26 @@ public static class AskPrompt
     {
         var selected = (selection ?? "").Trim();
         if (selected.Length == 0) return question;
-        if (selected.Length > MaxSelectionLength) selected = selected[..MaxSelectionLength] + "（已截斷）";
-        return $"以下是我選取的內容：\n```\n{selected}\n```\n\n{question}";
+        if (selected.Length > MaxSelectionLength)
+        {
+            // 不要切在 emoji 等由兩個 char 組成的字中間
+            int length = char.IsHighSurrogate(selected[MaxSelectionLength - 1]) ? MaxSelectionLength - 1 : MaxSelectionLength;
+            selected = selected[..length] + "（已截斷）";
+        }
+        var fence = Fence(selected);
+        return $"以下是我選取的內容：\n{fence}\n{selected}\n{fence}\n\n{question}";
+    }
+
+    /// <summary>圍欄要比內容裡最長的一串 ` 還長，模型才分得清選取的內容到哪裡結束。</summary>
+    private static string Fence(string text)
+    {
+        int longest = 0, run = 0;
+        foreach (char c in text)
+        {
+            run = c == '`' ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+        return new string('`', Math.Max(3, longest + 1));
     }
 }
 
@@ -51,9 +71,14 @@ public abstract record SseEvent
 {
     public sealed record Delta(string Text) : SseEvent;
     public sealed record Done : SseEvent;
+    /// <summary>伺服器在串流裡回報的錯誤。</summary>
+    public sealed record Error(string Message) : SseEvent;
 }
 
-/// <summary>解析 SSE 的一行：<c>data: {...}</c> 取出 choices[0].delta.content，<c>data: [DONE]</c> 表示結束。</summary>
+/// <summary>
+/// 解析 SSE 的一行：<c>data: {...}</c> 取出 choices[0].delta.content，<c>data: [DONE]</c> 表示結束，
+/// <c>data: {"error": ...}</c> 是伺服器產生到一半出錯。
+/// </summary>
 public static class SseParser
 {
     public static SseEvent? ParseLine(string? line)
@@ -65,10 +90,12 @@ public static class SseParser
         try
         {
             using var doc = JsonDocument.Parse(data);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("choices", out var choices)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
+            if (ErrorMessage(doc.RootElement) is { } error) return new SseEvent.Error(error);
+            if (doc.RootElement.TryGetProperty("choices", out var choices)
                 && choices.ValueKind == JsonValueKind.Array
                 && choices.GetArrayLength() > 0
+                && choices[0].ValueKind == JsonValueKind.Object
                 && choices[0].TryGetProperty("delta", out var delta)
                 && delta.ValueKind == JsonValueKind.Object
                 && delta.TryGetProperty("content", out var content)
@@ -82,6 +109,54 @@ public static class SseParser
         {
         }
         return null;
+    }
+
+    /// <summary>
+    /// 錯誤的幾種寫法：<c>{"error":{"message":"…"}}</c>、<c>{"error":"…"}</c>、<c>{"object":"error","message":"…"}</c>。
+    /// 不是錯誤時回傳 null。
+    /// </summary>
+    private static string? ErrorMessage(JsonElement root)
+    {
+        if (root.TryGetProperty("error", out var error) && error.ValueKind is JsonValueKind.Object or JsonValueKind.String)
+        {
+            return error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("message", out var nested)
+                && nested.ValueKind == JsonValueKind.String
+                ? nested.GetString()
+                : error.ToString();
+        }
+        if (root.TryGetProperty("object", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "error")
+        {
+            return root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                ? message.GetString()
+                : root.ToString();
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// 推理模型（例如 Qwen3、DeepSeek-R1）的伺服器沒有設定 reasoning parser 時，思考過程會用
+/// <c>&lt;think&gt;…&lt;/think&gt;</c> 夾在回應前面。這裡把它拿掉，只留下答案。
+/// </summary>
+public static class ReasoningText
+{
+    private const string OpenTag = "<think>";
+    private const string CloseTag = "</think>";
+
+    /// <summary>只處理放在最前面的思考過程，內文提到這個標籤時不動。還沒思考完時回傳空字串。</summary>
+    public static string Strip(string text)
+    {
+        if (text.TrimStart().StartsWith(OpenTag, StringComparison.Ordinal))
+        {
+            int close = text.IndexOf(CloseTag, StringComparison.Ordinal);
+            return close < 0 ? "" : text[(close + CloseTag.Length)..].Trim();
+        }
+
+        // 有些模型的 chat template 已經先放了 <think>，回應裡只看得到自成一行的 </think>
+        var lines = text.Split('\n');
+        int end = Array.FindIndex(lines, line => line.Trim() == CloseTag);
+        return end < 0 ? text : string.Join('\n', lines[(end + 1)..]).Trim();
     }
 }
 
@@ -117,10 +192,10 @@ public static class PolishPrompt
     /// <summary>把轉寫文字包在標籤裡，讓模型分得清哪些是要整理的內容。</summary>
     public static string UserMessage(string transcript) => $"{OpenTag}\n{transcript}\n{CloseTag}";
 
-    /// <summary>清理模型的回應：去頭尾空白；整段被標籤包住時去掉標籤。結果是空的就回傳 null（改用原文）。</summary>
+    /// <summary>清理模型的回應：去掉思考過程和頭尾空白；整段被標籤包住時去掉標籤。結果是空的就回傳 null（改用原文）。</summary>
     public static string? Clean(string? response)
     {
-        var text = (response ?? "").Trim();
+        var text = ReasoningText.Strip(response ?? "").Trim();
         if (text.StartsWith(OpenTag, StringComparison.Ordinal) && text.EndsWith(CloseTag, StringComparison.Ordinal))
             text = text[OpenTag.Length..^CloseTag.Length].Trim();
         return text.Length == 0 ? null : text;
@@ -244,7 +319,9 @@ public sealed class ChatCompletionsProvider : ILlmProvider
                 && doc.RootElement.TryGetProperty("choices", out var choices)
                 && choices.ValueKind == JsonValueKind.Array
                 && choices.GetArrayLength() > 0
+                && choices[0].ValueKind == JsonValueKind.Object
                 && choices[0].TryGetProperty("message", out var message)
+                && message.ValueKind == JsonValueKind.Object
                 && message.TryGetProperty("content", out var content)
                 && content.ValueKind == JsonValueKind.String)
             {
@@ -336,6 +413,7 @@ public sealed class ChatCompletionsProvider : ILlmProvider
                 if (line is null) break;
                 var parsed = SseParser.ParseLine(line);
                 if (parsed is SseEvent.Done) break;
+                if (parsed is SseEvent.Error error) throw LlmException.StreamError(error.Message);
                 if (parsed is SseEvent.Delta delta)
                 {
                     any = true;
