@@ -29,16 +29,16 @@ jobs:
       - name: Core tests
         run: dotnet test tests/Voicecribe.Core.Tests/Voicecribe.Core.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
 
-      - name: Publish single exe
+      - name: Publish app folder (ReadyToRun)
         shell: pwsh
-        run: ./scripts/publish.ps1 -Output dist
+        run: ./scripts/publish.ps1 -Output dist/app
 
       - name: Smoke test (create every window, render screenshots)
         shell: pwsh
         timeout-minutes: 6
         run: |
           $out = Join-Path $PWD "smoke"
-          $p = Start-Process -FilePath "dist/Voicecribe.exe" -ArgumentList "--smoke-test", "`"$out`"" -PassThru
+          $p = Start-Process -FilePath "dist/app/Voicecribe.exe" -ArgumentList "--smoke-test", "`"$out`"" -PassThru
           if (-not $p.WaitForExit(240000)) { Write-Host "::error::Smoke test did not finish"; $p.Kill(); }
           if (Test-Path "$out/report.txt") { Get-Content "$out/report.txt" } else { Write-Host "report.txt missing" }
           Get-ChildItem $out | Format-Table Name, Length
@@ -69,6 +69,12 @@ jobs:
           if (-not (Test-Path $exe)) { Write-Host "::error::找不到 $exe"; exit 1 }
           $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Voicecribe.lnk"
           Write-Host "desktop shortcut: $(Test-Path $lnk)"
+          $startLnk = Join-Path ([Environment]::GetFolderPath("Programs")) "Voicecribe.lnk"
+          Write-Host "start menu shortcut: $(Test-Path $startLnk)"
+          if (-not (Test-Path $startLnk)) { Write-Host "::error::「開始」功能表沒有 Voicecribe"; exit 1 }
+          $sig = Get-AuthenticodeSignature $exe
+          $info = (Get-Item $exe).VersionInfo
+          Write-Host "file description: $($info.FileDescription); company: $($info.CompanyName); copyright: $($info.LegalCopyright); version: $($info.ProductVersion); signature: $($sig.Status)"
           $entry = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object { $_.DisplayName -eq "Voicecribe" }
           if (-not $entry) { Write-Host "::error::應用程式清單裡沒有 Voicecribe"; exit 1 }
           Write-Host "uninstall entry: $($entry.DisplayName) $($entry.DisplayVersion)"
@@ -81,8 +87,36 @@ jobs:
           $uninstaller = Join-Path $dir "unins000.exe"
           $u = Start-Process $uninstaller -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
           Start-Sleep -Seconds 3
-          Write-Host "uninstall exit: $($u.ExitCode); exe left: $(Test-Path $exe); shortcut left: $(Test-Path $lnk); still running: $([bool](Get-Process Voicecribe -ErrorAction SilentlyContinue))"
+          Write-Host "uninstall exit: $($u.ExitCode); exe left: $(Test-Path $exe); shortcut left: $(Test-Path $lnk); start menu left: $(Test-Path $startLnk); still running: $([bool](Get-Process Voicecribe -ErrorAction SilentlyContinue))"
           if (Test-Path $exe) { Write-Host "::error::解除安裝後檔案還在"; exit 1 }
+
+      - name: Upgrade test (install previous release, then this build)
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 舊版是單一 exe，新版是程式資料夾：確認從舊版升級後能正常啟動
+          $prev = gh release list --repo $env:GITHUB_REPOSITORY --limit 1 --json tagName --jq '.[0].tagName'
+          if (-not $prev) { Write-Host "::notice::沒有已發佈的版本，略過"; $global:LASTEXITCODE = 0; exit 0 }
+          New-Item -ItemType Directory -Force prev | Out-Null
+          gh release download $prev --repo $env:GITHUB_REPOSITORY --pattern "Voicecribe-*-Setup.exe" --dir prev
+          $old = Get-ChildItem prev -Filter "Voicecribe-*-Setup.exe" | Select-Object -First 1
+          if (-not $old) { Write-Host "::notice::$prev 沒有安裝程式，略過"; $global:LASTEXITCODE = 0; exit 0 }
+          Start-Process $old.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          $setup = Get-ChildItem dist -Filter "Voicecribe-*-Setup.exe" | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { Write-Host "::error::升級安裝失敗（$($p.ExitCode)）"; exit 1 }
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\Voicecribe"
+          $exe = Join-Path $dir "Voicecribe.exe"
+          Write-Host "upgraded from $prev; version: $((Get-Item $exe).VersionInfo.ProductVersion); files: $((Get-ChildItem $dir -Recurse -File).Count)"
+          Start-Process $exe -ArgumentList "--background"
+          Start-Sleep -Seconds 5
+          $running = Get-Process Voicecribe -ErrorAction SilentlyContinue
+          Write-Host "running after upgrade: $([bool]$running)"
+          if (-not $running) { Write-Host "::error::升級後無法啟動"; exit 1 }
+          Start-Process (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          Start-Sleep -Seconds 3
 
       # 把安裝程式附加到 GitHub Release：版本號取自 Directory.Build.props（例如 0.1.0 → Release v0.1.0）。
       # Release 還沒建立、或已經有這個檔案時略過（不覆蓋已發佈的檔案）。
@@ -103,7 +137,7 @@ jobs:
             $global:LASTEXITCODE = 0
             exit 0
           }
-          # Release 只放安裝程式；單一 exe 留在 Actions 的 artifact（Voicecribe-win-x64）
+          # Release 只放安裝程式；程式資料夾留在 Actions 的 artifact（Voicecribe-win-x64）
           $files = @(
             @{ Source = "dist/Voicecribe-$version-Setup.exe"; Name = "Voicecribe-$version-Setup.exe" }
           )
@@ -133,7 +167,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: Voicecribe-win-x64
-          path: dist/Voicecribe.exe
+          path: dist/app/
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v5

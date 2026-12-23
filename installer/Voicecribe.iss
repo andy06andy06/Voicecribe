@@ -2,15 +2,15 @@
 ; 安裝到目前使用者的資料夾（%LOCALAPPDATA%\Programs\Voicecribe），不需要系統管理員權限。
 ; 會出現在 Windows 設定 › 應用程式，可以從那裡解除安裝。
 ;
-; 編譯（在 repo 根目錄，先執行 scripts\publish.ps1 產生 dist\Voicecribe.exe）：
+; 編譯（在 repo 根目錄，先執行 scripts\publish.ps1 產生程式資料夾 dist\app）：
 ;   iscc /DAppVersion=1.1.1 installer\Voicecribe.iss
 ; 這個檔案要存成 UTF-8 with BOM，中文字才不會亂碼。
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#ifndef SourceExe
-  #define SourceExe "..\dist\Voicecribe.exe"
+#ifndef SourceDir
+  #define SourceDir "..\dist\app"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
@@ -25,7 +25,14 @@ AppVerName=Voicecribe {#AppVersion}
 AppPublisher=Voicecribe
 AppPublisherURL=https://github.com/andy06andy06/Voicecribe
 AppSupportURL=https://github.com/andy06andy06/Voicecribe/issues
+AppCopyright=© 2026 Voicecribe
+; 安裝程式本身的檔案內容（發行者、描述、版權），防毒軟體和 SmartScreen 會參考
 VersionInfoVersion={#AppVersion}
+VersionInfoCompany=Voicecribe
+VersionInfoDescription=Voicecribe 安裝程式
+VersionInfoProductName=Voicecribe
+VersionInfoProductVersion={#AppVersion}
+VersionInfoCopyright=© 2026 Voicecribe
 DefaultDirName={localappdata}\Programs\Voicecribe
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -56,10 +63,20 @@ LaunchApp=啟動 Voicecribe
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"
 
+[InstallDelete]
+; 程式資料夾整個換成新版：先刪掉舊版的程式檔，舊版有、新版沒有的檔案才不會留著
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.json"
+Type: files; Name: "{app}\*.pdb"
+Type: filesandordirs; Name: "{app}\zh-Hant"
+Type: filesandordirs; Name: "{app}\en"
+
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "Voicecribe.exe"; Flags: ignoreversion
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+; 「開始」功能表（可以從開始搜尋 Voicecribe），桌面捷徑可選
+Name: "{userprograms}\Voicecribe"; Filename: "{app}\Voicecribe.exe"
 Name: "{userdesktop}\Voicecribe"; Filename: "{app}\Voicecribe.exe"; Tasks: desktopicon
 
 [Run]
@@ -98,5 +115,9 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
+  begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Voicecribe');
+    // App 為了顯示 Windows 通知登記的名稱與圖示
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\Voicecribe.App');
+  end;
 end;

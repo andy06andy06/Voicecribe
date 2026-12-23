@@ -40,16 +40,19 @@ public sealed class TrayIcon : IDisposable
     /// <summary>右鍵卡片（測試截圖用）。</summary>
     internal TrayFlyout Flyout => _flyout;
 
-    /// <summary>第一次把主視窗關掉時，提醒程式還在系統匣。</summary>
-    /// <summary>系統匣通知（例如「已更新到新版」）。</summary>
-    public void ShowBalloon(string title, string text) =>
-        _icon.ShowBalloonTip(5000, title, text, Forms.ToolTipIcon.None);
+    /// <summary>通知（例如「已更新到新版」）：用 Windows 原生通知，不行時改用系統匣氣泡。</summary>
+    public void ShowBalloon(string title, string text)
+    {
+        if (!Notifications.TryShow(title, text))
+            _icon.ShowBalloonTip(5000, title, text, Forms.ToolTipIcon.None);
+    }
 
+    /// <summary>第一次把主視窗關掉時，提醒程式還在系統匣。</summary>
     public void ShowStillRunningHint()
     {
         if (_balloonShown) return;
         _balloonShown = true;
-        _icon.ShowBalloonTip(4000, "Voicecribe 仍在執行", "可以從右下角的系統匣圖示開啟或結束。", Forms.ToolTipIcon.None);
+        ShowBalloon("Voicecribe 仍在執行", "可以從右下角的系統匣圖示開啟或結束。");
     }
 
     public void Dispose()

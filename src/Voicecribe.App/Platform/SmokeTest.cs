@@ -520,6 +520,13 @@ public static class SmokeTest
                 bool result = Dialogs.Confirm(null, "刪除全部紀錄", "所有歷史紀錄都會被刪除，而且無法復原。", "全部刪除");
                 Trace("dialog closed, result = " + result + " (expect False)");
             });
+            Step("Windows 通知", () =>
+            {
+                // CI 的工作階段不一定能顯示通知，只記錄結果，不算失敗
+                bool shown = Notifications.TryShow("Voicecribe 測試", "這是自動測試送出的通知。");
+                Trace($"toast shown = {shown}, history = {Notifications.HistoryCount()}");
+                Notifications.ClearHistory();
+            });
             Step("更新內容對話框", () =>
             {
                 var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(400) };

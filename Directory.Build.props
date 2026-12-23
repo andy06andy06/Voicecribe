@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Company>Voicecribe</Company>
     <Product>Voicecribe</Product>
+    <Authors>Voicecribe</Authors>
+    <Copyright>© 2026 Voicecribe</Copyright>
     <Version>1.1.1</Version>
     <!-- 讓 net11.0-windows 專案也能在 Linux / macOS 上編譯（只編譯，不能執行） -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
