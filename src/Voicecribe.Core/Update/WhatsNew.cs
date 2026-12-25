@@ -13,6 +13,12 @@ public static class WhatsNew
     /// <summary>新的在前面。</summary>
     public static readonly IReadOnlyList<Release> Releases =
     [
+        new(new Version(1, 1, 3),
+        [
+            new("失敗也不怕", "直接問轉文字失敗或麥克風斷線時保留錄音，可以重試。"),
+            new("快捷鍵更可靠", "鎖定電腦或 UAC 視窗之後，快捷鍵照樣能用。"),
+            new("更省電", "首頁動畫每秒少畫很多次，視窗在背景時會停住。"),
+        ]),
         new(new Version(1, 1, 2),
         [
             new("聖誕小裝飾", "12/20 到 12/26，首頁和開場動畫換上節日的樣子。"),

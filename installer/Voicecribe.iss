@@ -3,7 +3,7 @@
 ; 會出現在 Windows 設定 › 應用程式，可以從那裡解除安裝。
 ;
 ; 編譯（在 repo 根目錄，先執行 scripts\publish.ps1 產生程式資料夾 dist\app）：
-;   iscc /DAppVersion=1.1.2 installer\Voicecribe.iss
+;   iscc /DAppVersion=1.1.3 installer\Voicecribe.iss
 ; 這個檔案要存成 UTF-8 with BOM，中文字才不會亂碼。
 
 #ifndef AppVersion
