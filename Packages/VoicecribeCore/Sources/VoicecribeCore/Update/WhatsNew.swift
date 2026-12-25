@@ -26,6 +26,11 @@ public enum WhatsNew {
 
     /// 新的在前面。
     public static let releases: [Release] = [
+        Release(AppVersion(1, 1, 3), [
+            Item("失敗也不怕", "轉文字失敗或麥克風斷線時保留錄音，可以重試。"),
+            Item("打字更順", "快捷鍵改在獨立執行緒判斷，App 忙時也不拖慢打字。"),
+            Item("更省電", "主視窗在背景時，首頁的動畫會停住。"),
+        ]),
         Release(AppVersion(1, 1, 2), [
             Item("聖誕小裝飾", "12/20 到 12/26，首頁和開場動畫換上節日的樣子。"),
             Item("看得到進度", "處理時膠囊會顯示「轉文字中」或「整理中」。"),
