@@ -429,9 +429,10 @@ private struct ThinkingPill: View {
 }
 
 /// 深色膠囊上有一道亮帶由左往右掃過。開啟「減少動態效果」時改成緩慢的明暗呼吸。
+/// 每秒 30 格就很順；不限制的話會跟著螢幕更新率（ProMotion 螢幕每秒 120 次）重畫。
 private struct ShimmerBackground: View {
     var body: some View {
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let phase = CGFloat(t.truncatingRemainder(dividingBy: 1.4) / 1.4) // 0...1
             GeometryReader { geo in

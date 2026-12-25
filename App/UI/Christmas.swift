@@ -92,15 +92,17 @@ struct HeroHolidayDecoration: View {
 }
 
 /// 每秒約 24 格的小動畫；系統開著「減少動態效果」時畫成靜止的樣子（time 為 nil）。
+/// 視窗不在前景（切到別的 App、最小化）時停在目前這一格，回到視窗再動。
 private struct FestiveTimeline<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.controlActiveState) private var activeState
     @ViewBuilder let content: (TimeInterval?) -> Content
 
     var body: some View {
         if reduceMotion {
             content(nil)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: activeState == .inactive)) { context in
                 content(context.date.timeIntervalSinceReferenceDate)
             }
         }

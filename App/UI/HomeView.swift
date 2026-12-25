@@ -236,13 +236,15 @@ struct WaveformBars: View {
     let color: Color
     var animated = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 視窗不在前景（切到別的 App、最小化）時是 .inactive：停在目前這一格，回到視窗再動，比較省電。
+    @Environment(\.controlActiveState) private var activeState
 
     /// 每條的最大高度（點），由左到右。
     static let heights: [CGFloat] = [6, 10, 16, 22, 14, 8, 12, 20, 26, 18, 10, 6, 9, 15, 24, 28, 20, 12, 8, 14, 22, 16, 10, 7, 12, 18, 9, 6]
 
     var body: some View {
         if animated && !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: activeState == .inactive)) { context in
                 bars(time: context.date.timeIntervalSinceReferenceDate)
             }
         } else {

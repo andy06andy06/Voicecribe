@@ -10,55 +10,81 @@ import VoicecribeCore
 /// - `escapeEnabled` 為 true 時，按 Esc 會呼叫 `onEscape`，並把這個 Esc 吃掉。
 /// - `isPaused` 為 true 時（例如正在設定裡錄製新的快捷鍵），不做任何判斷。
 ///
-/// 需要「輔助使用」權限。tap 掛在主執行緒的 run loop 上，所以回呼都在主執行緒執行。
+/// 需要「輔助使用」權限。tap 掛在自己的執行緒（`Voicecribe.HotkeyTap`）的 run loop 上：全系統的每個按鍵都會先經過這裡，
+/// 放在主執行緒的話，主執行緒一忙（畫面重畫、處理錄音）就會拖慢所有 App 的打字，太慢時系統還會暫停 tap，漏掉快捷鍵。
+/// 判斷用的狀態都由 `lock` 保護；三個回呼一律排到主執行緒執行。屬性與 `start`／`stop` 在主執行緒呼叫。
 final class HotkeyMonitor {
     var combos: [HotkeyCombo] {
-        get { matcher.combos }
+        get { locked { matcher.combos } }
         set {
-            matcher.combos = newValue
-            matcher.reset(held: held)
+            locked {
+                matcher.combos = newValue
+                matcher.reset(held: held)
+            }
         }
     }
     var askCombos: [HotkeyCombo] {
-        get { askMatcher.combos }
+        get { locked { askMatcher.combos } }
         set {
-            askMatcher.combos = newValue
-            askMatcher.reset(held: held)
+            locked {
+                askMatcher.combos = newValue
+                askMatcher.reset(held: held)
+            }
         }
     }
-    var escapeEnabled = false
-    var isPaused = false {
-        didSet { resetMatchers() }
+    var escapeEnabled: Bool {
+        get { locked { escapeOn } }
+        set { locked { escapeOn = newValue } }
     }
+    var isPaused: Bool {
+        get { locked { paused } }
+        set {
+            locked {
+                paused = newValue
+                resetMatchers()
+            }
+        }
+    }
+    /// 以下三個回呼都在主執行緒執行。
     var onTrigger: () -> Void = {}
     var onAskTrigger: () -> Void = {}
     var onEscape: () -> Void = {}
 
+    // MARK: 只在持有 lock 時讀寫（主執行緒和 tap 執行緒都會用到）
+
+    private let lock = NSLock()
     private var matcher = HotkeyMatcher(combos: [.fn])
     private var askMatcher = HotkeyMatcher(combos: AppSettings.defaultAskHotkeys)
     /// 現在按住的修飾鍵。暫停時也會更新，恢復後才知道哪些鍵還沒放開。
     private var held: Set<ModifierKey> = []
     /// 上次修飾鍵改變時，系統累計的滑鼠按下次數。
     private var mouseDowns: UInt32 = 0
-    private var eventTap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var escapeOn = false
+    private var paused = false
+    /// tap 被系統停用時，tap 執行緒要用它重新啟用。
+    private var port: CFMachPort?
 
-    var isRunning: Bool { eventTap != nil }
+    // MARK: 只在主執行緒讀寫
+
+    private var tapThread: TapThread?
+
+    var isRunning: Bool { tapThread != nil }
 
     deinit {
         stop()
     }
 
-    /// 建立 event tap。沒有「輔助使用」權限時會回傳 false。
+    /// 建立 event tap，掛到專用執行緒上。沒有「輔助使用」權限時會回傳 false。
     @discardableResult
     func start() -> Bool {
-        if eventTap != nil { return true }
+        if tapThread != nil { return true }
 
         let mask: CGEventMask =
             (1 << CGEventType.flagsChanged.rawValue) |
             (1 << CGEventType.keyDown.rawValue) |
             (1 << CGEventType.keyUp.rawValue)
 
+        // 在 tap 執行緒上執行
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             guard let refcon else { return Unmanaged.passUnretained(event) }
             let monitor = Unmanaged<HotkeyMonitor>.fromOpaque(refcon).takeUnretainedValue()
@@ -79,57 +105,64 @@ final class HotkeyMonitor {
             return false
         }
 
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        eventTap = tap
-        runLoopSource = source
+        locked { port = tap }
+        tapThread = TapThread(port: tap)
         return true
     }
 
+    /// 停用 tap，等 tap 執行緒結束（之後不會再有回呼在跑）。
     func stop() {
-        if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let source = runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        }
-        eventTap = nil
-        runLoopSource = nil
-        held = []
-        resetMatchers()
-    }
-
-    private func resetMatchers() {
-        matcher.reset(held: held)
-        askMatcher.reset(held: held)
-    }
-
-    /// 系統累計的滑鼠按下次數（不用監聽滑鼠事件，也不會拖慢點擊）。
-    private static func mouseDownCount() -> UInt32 {
-        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(0) {
-            $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)
-        }
-    }
-
-    /// 回傳 true 代表要吃掉這個事件。
-    private func handle(type: CGEventType, event: CGEvent) -> Bool {
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            // 系統覺得我們太慢或使用者輸入時停用了 tap，重新啟用。
-            // 停用期間的按鍵沒有收到，修飾鍵當作都放開了。
-            if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
+        tapThread?.stop()
+        tapThread = nil
+        locked {
+            port = nil
             held = []
             resetMatchers()
+        }
+    }
+
+    // MARK: - tap 執行緒
+
+    /// 一個按鍵事件的判斷結果：要不要吃掉，以及要呼叫哪些回呼。
+    private struct Outcome {
+        var consume = false
+        var dictation = false
+        var ask = false
+        var escape = false
+    }
+
+    /// 回傳 true 代表要吃掉這個事件。在 tap 執行緒上執行。
+    private func handle(type: CGEventType, event: CGEvent) -> Bool {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            // 系統覺得我們太慢或使用者輸入時停用了 tap，重新啟用。
+            // 停用期間的按鍵沒有收到，修飾鍵當作都放開了。
+            let tap: CFMachPort? = locked {
+                held = []
+                resetMatchers()
+                return port
+            }
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return false
-        case .flagsChanged:
-            held = ModifierKey.held(fromFlags: event.flags.rawValue)
-        default:
-            break
         }
 
-        guard !isPaused else { return false }
+        let outcome = locked { evaluate(type: type, event: event) }
+        if outcome.escape || outcome.dictation || outcome.ask {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if outcome.escape { self.onEscape() }
+                if outcome.dictation { self.onTrigger() }
+                if outcome.ask { self.onAskTrigger() }
+            }
+        }
+        return outcome.consume
+    }
+
+    /// 持有 lock 時呼叫。
+    private func evaluate(type: CGEventType, event: CGEvent) -> Outcome {
+        if type == .flagsChanged {
+            held = ModifierKey.held(fromFlags: event.flags.rawValue)
+        }
+        guard !paused else { return Outcome() }
 
         switch type {
         case .flagsChanged:
@@ -141,49 +174,100 @@ final class HotkeyMonitor {
                 matcher.noteOtherInput()
                 askMatcher.noteOtherInput()
             }
-            let dictation = matcher.handleFlagsChanged(held: held, time: time)
-            let ask = askMatcher.handleFlagsChanged(held: held, time: time)
-            return apply(dictation, ask)
+            return Self.combine(
+                matcher.handleFlagsChanged(held: held, time: time),
+                askMatcher.handleFlagsChanged(held: held, time: time))
 
         case .keyDown:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            if escapeEnabled && keyCode == kVK_Escape {
-                onEscape()
-                return true
+            if escapeOn && keyCode == kVK_Escape {
+                return Outcome(consume: true, escape: true)
             }
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-            let dictation = matcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat)
-            let ask = askMatcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat)
-            return apply(dictation, ask)
+            return Self.combine(
+                matcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat),
+                askMatcher.handleKeyDown(keyCode: keyCode, isRepeat: isRepeat))
 
         case .keyUp:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            return apply(matcher.handleKeyUp(keyCode: keyCode), askMatcher.handleKeyUp(keyCode: keyCode))
+            return Self.combine(matcher.handleKeyUp(keyCode: keyCode), askMatcher.handleKeyUp(keyCode: keyCode))
 
         default:
-            return false
+            return Outcome()
         }
     }
 
-    /// 依兩個 matcher 的結果呼叫各自的回呼；任一個要吃掉事件就吃掉。
-    private func apply(_ dictation: HotkeyMatcher.Action, _ ask: HotkeyMatcher.Action) -> Bool {
-        let consumeDictation = apply(dictation, trigger: onTrigger)
-        let consumeAsk = apply(ask, trigger: onAskTrigger)
-        return consumeDictation || consumeAsk
+    /// 兩個 matcher 的結果：各自決定要不要觸發；任一個要吃掉事件就吃掉。
+    private static func combine(_ dictation: HotkeyMatcher.Action, _ ask: HotkeyMatcher.Action) -> Outcome {
+        let d = parts(dictation)
+        let a = parts(ask)
+        return Outcome(consume: d.consume || a.consume, dictation: d.trigger, ask: a.trigger)
     }
 
-    private func apply(_ action: HotkeyMatcher.Action, trigger: () -> Void) -> Bool {
+    private static func parts(_ action: HotkeyMatcher.Action) -> (trigger: Bool, consume: Bool) {
         switch action {
-        case .none:
-            return false
-        case .trigger:
-            trigger()
-            return false
-        case .triggerAndConsume:
-            trigger()
-            return true
-        case .consume:
-            return true
+        case .none: return (false, false)
+        case .trigger: return (true, false)
+        case .triggerAndConsume: return (true, true)
+        case .consume: return (false, true)
         }
+    }
+
+    // MARK: - 共用
+
+    /// 持有 lock 時呼叫。
+    private func resetMatchers() {
+        matcher.reset(held: held)
+        askMatcher.reset(held: held)
+    }
+
+    private func locked<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    /// 系統累計的滑鼠按下次數（不用監聽滑鼠事件，也不會拖慢點擊）。
+    private static func mouseDownCount() -> UInt32 {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(0) {
+            $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1)
+        }
+    }
+}
+
+/// 專用的執行緒：把 tap 掛在它自己的 run loop 上，一直跑到 `stop()`。
+private final class TapThread {
+    private let port: CFMachPort
+    private let source: CFRunLoopSource
+    private var runLoop: CFRunLoop?
+    private let ready = DispatchSemaphore(value: 0)
+    private let finished = DispatchSemaphore(value: 0)
+
+    init(port: CFMachPort) {
+        self.port = port
+        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+        let thread = Thread { [self] in
+            let loop: CFRunLoop = CFRunLoopGetCurrent()
+            CFRunLoopAddSource(loop, source, .commonModes)
+            runLoop = loop
+            CGEvent.tapEnable(tap: port, enable: true)
+            ready.signal()
+            CFRunLoopRun()
+            CFRunLoopRemoveSource(loop, source, .commonModes)
+            finished.signal()
+        }
+        thread.name = "Voicecribe.HotkeyTap"
+        // 每個按鍵都要等這裡判斷完才送給前景 App，給最高的優先順序
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        ready.wait()
+    }
+
+    /// 停用 tap 並結束執行緒；最多等 1 秒讓正在跑的回呼做完。
+    func stop() {
+        CGEvent.tapEnable(tap: port, enable: false)
+        if let runLoop { CFRunLoopStop(runLoop) }
+        _ = finished.wait(timeout: .now() + 1)
+        CFMachPortInvalidate(port)
     }
 }
