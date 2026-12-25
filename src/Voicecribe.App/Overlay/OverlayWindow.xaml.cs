@@ -201,6 +201,8 @@ public partial class OverlayWindow : Window
         }
 
         _thinking = new Storyboard();
+        // 亮帶掃過每秒 30 格就很順；不限制的話 WPF 會跟著螢幕更新率（60～144 次／秒）重畫
+        Timeline.SetDesiredFrameRate(_thinking, 30);
         if (Motion.Enabled)
         {
             var sweep = new DoubleAnimation(-1, 1, TimeSpan.FromSeconds(1.4)) { RepeatBehavior = RepeatBehavior.Forever };

@@ -75,25 +75,22 @@ public sealed class HeroHolidayDecoration : Grid
 }
 
 /// <summary>
-/// 每秒約 24 格的小動畫：只在看得到、而且系統開著「動畫效果」時才跑；
-/// 停下來時畫成靜止的樣子（截圖測試也是靜止的）。
+/// 每秒 24 格的小動畫（時鐘見 <see cref="DecorTicker"/>）：主視窗在前景時才動，
+/// 切到別的 App 或最小化時停在目前這一格；系統關掉「動畫效果」時畫成靜止的樣子（截圖測試也是靜止的）。
 /// </summary>
 public abstract class TickingCanvas : Canvas
 {
-    private bool _running;
-    private long _lastFrame;
+    private readonly DecorTicker _ticker;
 
     protected TickingCanvas()
     {
         IsHitTestVisible = false;
         Focusable = false;
-        Loaded += (_, _) => UpdateRunning();
-        Unloaded += (_, _) => Stop();
-        IsVisibleChanged += (_, _) => UpdateRunning();
+        _ticker = new DecorTicker(this, Render);
         SizeChanged += (_, _) =>
         {
             PlaceItems();
-            Render(_running ? Environment.TickCount64 / 1000.0 : null);
+            Render(_ticker.Time);
         };
     }
 
@@ -102,37 +99,6 @@ public abstract class TickingCanvas : Canvas
 
     /// <summary>畫出時間 time（秒）的樣子；null 是靜止的樣子。</summary>
     protected abstract void Render(double? time);
-
-    private void UpdateRunning()
-    {
-        if (IsLoaded && IsVisible && Motion.Enabled) Start();
-        else Stop();
-    }
-
-    private void Start()
-    {
-        if (_running) return;
-        _running = true;
-        CompositionTarget.Rendering += OnRendering;
-    }
-
-    private void Stop()
-    {
-        if (_running)
-        {
-            _running = false;
-            CompositionTarget.Rendering -= OnRendering;
-        }
-        Render(null);
-    }
-
-    private void OnRendering(object? sender, EventArgs e)
-    {
-        long now = Environment.TickCount64;
-        if (now - _lastFrame < 40) return;
-        _lastFrame = now;
-        Render(now / 1000.0);
-    }
 }
 
 /// <summary>

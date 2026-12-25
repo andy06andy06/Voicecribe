@@ -656,21 +656,16 @@ public sealed class HomeDashboard : StackPanel
 }
 
 /// <summary>
-/// 一排會上下伸縮的音波（主視覺大卡用）。系統關掉動畫效果、截圖測試或產生分享圖片時停住不動。
-/// 用 ScaleTransform 縮放，不會觸發重新排版。
+/// 一排會上下伸縮的音波（主視覺大卡用）。每秒 24 格，主視窗在前景時才動（時鐘見 <see cref="DecorTicker"/>）；
+/// 系統關掉動畫效果、截圖測試或產生分享圖片時停住不動。用 ScaleTransform 縮放，不會觸發重新排版。
 /// </summary>
 public sealed class WaveformBars : StackPanel
 {
     private static readonly double[] Heights = [6, 10, 16, 22, 14, 8, 12, 20, 26, 18, 10, 6, 9, 15, 24, 28, 20, 12, 8, 14, 22, 16, 10, 7, 12, 18, 9, 6];
     private readonly ScaleTransform[] _scales = new ScaleTransform[Heights.Length];
-    private readonly bool _animated;
-    private bool _running;
-    /// <summary>上一格的時間；動畫限制在每秒約 24 格，不用跟著螢幕更新率一直重畫。</summary>
-    private long _lastFrame;
 
     public WaveformBars(bool animated)
     {
-        _animated = animated;
         Orientation = Orientation.Horizontal;
         Height = 28;
         HorizontalAlignment = HorizontalAlignment.Left;
@@ -693,44 +688,23 @@ public sealed class WaveformBars : StackPanel
             bar.SetResourceReference(Shape.FillProperty, "HeroAccent");
             Children.Add(bar);
         }
-        Loaded += (_, _) => UpdateRunning();
-        Unloaded += (_, _) => Stop();
-        IsVisibleChanged += (_, _) => UpdateRunning();
+        // 時鐘掛在這個元件的事件上，跟著元件一起存在，不用另外保存
+        if (animated) _ = new DecorTicker(this, Render);
     }
 
-    private void UpdateRunning()
+    /// <summary>每條在 0.3～1 之間來回；速度與起點錯開，看起來像在收音。time 為 null 時全部停在原本的高度。</summary>
+    private void Render(double? time)
     {
-        if (_animated && IsLoaded && IsVisible && Motion.Enabled) Start();
-        else Stop();
-    }
-
-    private void Start()
-    {
-        if (_running) return;
-        _running = true;
-        CompositionTarget.Rendering += OnRendering;
-    }
-
-    private void Stop()
-    {
-        if (!_running) return;
-        _running = false;
-        CompositionTarget.Rendering -= OnRendering;
-        foreach (var scale in _scales) scale.ScaleY = 1;
-    }
-
-    /// <summary>每條在 0.3～1 之間來回；速度與起點錯開，看起來像在收音。</summary>
-    private void OnRendering(object? sender, EventArgs e)
-    {
-        long now = Environment.TickCount64;
-        if (now - _lastFrame < 40) return;
-        _lastFrame = now;
-        double time = now / 1000.0;
         for (int i = 0; i < _scales.Length; i++)
         {
+            if (time is not { } t)
+            {
+                _scales[i].ScaleY = 1;
+                continue;
+            }
             double period = 0.8 + (i % 5) * 0.13;
             double phase = i * 0.09;
-            double wave = (Math.Sin((time + phase) / period * 2 * Math.PI) + 1) / 2;
+            double wave = (Math.Sin((t + phase) / period * 2 * Math.PI) + 1) / 2;
             _scales[i].ScaleY = 0.3 + 0.7 * wave;
         }
     }
