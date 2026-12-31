@@ -142,13 +142,24 @@ final class HotkeyMonitor {
                 return port
             }
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            Self.log(type == .tapDisabledByTimeout ? "系統暫停了快捷鍵監聽（回應太慢），已重新啟用" : "系統暫停了快捷鍵監聽（使用者輸入），已重新啟用")
             return false
         }
 
+        let started = StageTimer.now()
         let outcome = locked { evaluate(type: type, event: event) }
+        let spent = StageTimer.now() - started
+        if spent > 0.02 {
+            Self.log(String(format: "快捷鍵判斷花了 %.0f ms", spent * 1000))
+        }
         if outcome.escape || outcome.dictation || outcome.ask {
+            let dispatched = StageTimer.now()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                let waited = StageTimer.now() - dispatched
+                if waited > 0.05 {
+                    AppLog.info(String(format: "快捷鍵排到主執行緒等了 %.0f ms", waited * 1000))
+                }
                 if outcome.escape { self.onEscape() }
                 if outcome.dictation { self.onTrigger() }
                 if outcome.ask { self.onAskTrigger() }
@@ -219,6 +230,11 @@ final class HotkeyMonitor {
     private func resetMatchers() {
         matcher.reset(held: held)
         askMatcher.reset(held: held)
+    }
+
+    /// 從 tap 執行緒寫記錄檔：交給背景去寫，不拖慢按鍵。
+    private static func log(_ message: String) {
+        DispatchQueue.global(qos: .utility).async { AppLog.info(message) }
     }
 
     private func locked<T>(_ body: () -> T) -> T {

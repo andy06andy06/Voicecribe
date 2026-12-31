@@ -127,7 +127,11 @@ final class AudioRecorder {
     /// 音訊裝置改變時（拔掉麥克風、藍牙耳機切換模式），引擎會自己停下來。
     /// 用現在的裝置重新開始錄，前面錄到的留著；接不回來才通知外面。
     private func reconnect(after changed: AVAudioEngine?) {
-        guard let engine, engine === changed, !engine.isRunning else { return }
+        guard let engine, engine === changed else { return }
+        guard !engine.isRunning else {
+            AppLog.info("錄音途中音訊裝置設定改變，錄音照常進行")
+            return
+        }
         tearDownEngine(engine)
         do {
             guard reconnects < Self.maxReconnects else { throw AudioRecorderError.noInput }

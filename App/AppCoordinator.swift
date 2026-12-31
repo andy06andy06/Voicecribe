@@ -18,6 +18,8 @@ final class AppCoordinator {
     private let overlay = OverlayController()
     private let inserter = TextInserter()
     private let muter = SystemAudioMuter()
+    /// 口述期間偵測主執行緒有沒有卡住，卡住時寫進記錄檔。
+    private let watchdog = MainThreadWatchdog()
 
     /// 被取消或處理失敗的那段錄音，按「撤銷」或「重試」時拿來重新處理。
     private struct PendingUndo {
@@ -270,6 +272,7 @@ final class AppCoordinator {
 
         self.mode = mode
         state.phase = .recording
+        watchdog.start()
         hotkey.escapeEnabled = true
         playSound("Tink")
         if state.settings.muteWhileDictating { muteAfterStartSound() }
@@ -287,15 +290,22 @@ final class AppCoordinator {
 
     func stopAndProcess() {
         guard state.phase == .recording else { return }
+        // 每一步花的時間寫進記錄檔，找「結束錄音時卡一下」用
+        var timer = StageTimer()
         maxDurationTask?.cancel()
         maxDurationTask = nil
         let audio = recorder.stop()
+        timer.mark("停止錄音")
         playSound("Pop")
+        timer.mark("音效")
         unmute()
+        timer.mark("取消靜音")
 
         guard let audio, audio.duration >= minimumDuration else {
             finishSession()
             overlay.hide()
+            timer.mark("收起膠囊")
+            AppLog.info(timer.summary("結束錄音計時"))
             return
         }
         if mode == .ask {
@@ -303,6 +313,8 @@ final class AppCoordinator {
         } else {
             process(audio)
         }
+        timer.mark("切換成處理中")
+        AppLog.info(timer.summary("結束錄音計時", details: [String(format: "錄音 %.1f 秒", audio.duration)]))
     }
 
     /// 轉寫 →（簡轉繁）→（潤飾）→ 插入。
@@ -661,6 +673,7 @@ final class AppCoordinator {
 
     /// 回到 idle，清掉這次聽寫的暫存狀態。
     private func finishSession() {
+        watchdog.stop()
         processingTask = nil
         currentAudio = nil
         hotkey.escapeEnabled = false
