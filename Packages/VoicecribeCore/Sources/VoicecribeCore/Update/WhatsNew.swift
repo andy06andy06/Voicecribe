@@ -26,6 +26,9 @@ public enum WhatsNew {
 
     /// 新的在前面。
     public static let releases: [Release] = [
+        Release(AppVersion(1, 1, 4), [
+            Item("藍牙耳機更順", "用 AirPods 錄音時，結束錄音不再卡一下。"),
+        ]),
         Release(AppVersion(1, 1, 3), [
             Item("失敗也不怕", "轉文字失敗或麥克風斷線時保留錄音，可以重試。"),
             Item("打字更順", "快捷鍵改在獨立執行緒判斷，App 忙時也不拖慢打字。"),
