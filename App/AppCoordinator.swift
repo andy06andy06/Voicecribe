@@ -68,6 +68,7 @@ final class AppCoordinator {
 
         recorder.onLevel = { [weak self] level in self?.overlay.push(level: level) }
         recorder.onInterrupted = { [weak self] audio, _ in self?.recordingInterrupted(audio) }
+        recorder.onStartFailed = { [weak self] error in self?.recordingFailedToStart(error) }
         // 口述途中結束 App 時也要把系統聲音還原，否則整台電腦會一直是靜音
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
             .sink { [weak self] _ in self?.unmute() }
@@ -231,6 +232,17 @@ final class AppCoordinator {
         overlay.showToast(.retry(message, button: button), duration: 8)
     }
 
+    /// 麥克風打不開（例如找不到麥克風）：回到 idle，顯示原因。
+    private func recordingFailedToStart(_ error: Error) {
+        guard state.phase == .recording else { return }
+        maxDurationTask?.cancel()
+        maxDurationTask = nil
+        finishSession()
+        mode = .dictation
+        askSelection = nil
+        overlay.showToast(.error(error.localizedDescription), duration: 4)
+    }
+
     /// 錄音途中麥克風斷線：已經錄到的部分留著，讓使用者決定要不要轉錄。
     private func recordingInterrupted(_ audio: AudioPayload) {
         guard state.phase == .recording else { return }
@@ -263,12 +275,8 @@ final class AppCoordinator {
         pendingUndo = nil
         if mode == .dictation { askSelection = nil }
 
-        do {
-            try recorder.start(deviceUID: state.settings.microphoneDeviceUID)
-        } catch {
-            overlay.showToast(.error(error.localizedDescription), duration: 4)
-            return
-        }
+        // 馬上回來：麥克風在背景打開，打不開時呼叫 recordingFailedToStart
+        recorder.start(deviceUID: state.settings.microphoneDeviceUID)
 
         self.mode = mode
         state.phase = .recording
